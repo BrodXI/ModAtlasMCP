@@ -54,16 +54,19 @@ export function relevance(m: ModRecord, p: Parsed, idf: Map<string, number>): { 
   const matched: string[] = [];
   let miss = 1, sum = 0, tot = 0;
   for (const g of p.groups) {
-    let best = 0, extra = 0;
+    let best = 0, extra = 0, loose = 0, firm = false;
     for (const t of g.terms) {
       const key = ` ${t.t} `;
       const f = d.name.includes(key) ? 1 : d.summary.includes(key) ? 0.85 : d.tags.includes(key) ? 0.7 : d.body.includes(key) ? 0.45 : 0;
       if (!f) continue;
+      if (t.part) loose++; else firm = true;
       const v = f * t.w * (idf.get(t.t) ?? 1);
       if (v > best) { extra += best * 0.15; best = v; } else extra += v * 0.15;
     }
-    const s = clamp(best + Math.min(extra, 0.2));
-    if (s > 0.25) matched.push(g.name);
+    // One loose word out of a phrase ("ai" from "squad ai") is a hint, not a match.
+    const weak = !firm && loose === 1;
+    const s = clamp(best + Math.min(extra, 0.2)) * (weak ? 0.4 : 1);
+    if (s > 0.25 && !weak) matched.push(g.name);
     miss *= 1 - s * 0.72 * g.weight;
     sum += s * g.weight;
     tot += g.weight;

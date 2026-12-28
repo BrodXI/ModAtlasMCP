@@ -57,7 +57,7 @@ export const TONES: Record<string, { on: string; terms: string }> = {
 export interface Group {
   name: string;
   /** Stemmed terms with their weight; 1 = the user's own words. */
-  terms: { t: string; raw: string; w: number }[];
+  terms: { t: string; raw: string; w: number; /** A single word taken from a longer phrase. */ part?: boolean }[];
   source: "request" | "expanded";
   weight: number;
 }
@@ -103,7 +103,7 @@ export function parseRequest(query: string, game: GameDef | null, concepts: read
     const parts = words(c).filter((w) => !isStop(w) && !vocab.has(stem(w)));
     if (!parts.length) continue;
     // The phrase is worth more than its loose words, which are kept so near-misses still surface.
-    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...(parts.length > 1 ? parts.map((p) => term(p, 0.55)) : [])] });
+    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...(parts.length > 1 ? parts.map((p) => ({ ...term(p, 0.55), part: true })) : [])] });
   }
   const s = stemmed(rest);
   // A query that is exactly one concept's name means that concept, not everything its words touch.

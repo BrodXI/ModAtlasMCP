@@ -5,14 +5,15 @@ import { analyse, verdict, type Item } from "./analysis/compat.ts";
 import { loadConfig, saveConfig, type Config } from "./config.ts";
 import { credentialSource, CREDENTIALS } from "./credentials.ts";
 import { store } from "./db.ts";
+import { bestOption } from "./discovery/best.ts";
 import { WEIGHTS } from "./discovery/rank.ts";
 import { enrich, searchMods, type SearchOptions, type SearchResult } from "./discovery/search.ts";
-import { dossierText, findingsText, modLine, packText, rankedLines, searchText } from "./format.ts";
+import { bestText, dossierText, findingsText, packText, searchText } from "./format.ts";
 import { gameInText, GAMES, resolveGame, type GameDef } from "./games.ts";
 import { allJobs, getJob, startJob, waitJob, type Job, type Progress } from "./jobs.ts";
 import { auditInstalled, checkUpdates } from "./local/check.ts";
 import { diagnose } from "./local/crash.ts";
-import { bisect, installPack, packClosure, rollback, testPack } from "./local/runtime.ts";
+import { bisect, failure, installPack, packClosure, rollback, testPack } from "./local/runtime.ts";
 import { discover, scan } from "./local/scan.ts";
 import { auditPack, buildPack, checkEntries, details, editPack, latestLoader, resolveEntries } from "./pack/build.ts";
 import { exportPack } from "./pack/export.ts";
@@ -127,22 +128,29 @@ export function createServer(): McpServer {
   }));
 
   s.registerTool("compare_mods", {
-    title: "Compare mods or find alternatives", annotations: READ,
-    description: "Give two or more mods for a side-by-side comparison, or one mod to find and compare alternatives that do the same job.",
-    inputSchema: { mods: z.array(uid).min(1).max(8), purpose: z.string().max(300).optional().describe("What the mod should achieve; focuses the ranking"), game_version: gv, loader: ld, limit: z.number().int().min(1).max(15).default(6).describe("Alternatives to return when one mod is given") },
+    title: "Best option, alternatives and best provider", annotations: READ,
+    description: "For one mod (by id, or by name plus game): checks whether a better mod does the same job, finds the same mod on every other provider, tells originals from copies, and names the one listing to use for your game version. For two or more ids: a side-by-side table.",
+    inputSchema: { mods: z.array(uid).max(8).optional(), name: z.string().max(150).optional().describe("Mod name, instead of an id"), game: gameArg, purpose: z.string().max(300).optional().describe("What the mod should achieve; focuses the search for alternatives"), game_version: gv, loader: ld },
   }, guard(async (a, x) => {
-    const got = await details(a.mods, x.signal);
-    const miss = a.mods.filter((m) => !got.has(m));
+    let ids = a.mods ?? [];
+    if (!ids.length) {
+      if (!a.name) throw new Error("pass mods, or name and game");
+      const game = await needGame(a.game, a.name, x.signal);
+      const r = await cachedSearch({ query: a.name, game, mode: "exact", deadlineMs: 10_000, signal: x.signal });
+      const hit = r.results[0];
+      if (!hit || (hit.score.factors.relevance ?? 0) < 0.78) throw new Error(`no ${game.name} mod called "${a.name}" found${r.results.length ? `; closest: ${r.results.slice(0, 5).map((q) => `${q.mod.name} (${q.mod.uid})`).join(", ")}` : ""}`);
+      ids = [hit.mod.uid];
+    }
+    const got = await details(ids, x.signal);
+    const miss = ids.filter((m) => !got.has(m));
     if (miss.length) throw new Error(`not found: ${miss.join(", ")}`);
     const full = await enrich([...new Map([...got.values()].map((m) => [m.uid, m])).values()], x.signal, 12_000);
     if (full.length === 1) {
       const m = full[0]!;
-      const game = await needGame(m.game ?? undefined, m.name, x.signal);
-      // The mod's own distinctive words describe the job; its name only finds namesakes.
-      const own = new Set(words(m.name).map(stem));
-      const ws = words(m.summary).filter((w) => w.length > 3 && !isStop(w) && !own.has(stem(w))).slice(0, 14).join(" ");
-      const r = await searchMods({ query: a.purpose ?? (ws || m.name), game, mode: "search", gameVersion: a.game_version ?? null, loader: a.loader ?? null, exclude: [m.uid], enrich: 15, signal: x.signal, ...(m.kind === "library" ? { kinds: ["library", "mod"] } : {}) });
-      return `Alternatives to ${modLine(m)}\n"${m.summary.slice(0, 200)}"\n\n${r.results.slice(0, a.limit).map((q, i) => rankedLines(q, i + 1, false)).join("\n") || "No comparable mod found."}\n\nThese do a similar job judging by their descriptions. Research the best two before switching.`;
+      const game = await needGame(m.game ?? a.game, m.name, x.signal);
+      const t = { game, gameVersion: a.game_version ?? null, loader: a.loader ?? null, signal: x.signal };
+      const { better, sources } = await bestOption(m, { ...t, ...(a.purpose ? { purpose: a.purpose } : {}) });
+      return bestText(m, better, sources, a.game_version || a.loader ? [game.name, a.game_version, a.loader].filter(Boolean).join(" ") : null);
     }
     const rows: [string, (m: ModRecord) => string][] = [["author", (m) => m.author ?? "?"], ["downloads", (m) => (m.downloads ?? "?").toLocaleString()], ["likes per 1000 downloads", (m) => (m.likes !== null && m.downloads ? ((m.likes / m.downloads) * 1000).toFixed(2) : "unknown")], ["updated", (m) => m.updatedAt?.slice(0, 10) ?? "unknown"], ["first released", (m) => m.createdAt?.slice(0, 10) ?? "unknown"], ["status", (m) => (m.deprecated ? "deprecated" : "active listing")], ["game versions", (m) => m.gameVersions.slice(-3).join(", ") || "not declared"], ["loaders", (m) => m.loaders.join(", ") || "not declared"], ["source", (m) => m.sourceUrl ?? "not published"], ["licence", (m) => m.license ?? "unknown"]];
     const cell = (v: string): string => v.replace(/[|\n]/g, " ");
@@ -259,11 +267,10 @@ export function createServer(): McpServer {
         return `Installed ${p.name} into ${r.target}: ${r.added.length} new file(s), ${r.replaced.length} replaced (originals saved). Undo with action "rollback", install_id "${r.id}".`;
       }
       const o = { gamePath: a.game_path ?? null, acceptEula: a.accept_minecraft_eula, seconds: a.timeout_seconds, ...(a.java ? { java: a.java } : {}), signal, say };
-      const bad = (q: string): boolean => q === "crashed" || q === "timeout";
       if (a.action === "bisect") {
-        const r = await bisect(p.entries.filter((e) => e.role === "pick").map((e) => e.uid), packClosure(p), async (only) => bad((await testPack(p, { ...o, only })).outcome), 40, say);
+        const r = await bisect(p.entries.filter((e) => e.role === "pick").map((e) => e.uid), packClosure(p), async (only) => failure(await testPack(p, { ...o, only })), 40, say);
         const names = r.culprits.map((u) => p.entries.find((e) => e.uid === u)?.name ?? u);
-        return r.culprits.length ? `After ${r.runs} runs the smallest set that still fails${r.conclusive ? "" : " (run limit reached, may not be minimal)"}: ${names.join(" + ")}` : `After ${r.runs} run(s): the full pack did not fail, or it fails even without the chosen mods. Check the loader and libraries.`;
+        return r.culprits.length ? `After ${r.runs} runs the smallest set that still fails${r.conclusive ? "" : " (run limit reached, may not be minimal)"}: ${names.join(" + ")}. Other mods may fail independently: remove this and launch again before calling the pack fixed.` : `After ${r.runs} run(s): the full pack did not fail, or it fails even without the chosen mods. Check the loader and libraries.`;
       }
       const r = await testPack(p, o);
       if (r.outcome === "started") { p.verdict = { level: "runtime-tested", summary: `started in ${r.seconds}s on ${new Date().toISOString().slice(0, 10)}; gameplay was not tested` }; savePack(p); }

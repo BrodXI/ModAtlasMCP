@@ -44,7 +44,7 @@ export function diagnose(raw: string, installed: readonly { name: string; id: st
   env("loader", /Loading Minecraft [\d.\w-]+ with ([^\n]+)/); env("java", /Java Version: ([^,\n]+)/); env("bepinex", /BepInEx (\d[\d.]+)/); env("melonloader", /MelonLoader v?(\d[\d.]+)/); env("unity", /(?:Running under )?Unity v?(\d[\w.]+)/); env("game", /Game: ([^\n]+)/);
 
   // Fabric spells out exactly what is wrong.
-  for (const m of s.matchAll(/^\s*- (?:Mod|Install|Replace|Remove) ([^\n]+)$/gm)) { const l = m[0].trim().slice(2); if (r.stated.length < 40) r.stated.push(l); }
+  for (const m of s.matchAll(/^\s*- (?:Mod|Install|Replace|Remove) ([^\n]+)$/gm)) { const l = m[0].trim().slice(2); if (r.stated.length < 40 && !/\b(recommends|suggests)\b/.test(l) && !r.stated.includes(l)) r.stated.push(l); }
   for (const l of r.stated) {
     const m = /^Mod '([^']+)' \(([^)]+)\)[^\n]*?(requires|depends|recommends|is incompatible with|breaks|conflicts)/.exec(l);
     if (m && m[3] !== "recommends") blame(m[1]!, 10, l.slice(0, 200));
@@ -56,7 +56,7 @@ export function diagnose(raw: string, installed: readonly { name: string; id: st
 
   for (const m of s.matchAll(/Mixin apply (?:for mod (\S+) )?failed ([\w.-]+?)(?:\.mixins)?\.json:([\w.$]+)(?: from mod (\S+))?/g)) blame(m[4] ?? m[1] ?? m[2]!, 9, `mixin ${m[3]} failed to apply`);
   for (const m of s.matchAll(/(?:InvalidInjectionException|InjectionError|MixinApplyError)[^\n]*?\b([\w-]+)\.mixins\.json:?([\w.$]*)/g)) blame(m[1]!, 8, `mixin error in ${m[2] || m[1]}`);
-  for (const m of s.matchAll(/Could not execute entrypoint stage '[^']+' due to errors, provided by '([^']+)'/g)) blame(m[1]!, 10, "its entry point threw while starting");
+  for (const m of s.matchAll(/Could not execute entrypoint stage '[^']+' due to errors, provided by '([^']+)'/g)) { blame(m[1]!, 10, "its entry point threw while starting"); r.stated.push(`Startup stopped while running the entry point of mod "${m[1]}".`); }
   for (const m of s.matchAll(/handler\$\w+\$([\w-]+)\$/g)) blame(m[1]!, 5, "its injected code is on the stack");
 
   const ex = /^(?:Caused by: |Description: .*\n+)?((?:[\w$]+\.)+[\w$]*(?:Exception|Error)[^\n]*)/m.exec(s) ?? /\b(\w*(?:Exception|Error): [^\n]+)/.exec(s) ?? /(EXCEPTION_[A-Z_]+[^\n]*)/.exec(s);
@@ -70,7 +70,7 @@ export function diagnose(raw: string, installed: readonly { name: string; id: st
     if (!/^(BepInEx|Unity Log|HarmonyX?|Preloader)$/i.test(who)) blame(who, 3, m[3]!.slice(0, 160));
   }
   for (const m of s.matchAll(/^\[[\d:.]+\] \[([^\]]+)\] \[ERROR\]\s*([^\n]*)/gmi)) { if (r.errors.length < 25) r.errors.push(m[0].slice(0, 240)); blame(m[1]!, 3, m[2]!.slice(0, 160)); }
-  for (const m of s.matchAll(/^.*\/ERROR\]?:?[^\n]*$/gm)) if (r.errors.length < 25) r.errors.push(m[0].slice(0, 240));
+  for (const m of s.matchAll(/^.*\/ERROR\]?:?[^\n]*$/gm)) if (!/No data fixer registered/.test(m[0])) if (r.errors.length < 25) r.errors.push(m[0].slice(0, 240));
 
   // Stack frames: the first frame that belongs to no engine package is the best lead.
   const frames = [...s.matchAll(/^\s*at (?:[\w.-]+\/\/?)?((?:[\w$]+\.)+[\w$<>]+)[^\n]*$/gm)].map((m) => m[1]!).filter((f) => !ENGINE.test(f)).slice(0, 30);

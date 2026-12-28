@@ -88,6 +88,15 @@ test("index: full text, typo lookup and spelling correction", () => {
   assert.equal(store().count(), 2);
 });
 
+test("index: a thin search hit does not erase what a detail page told us", () => {
+  const full = mod({ id: "x-Keep", name: "Keep", sourceUrl: "https://github.com/a/b", license: "MIT", body: "long text" });
+  store().putMods([full]);
+  store().putMods([{ ...full, sourceUrl: null, license: null, body: null, downloads: 5 }]);
+  const m = store().getMod(full.uid)!;
+  assert.deepEqual([m.sourceUrl, m.license, m.body, m.downloads], ["https://github.com/a/b", "MIT", "long text", 5]);
+});
+test("a title that says deprecated is believed", () => assert.ok(record({ provider: "modrinth", id: "q", game: "minecraft", name: "[Deprecated] Farmer's Delight [Fabric]", url: "x" }).deprecated));
+
 const serve = async (f: (n: number) => [number, string, Record<string, string>?]): Promise<{ url: string; hits: () => number; close: () => void }> => {
   let n = 0;
   const s = createServer((_q, r) => { const [c, b, h] = f(++n); r.writeHead(c, h).end(b); });

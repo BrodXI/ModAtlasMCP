@@ -123,6 +123,8 @@ export async function runAndWatch(l: Launch, seconds: number, installed: { name:
   }
   const s = all();
   const report = outcome === "started" || outcome === "cannot-run" || outcome === "loaded-until-eula" ? null : diagnose(s, installed);
+  // Some launchers exit with code 0 after a fatal error, so the log decides.
+  if (outcome === "exited" && report?.exception) { outcome = "crashed"; detail = "the process ended before it was ready, after an error"; }
   return { outcome, detail, seconds: Math.round((Date.now() - t0) / 100) / 10, report, logTail: s.slice(-3000) };
 }
 
@@ -174,15 +176,19 @@ export async function testPack(p: Pack, o: TestOptions): Promise<RunResult> {
  * Finds the smallest set of mods that still fails (delta debugging), always testing with dependencies included.
  * Unlike halving, this also finds crashes that need two mods together.
  */
-export async function bisect(picks: readonly string[], closure: (s: readonly string[]) => Set<string>, fails: (enabled: Set<string>) => Promise<boolean>, maxRuns = 40, say?: Say): Promise<{ culprits: string[]; runs: number; conclusive: boolean }> {
-  let runs = 0;
+export async function bisect(picks: readonly string[], closure: (s: readonly string[]) => Set<string>, fails: (enabled: Set<string>) => Promise<string | false>, maxRuns = 40, say?: Say): Promise<{ culprits: string[]; runs: number; conclusive: boolean }> {
+  let runs = 0, original: string | null = null;
   const memo = new Map<string, boolean>();
   const bad = async (s: readonly string[]): Promise<boolean> => {
     const set = closure(s), k = [...set].sort().join("|");
     if (memo.has(k)) return memo.get(k)!;
     if (runs >= maxRuns) return false;
-    say?.(`bisect run ${++runs}: ${set.size} mods enabled`);
-    const r = await fails(set);
+    runs++;
+    say?.(`bisect run ${runs}: ${set.size} mods enabled`);
+    const got = await fails(set);
+    // Leaving mods out can cause new failures of its own. Only the failure we started with counts.
+    if (got !== false) original ??= got;
+    const r = got !== false && got === original;
     memo.set(k, r);
     return r;
   };
@@ -199,6 +205,8 @@ export async function bisect(picks: readonly string[], closure: (s: readonly str
   }
   return { culprits: cur, runs, conclusive: runs < maxRuns };
 }
+/** What makes two failed launches "the same failure". */
+export const failure = (r: RunResult): string | false => (r.outcome === "crashed" || r.outcome === "exited" || r.outcome === "timeout" ? [r.outcome === "timeout" ? "timeout" : "crash", r.report?.kind, r.report?.suspects[0]?.mod, /[\w$]+(?:Exception|Error)\b/.exec(r.report?.exception ?? "")?.[0]].join("|") : false);
 /** Dependencies of a selection within a pack. */
 export const packClosure = (p: Pack) => (s: readonly string[]): Set<string> => {
   const by = new Map(p.entries.map((e) => [e.uid, e]));

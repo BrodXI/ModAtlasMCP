@@ -178,6 +178,22 @@ export async function checkEntries(r: Pick<Resolved, "entries" | "versions" | "m
   return { findings, items };
 }
 
+/** Listings often forget dependencies that the archive itself declares. Records them, so load order and subsets stay correct. */
+export function linkArchives(entries: PackEntry[], items: readonly Item[]): PackEntry[] {
+  const owner = new Map<string, string>();
+  for (const i of items) for (const x of [...(i.artifact?.provides ?? []), ...(i.artifact?.ids ?? [])]) owner.set(x.id, i.uid);
+  const by = new Map(entries.map((e) => [e.uid, e]));
+  let added = false;
+  for (const i of items) for (const d of i.artifact?.deps ?? []) {
+    const u = d.relation === "required" ? owner.get(d.id) : undefined, me = by.get(i.uid);
+    if (!u || u === i.uid || !me || me.dependsOn.includes(u)) continue;
+    me.dependsOn.push(u);
+    by.get(u)?.requiredBy.push(i.uid);
+    added = true;
+  }
+  if (!added) return entries;
+  return loadOrder(entries.map((e) => e.uid), (u) => by.get(u)!.dependsOn).map((u) => by.get(u)!);
+}
 export async function buildPack(o: BuildOptions): Promise<Pack> {
   const say = o.onProgress ?? (() => undefined);
   const loader = o.loader ?? o.game.defaultLoader;
@@ -345,7 +361,7 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
 
   const pack: Pack = {
     id: newPackId(), name: o.name, game: o.game.key, gameVersion, loader, loaderVersion, experience: o.experience, createdAt: new Date().toISOString(), updatedAt: "",
-    entries: r.entries, findings: check.findings, verdict: verdict(check.items, check.findings), changes: uniq(changes), alternatives, external: r.external, exclude,
+    entries: linkArchives(r.entries, check.items), findings: check.findings, verdict: verdict(check.items, check.findings), changes: uniq(changes), alternatives, external: r.external, exclude,
     shortfall: r.entries.length < target ? `${r.entries.length} of ${target} requested. Nothing else met the relevance, compatibility and ${minDl}-download bar, and filler was not added. Widen the categories or lower min_downloads for more.` : null,
   };
   return savePack(pack);
@@ -374,7 +390,7 @@ export async function editPack(p: Pack, game: GameDef, e: { add?: string[]; remo
   for (const x of p.entries) if (!r.entries.some((y) => y.uid === x.uid)) changes.push(`removed ${x.name}`);
   for (const d of r.dropped) changes.push(`could not keep ${old.get(d.uid)?.name ?? added.get(d.uid)?.name ?? d.uid}: ${d.reason}`);
   const c = await checkEntries(r, { ...o, loaderVersion: p.loaderVersion, verify: e.verify !== false, ...(e.onProgress ? { onProgress: e.onProgress } : {}) });
-  return savePack({ ...p, entries: r.entries, external: r.external, findings: c.findings, verdict: verdict(c.items, c.findings), changes });
+  return savePack({ ...p, entries: linkArchives(r.entries, c.items), external: r.external, findings: c.findings, verdict: verdict(c.items, c.findings), changes });
 }
 /** Full audit: re-reads every page as well, so incompatibilities stated in prose are included. */
 export async function auditPack(p: Pack, game: GameDef, o: { signal?: AbortSignal; onProgress?: BuildOptions["onProgress"] }): Promise<Pack> {

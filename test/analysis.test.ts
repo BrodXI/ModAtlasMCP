@@ -65,6 +65,12 @@ test("fabric crash: loader's own statement is reported and private paths removed
   assert.ok(r.stated.join(" ").includes("thermoo"));
   assert.ok(!JSON.stringify(r).includes("Jordan"));
 });
+test("a recommendation is not a cause; the failing entry point is", () => {
+  const r = diagnose("[main/WARN]: Warnings were found!\n\t- Mod 'River Fishing' (riverfishing) 1.0.0 recommends any version of biomesoplenty, which is missing!\njava.lang.RuntimeException: Could not execute entrypoint stage 'server' due to errors, provided by 'snowaccumulation' at 'x.Y'!\nCaused by: java.lang.ClassCastException: nope\n", [{ name: "Snow Accumulation", id: "ntdDfWqY" }, { name: "River Fishing", id: "5acJO3EU" }]);
+  assert.match(r.summary, /snowaccumulation/);
+  assert.equal(r.suspects[0]?.mod, "Snow Accumulation");
+  assert.ok(!r.suspects.some((x) => x.mod === "River Fishing"));
+});
 test("mixin failure points at the mod named in the stack", () => {
   const r = diagnose("[main/ERROR]: Mixin apply for mod coolrender failed coolrender.mixins.json:WorldMixin from mod coolrender -> net.minecraft.class_761: org.spongepowered.asm.mixin.injection.throwables.InvalidInjectionException\n", [{ name: "Cool Render", id: "coolrender" }, { name: "Other", id: "other" }]);
   assert.equal(r.suspects[0]?.mod, "Cool Render");

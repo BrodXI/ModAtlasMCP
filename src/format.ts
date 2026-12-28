@@ -1,4 +1,5 @@
 import type { Ranked, SearchResult } from "./discovery/search.ts";
+import type { Better, Sources } from "./discovery/best.ts";
 import type { Finding } from "./analysis/compat.ts";
 import type { ModRecord } from "./types.ts";
 import type { Pack, PackEntry } from "./pack/model.ts";
@@ -95,5 +96,36 @@ export function dossierText(d: Dossier, want: ReadonlySet<string>, max: number):
   const e = Object.entries(d.errors);
   if (e.length) o.push(`\nNot available: ${e.map(([k, v]) => `${k} (${one(v)})`).join("; ")}`);
   o.push(`\nFetched ${d.fetchedAt.slice(0, 16)}Z. Platform numbers are first-hand; page text is the author's own claim.`);
+  return o.join("\n");
+}
+/** Verdict first, then the evidence for it. */
+export function bestText(m: ModRecord, b: Better, s: Sources, target: string | null): string {
+  const o: string[] = [];
+  const src = s.best, next = b.successors[0], top = b.better[0];
+  const where = src ? `${src.mod.provider}${src.version ? ` ${one(src.version.version)}` : ""}` : "no listing";
+  const name = one(src?.mod.name ?? m.name);
+  if (b.blocked && next) o.push(`**Best result: ${one(next.name)}** \`${next.uid}\` by ${one(next.author ?? "unknown")}`, next.url, `${name} is ${b.blocked}; this looks like its continuation. Read its page before relying on it.`);
+  else if (b.blocked && top) o.push(`**${name} is ${b.blocked}. Closest working replacement: ${one(top.r.mod.name)}** \`${top.r.mod.uid}\``, top.r.mod.url, "Judged by description, so check that it does what you want.");
+  else if (b.blocked) o.push(`**${name} is ${b.blocked}, and no replacement was found.** Best listing: ${where} \`${src?.mod.uid ?? m.uid}\``);
+  else {
+    o.push(`**Best result: ${name} from ${where}** \`${src?.mod.uid ?? m.uid}\``, src?.mod.url ?? m.url, `Why this listing: ${s.reason}.`);
+    o.push(top ? `Consider instead: ${one(top.r.mod.name)} \`${top.r.mod.uid}\` (${top.why.join("; ")}).` : b.close.length ? "Alternatives: the closest ones by description are below. Nothing shows that any of them is clearly better." : "Alternatives: no other mod found that does the same job.");
+  }
+  if (src?.fits === false) o.push(`No listing declares a version for ${target}.`);
+  o.push(`\nSame mod on ${s.listings.length} listing(s):`);
+  for (const l of s.listings) {
+    const tags = [l.status, l.mod.deprecated ? "DEPRECATED" : "", !target ? "" : l.fits === true ? `fits ${target}` : l.fits === false ? `not for ${target}` : `support for ${target} not stated`, l.newest ? `newest upload is ${one(l.newest)}` : "", l.direct ? "direct download" : "download on the site", l.verified ? "checksum" : "", l.deps ? "lists dependencies" : "", l.problem ? `versions not read: ${one(l.problem).slice(0, 90)}` : ""].filter(Boolean);
+    o.push(`- ${l === src ? "**" : ""}${l.mod.provider}${l === src ? "**" : ""} \`${l.mod.uid}\` by ${one(l.mod.author ?? "unknown")} · ${l.version ? `${one(l.version.version)} (${l.version.publishedAt?.slice(0, 10) ?? "no date"})` : "version unknown"} · ${num(l.mod.downloads)} downloads · ${tags.join(", ")}\n  matched by: ${l.same}`);
+  }
+  if (s.namesakes.length) o.push(`Different mods with the same name, not counted: ${s.namesakes.slice(0, 5).map((x) => `\`${x.uid}\` by ${one(x.author ?? "unknown")}`).join(", ")}`);
+  o.push(`\nAlternatives, searched as "${clip(one(b.purpose), 160)}":`);
+  if (b.better.length) o.push("With a reason to switch:", ...b.better.map((x, i) => rankedLines(x.r, i + 1, false)));
+  if (b.close.length) o.push("Closest by description, no clear advantage:", ...b.close.map((x) => `- ${modLine(x.mod)} · score ${x.score.total}: "${clip(one(x.mod.summary), 120)}"`));
+  if (b.addons.length) o.push(`Add-ons for it, not replacements: ${b.addons.map((x) => `${one(x.name)} \`${x.uid}\``).join(", ")}`);
+  if (b.successors.length) o.push("Continuations by others:", ...b.successors.map((x) => `- ${modLine(x)}`));
+  if (!b.better.length && !b.close.length) o.push("None found. Pass purpose to search for a specific job.");
+  const miss = new Map([...s.reports, ...b.reports].filter((r) => r.status !== "ok").map((r) => [r.provider, r.note ?? r.status]));
+  if (miss.size) o.push(`\nNot fully checked: ${[...miss].map(([k, v]) => `${k} (${one(v).slice(0, 90)})`).join("; ")}.`);
+  o.push("Downloads are shown for context and did not influence which listing was chosen.");
   return o.join("\n");
 }

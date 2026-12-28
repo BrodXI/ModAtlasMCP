@@ -45,8 +45,8 @@ export function record(r: Partial<ModRecord> & Pick<ModRecord, "provider" | "id"
   const name = plain(r.name, 300).replace(/\s+/g, " ") || "(unnamed)";
   return {
     author: null, body: null, sourceUrl: null, tags: [], downloads: null, likes: null, rating: null, createdAt: null, updatedAt: null,
-    latestVersion: null, gameVersions: [], loaders: [], clientSide: null, serverSide: null, deprecated: false, nsfw: false, license: null,
-    dependants: null, size: null, extra: {}, fetchedAt: new Date().toISOString(), ...r, name, summary,
+    latestVersion: null, gameVersions: [], loaders: [], clientSide: null, serverSide: null, nsfw: false, license: null,
+    dependants: null, size: null, extra: {}, fetchedAt: new Date().toISOString(), ...r, name, summary, deprecated: !!r.deprecated || saysDiscontinued(name),
     uid: `${r.provider}:${r.id}`, kind: r.kind ?? classify(name, r.tags ?? [], summary, deps),
   };
 }

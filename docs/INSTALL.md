@@ -1,0 +1,50 @@
+# Installing
+
+## Windows
+
+1. Download this repository (Code > Download ZIP) and unpack it.
+2. Double-click `installer\install.cmd`.
+3. Restart your AI client.
+
+No administrator rights are needed. If Node 22.13 or newer is missing, a private copy is downloaded from nodejs.org and checked against its published checksum. The installer adds Mod Atlas to Claude Desktop, Claude Code, Cursor, VS Code and Windsurf where it finds them, keeps a `.before-mod-atlas` backup of each config file, and copies the skill to `%USERPROFILE%\.claude\skills`.
+
+| | |
+|---|---|
+| Update | `installer\update.cmd` in `%LOCALAPPDATA%\Programs\ModAtlas` |
+| Uninstall | `installer\uninstall.cmd` there. Add `-Data` to delete keys, packs and the index too |
+| Settings and keys | Start menu > Mod Atlas settings, or `mod-atlas ui` |
+
+The updater downloads the `main` branch, so it works once this code is on `main`.
+
+## macOS and Linux
+
+Needs Node 22.13 or newer.
+
+    git clone https://github.com/BrodXI/ModAtlasMCP && cd ModAtlasMCP
+    node dist/mod-atlas.mjs configure
+
+Update with `git pull`. Remove with `node dist/mod-atlas.mjs unconfigure`. These systems are covered by unit tests on Linux only.
+
+## By hand
+
+    { "mcpServers": { "mod-atlas": { "command": "node", "args": ["/full/path/to/dist/mod-atlas.mjs"] } } }
+
+## Provider keys (optional)
+
+Enter them in the settings page or with `mod-atlas setup`. Never paste them into a chat. They are stored with Windows DPAPI, the macOS Keychain or the Linux secret service; if none is available, in a file only you can read.
+
+| Provider | Without a key | With a key |
+|---|---|---|
+| CurseForge | nothing but lookup by numeric id | search, versions, dependencies |
+| mod.io | nothing | everything (BONELAB maps, avatars and spawnables live here) |
+| Steam | search and details through public pages, limited rate | official search, dependencies without page reads |
+| Nexus | search, details, files, requirements | changelogs |
+| GitHub, GitLab | low rate limits | higher rate limits |
+
+## HTTP
+
+`mod-atlas http` listens on 127.0.0.1:3920 and requires the bearer token in `MODATLAS_HTTP_TOKEN`, or prints a new one. For access from other machines put it behind HTTPS and set `--host` and `MODATLAS_ALLOWED_HOSTS`.
+
+## Check it
+
+`mod-atlas doctor` asks every provider one real question.

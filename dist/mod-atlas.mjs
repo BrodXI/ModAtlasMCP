@@ -943,11 +943,11 @@ var require_util = __commonJS({
       return !1;
     }
     exports.schemaHasRules = schemaHasRules;
-    function schemaHasRulesButRef(schema, RULES) {
+    function schemaHasRulesButRef(schema, RULES2) {
       if (typeof schema == "boolean")
         return !schema;
       for (let key in schema)
-        if (key !== "$ref" && RULES.all[key])
+        if (key !== "$ref" && RULES2.all[key])
           return !0;
       return !1;
     }
@@ -2049,15 +2049,15 @@ var require_validate = __commonJS({
       props instanceof codegen_1.Name && gen.assign((0, codegen_1._)`${evaluated}.props`, props), items instanceof codegen_1.Name && gen.assign((0, codegen_1._)`${evaluated}.items`, items);
     }
     function schemaKeywords(it, types, typeErrors, errsCount) {
-      let { gen, schema, data, allErrors, opts, self: self2 } = it, { RULES } = self2;
-      if (schema.$ref && (opts.ignoreKeywordsWithRef || !(0, util_1.schemaHasRulesButRef)(schema, RULES))) {
-        gen.block(() => keywordCode(it, "$ref", RULES.all.$ref.definition));
+      let { gen, schema, data, allErrors, opts, self: self2 } = it, { RULES: RULES2 } = self2;
+      if (schema.$ref && (opts.ignoreKeywordsWithRef || !(0, util_1.schemaHasRulesButRef)(schema, RULES2))) {
+        gen.block(() => keywordCode(it, "$ref", RULES2.all.$ref.definition));
         return;
       }
       opts.jtd || checkStrictTypes(it, types), gen.block(() => {
-        for (let group of RULES.rules)
+        for (let group of RULES2.rules)
           groupKeywords(group);
-        groupKeywords(RULES.post);
+        groupKeywords(RULES2.post);
       });
       function groupKeywords(group) {
         (0, applicability_1.shouldUseGroup)(schema, group) && (group.type ? (gen.if((0, dataType_2.checkDataType)(group.type, data, opts.strictNumbers)), iterateKeywords(it, group), types.length === 1 && types[0] === group.type && typeErrors && (gen.else(), (0, dataType_2.reportTypeError)(it)), gen.endIf()) : iterateKeywords(it, group), allErrors || gen.if((0, codegen_1._)`${names_1.default.errors} === ${errsCount || 0}`));
@@ -2571,8 +2571,8 @@ var require_utils = __commonJS({
         str[i2] === token && ind++;
       return ind;
     }
-    function removeDotSegments(path2) {
-      let input2 = path2, output2 = [], nextSlash = -1, len = 0;
+    function removeDotSegments(path3) {
+      let input2 = path3, output2 = [], nextSlash = -1, len = 0;
       for (; len = input2.length; ) {
         if (len === 1) {
           if (input2 === ".")
@@ -2627,10 +2627,10 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path2) {
-      if (path2 === "" || path2[0] === "/")
-        return removeDotSegments(path2);
-      let segments = path2.split("/"), last = segments.length - 1, output2 = [], trailingDirectory = !1;
+    function removeDotSegmentsRelative(path3) {
+      if (path3 === "" || path3[0] === "/")
+        return removeDotSegments(path3);
+      let segments = path3.split("/"), last = segments.length - 1, output2 = [], trailingDirectory = !1;
       for (let i2 = 0; i2 <= last; i2++) {
         let segment = segments[i2];
         segment === "." || segment === ".." ? (segment === ".." && (output2.length !== 0 && output2[output2.length - 1] !== ".." ? output2.pop() : output2.push("..")), trailingDirectory = i2 === last) : output2.push(segment);
@@ -2875,8 +2875,8 @@ var require_schemes = __commonJS({
     }
     function wsSerialize(wsComponent) {
       if ((wsComponent.port === (wsIsSecure(wsComponent) ? 443 : 80) || wsComponent.port === "") && (wsComponent.port = void 0), typeof wsComponent.secure == "boolean" && (wsComponent.scheme = wsComponent.secure ? "wss" : "ws", wsComponent.secure = void 0), wsComponent.resourceName) {
-        let queryIndex = wsComponent.resourceName.indexOf("?"), path2 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path2 && path2 !== "/" ? path2 : void 0, wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1), wsComponent.resourceName = void 0;
+        let queryIndex = wsComponent.resourceName.indexOf("?"), path3 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path3 && path3 !== "/" ? path3 : void 0, wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1), wsComponent.resourceName = void 0;
       }
       return wsComponent.fragment = void 0, wsComponent;
     }
@@ -3514,9 +3514,9 @@ var require_core = __commonJS({
       }
       // Remove keyword
       removeKeyword(keyword) {
-        let { RULES } = this;
-        delete RULES.keywords[keyword], delete RULES.all[keyword];
-        for (let group of RULES.rules) {
+        let { RULES: RULES2 } = this;
+        delete RULES2.keywords[keyword], delete RULES2.all[keyword];
+        for (let group of RULES2.rules) {
           let i2 = group.rules.findIndex((rule) => rule.keyword === keyword);
           i2 >= 0 && group.rules.splice(i2, 1);
         }
@@ -3647,9 +3647,9 @@ var require_core = __commonJS({
     }
     var KEYWORD_NAME = /^[a-z_$][a-z0-9_$:-]*$/i;
     function checkKeyword(keyword, def) {
-      let { RULES } = this;
+      let { RULES: RULES2 } = this;
       if ((0, util_1.eachItem)(keyword, (kwd) => {
-        if (RULES.keywords[kwd])
+        if (RULES2.keywords[kwd])
           throw new Error(`Keyword ${kwd} is already defined`);
         if (!KEYWORD_NAME.test(kwd))
           throw new Error(`Keyword ${kwd} has invalid name`);
@@ -3661,8 +3661,8 @@ var require_core = __commonJS({
       let post = definition?.post;
       if (dataType && post)
         throw new Error('keyword with "post" flag cannot have "type"');
-      let { RULES } = this, ruleGroup = post ? RULES.post : RULES.rules.find(({ type: t }) => t === dataType);
-      if (ruleGroup || (ruleGroup = { type: dataType, rules: [] }, RULES.rules.push(ruleGroup)), RULES.keywords[keyword] = !0, !definition)
+      let { RULES: RULES2 } = this, ruleGroup = post ? RULES2.post : RULES2.rules.find(({ type: t }) => t === dataType);
+      if (ruleGroup || (ruleGroup = { type: dataType, rules: [] }, RULES2.rules.push(ruleGroup)), RULES2.keywords[keyword] = !0, !definition)
         return;
       let rule = {
         keyword,
@@ -3672,7 +3672,7 @@ var require_core = __commonJS({
           schemaType: (0, dataType_1.getJSONTypes)(definition.schemaType)
         }
       };
-      definition.before ? addBeforeRule.call(this, ruleGroup, rule, definition.before) : ruleGroup.rules.push(rule), RULES.all[keyword] = rule, (_a4 = definition.implements) === null || _a4 === void 0 || _a4.forEach((kwd) => this.addKeyword(kwd));
+      definition.before ? addBeforeRule.call(this, ruleGroup, rule, definition.before) : ruleGroup.rules.push(rule), RULES2.all[keyword] = rule, (_a4 = definition.implements) === null || _a4 === void 0 || _a4.forEach((kwd) => this.addKeyword(kwd));
     }
     function addBeforeRule(ruleGroup, rule, before) {
       let i2 = ruleGroup.rules.findIndex((_rule) => _rule.keyword === before);
@@ -5609,15 +5609,15 @@ var require_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    function visit_(key, node2, visitor, path2) {
-      let ctrl = callVisitor(key, node2, visitor, path2);
+    function visit_(key, node2, visitor, path3) {
+      let ctrl = callVisitor(key, node2, visitor, path3);
       if (identity.isNode(ctrl) || identity.isPair(ctrl))
-        return replaceNode(key, path2, ctrl), visit_(key, ctrl, visitor, path2);
+        return replaceNode(key, path3, ctrl), visit_(key, ctrl, visitor, path3);
       if (typeof ctrl != "symbol") {
         if (identity.isCollection(node2)) {
-          path2 = Object.freeze(path2.concat(node2));
+          path3 = Object.freeze(path3.concat(node2));
           for (let i2 = 0; i2 < node2.items.length; ++i2) {
-            let ci = visit_(i2, node2.items[i2], visitor, path2);
+            let ci = visit_(i2, node2.items[i2], visitor, path3);
             if (typeof ci == "number")
               i2 = ci - 1;
             else {
@@ -5627,12 +5627,12 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path2 = Object.freeze(path2.concat(node2));
-          let ck = visit_("key", node2.key, visitor, path2);
+          path3 = Object.freeze(path3.concat(node2));
+          let ck = visit_("key", node2.key, visitor, path3);
           if (ck === BREAK)
             return BREAK;
           ck === REMOVE && (node2.key = null);
-          let cv = visit_("value", node2.value, visitor, path2);
+          let cv = visit_("value", node2.value, visitor, path3);
           if (cv === BREAK)
             return BREAK;
           cv === REMOVE && (node2.value = null);
@@ -5647,15 +5647,15 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node2, visitor, path2) {
-      let ctrl = await callVisitor(key, node2, visitor, path2);
+    async function visitAsync_(key, node2, visitor, path3) {
+      let ctrl = await callVisitor(key, node2, visitor, path3);
       if (identity.isNode(ctrl) || identity.isPair(ctrl))
-        return replaceNode(key, path2, ctrl), visitAsync_(key, ctrl, visitor, path2);
+        return replaceNode(key, path3, ctrl), visitAsync_(key, ctrl, visitor, path3);
       if (typeof ctrl != "symbol") {
         if (identity.isCollection(node2)) {
-          path2 = Object.freeze(path2.concat(node2));
+          path3 = Object.freeze(path3.concat(node2));
           for (let i2 = 0; i2 < node2.items.length; ++i2) {
-            let ci = await visitAsync_(i2, node2.items[i2], visitor, path2);
+            let ci = await visitAsync_(i2, node2.items[i2], visitor, path3);
             if (typeof ci == "number")
               i2 = ci - 1;
             else {
@@ -5665,12 +5665,12 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path2 = Object.freeze(path2.concat(node2));
-          let ck = await visitAsync_("key", node2.key, visitor, path2);
+          path3 = Object.freeze(path3.concat(node2));
+          let ck = await visitAsync_("key", node2.key, visitor, path3);
           if (ck === BREAK)
             return BREAK;
           ck === REMOVE && (node2.key = null);
-          let cv = await visitAsync_("value", node2.value, visitor, path2);
+          let cv = await visitAsync_("value", node2.value, visitor, path3);
           if (cv === BREAK)
             return BREAK;
           cv === REMOVE && (node2.value = null);
@@ -5693,22 +5693,22 @@ var require_visit = __commonJS({
         Seq: visitor.Collection
       }, visitor) : visitor;
     }
-    function callVisitor(key, node2, visitor, path2) {
+    function callVisitor(key, node2, visitor, path3) {
       if (typeof visitor == "function")
-        return visitor(key, node2, path2);
+        return visitor(key, node2, path3);
       if (identity.isMap(node2))
-        return visitor.Map?.(key, node2, path2);
+        return visitor.Map?.(key, node2, path3);
       if (identity.isSeq(node2))
-        return visitor.Seq?.(key, node2, path2);
+        return visitor.Seq?.(key, node2, path3);
       if (identity.isPair(node2))
-        return visitor.Pair?.(key, node2, path2);
+        return visitor.Pair?.(key, node2, path3);
       if (identity.isScalar(node2))
-        return visitor.Scalar?.(key, node2, path2);
+        return visitor.Scalar?.(key, node2, path3);
       if (identity.isAlias(node2))
-        return visitor.Alias?.(key, node2, path2);
+        return visitor.Alias?.(key, node2, path3);
     }
-    function replaceNode(key, path2, node2) {
-      let parent = path2[path2.length - 1];
+    function replaceNode(key, path3, node2) {
+      let parent = path3[path3.length - 1];
       if (identity.isCollection(parent))
         parent.items[key] = node2;
       else if (identity.isPair(parent))
@@ -6164,10 +6164,10 @@ var require_Collection = __commonJS({
   "node_modules/yaml/dist/nodes/Collection.js"(exports) {
     "use strict";
     var createNode = require_createNode(), identity = require_identity(), Node = require_Node();
-    function collectionFromPath(schema, path2, value) {
+    function collectionFromPath(schema, path3, value) {
       let v = value;
-      for (let i2 = path2.length - 1; i2 >= 0; --i2) {
-        let k = path2[i2];
+      for (let i2 = path3.length - 1; i2 >= 0; --i2) {
+        let k = path3[i2];
         if (typeof k == "number" && Number.isInteger(k) && k >= 0) {
           let a = [];
           a[k] = v, v = a;
@@ -6184,7 +6184,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path2) => path2 == null || typeof path2 == "object" && !!path2[Symbol.iterator]().next().done, Collection = class extends Node.NodeBase {
+    var isEmptyPath = (path3) => path3 == null || typeof path3 == "object" && !!path3[Symbol.iterator]().next().done, Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type), Object.defineProperty(this, "schema", {
           value: schema,
@@ -6207,11 +6207,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path2, value) {
-        if (isEmptyPath(path2))
+      addIn(path3, value) {
+        if (isEmptyPath(path3))
           this.add(value);
         else {
-          let [key, ...rest] = path2, node2 = this.get(key, !0);
+          let [key, ...rest] = path3, node2 = this.get(key, !0);
           if (identity.isCollection(node2))
             node2.addIn(rest, value);
           else if (node2 === void 0 && this.schema)
@@ -6224,8 +6224,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path2) {
-        let [key, ...rest] = path2;
+      deleteIn(path3) {
+        let [key, ...rest] = path3;
         if (rest.length === 0)
           return this.delete(key);
         let node2 = this.get(key, !0);
@@ -6238,8 +6238,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path2, keepScalar) {
-        let [key, ...rest] = path2, node2 = this.get(key, !0);
+      getIn(path3, keepScalar) {
+        let [key, ...rest] = path3, node2 = this.get(key, !0);
         return rest.length === 0 ? !keepScalar && identity.isScalar(node2) ? node2.value : node2 : identity.isCollection(node2) ? node2.getIn(rest, keepScalar) : void 0;
       }
       hasAllNullValues(allowScalar) {
@@ -6253,8 +6253,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path2) {
-        let [key, ...rest] = path2;
+      hasIn(path3) {
+        let [key, ...rest] = path3;
         if (rest.length === 0)
           return this.has(key);
         let node2 = this.get(key, !0);
@@ -6264,8 +6264,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path2, value) {
-        let [key, ...rest] = path2;
+      setIn(path3, value) {
+        let [key, ...rest] = path3;
         if (rest.length === 0)
           this.set(key, value);
         else {
@@ -8138,8 +8138,8 @@ var require_Document = __commonJS({
         assertCollection(this.contents) && this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path2, value) {
-        assertCollection(this.contents) && this.contents.addIn(path2, value);
+      addIn(path3, value) {
+        assertCollection(this.contents) && this.contents.addIn(path3, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -8200,8 +8200,8 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path2) {
-        return Collection.isEmptyPath(path2) ? this.contents == null ? !1 : (this.contents = null, !0) : assertCollection(this.contents) ? this.contents.deleteIn(path2) : !1;
+      deleteIn(path3) {
+        return Collection.isEmptyPath(path3) ? this.contents == null ? !1 : (this.contents = null, !0) : assertCollection(this.contents) ? this.contents.deleteIn(path3) : !1;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -8216,8 +8216,8 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path2, keepScalar) {
-        return Collection.isEmptyPath(path2) ? !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents : identity.isCollection(this.contents) ? this.contents.getIn(path2, keepScalar) : void 0;
+      getIn(path3, keepScalar) {
+        return Collection.isEmptyPath(path3) ? !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents : identity.isCollection(this.contents) ? this.contents.getIn(path3, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -8228,8 +8228,8 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path2) {
-        return Collection.isEmptyPath(path2) ? this.contents !== void 0 : identity.isCollection(this.contents) ? this.contents.hasIn(path2) : !1;
+      hasIn(path3) {
+        return Collection.isEmptyPath(path3) ? this.contents !== void 0 : identity.isCollection(this.contents) ? this.contents.hasIn(path3) : !1;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -8242,8 +8242,8 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path2, value) {
-        Collection.isEmptyPath(path2) ? this.contents = value : this.contents == null ? this.contents = Collection.collectionFromPath(this.schema, Array.from(path2), value) : assertCollection(this.contents) && this.contents.setIn(path2, value);
+      setIn(path3, value) {
+        Collection.isEmptyPath(path3) ? this.contents = value : this.contents == null ? this.contents = Collection.collectionFromPath(this.schema, Array.from(path3), value) : assertCollection(this.contents) && this.contents.setIn(path3, value);
       }
       /**
        * Change the YAML version and schema used by the document.
@@ -9638,9 +9638,9 @@ var require_cst_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    visit2.itemAtPath = (cst, path2) => {
+    visit2.itemAtPath = (cst, path3) => {
       let item = cst;
-      for (let [field, index] of path2) {
+      for (let [field, index] of path3) {
         let tok = item?.[field];
         if (tok && "items" in tok)
           item = tok.items[index];
@@ -9649,21 +9649,21 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit2.parentCollection = (cst, path2) => {
-      let parent = visit2.itemAtPath(cst, path2.slice(0, -1)), field = path2[path2.length - 1][0], coll = parent?.[field];
+    visit2.parentCollection = (cst, path3) => {
+      let parent = visit2.itemAtPath(cst, path3.slice(0, -1)), field = path3[path3.length - 1][0], coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path2, item, visitor) {
-      let ctrl = visitor(item, path2);
+    function _visit(path3, item, visitor) {
+      let ctrl = visitor(item, path3);
       if (typeof ctrl == "symbol")
         return ctrl;
       for (let field of ["key", "value"]) {
         let token = item[field];
         if (token && "items" in token) {
           for (let i2 = 0; i2 < token.items.length; ++i2) {
-            let ci = _visit(Object.freeze(path2.concat([[field, i2]])), token.items[i2], visitor);
+            let ci = _visit(Object.freeze(path3.concat([[field, i2]])), token.items[i2], visitor);
             if (typeof ci == "number")
               i2 = ci - 1;
             else {
@@ -9672,10 +9672,10 @@ var require_cst_visit = __commonJS({
               ci === REMOVE && (token.items.splice(i2, 1), i2 -= 1);
             }
           }
-          typeof ctrl == "function" && field === "key" && (ctrl = ctrl(item, path2));
+          typeof ctrl == "function" && field === "key" && (ctrl = ctrl(item, path3));
         }
       }
-      return typeof ctrl == "function" ? ctrl(item, path2) : ctrl;
+      return typeof ctrl == "function" ? ctrl(item, path3) : ctrl;
     }
     exports.visit = visit2;
   }
@@ -11797,8 +11797,8 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path2) {
-  return path2 ? path2.reduce((acc, key) => acc?.[key], obj) : obj;
+function getElementAtPath(obj, path3) {
+  return path3 ? path3.reduce((acc, key) => acc?.[key], obj) : obj;
 }
 function promiseAllObject(promisesObj) {
   let keys = Object.keys(promisesObj), promises = keys.map((key) => promisesObj[key]);
@@ -12036,10 +12036,10 @@ function explicitlyAborted(x2, startIndex = 0) {
       return !0;
   return !1;
 }
-function prefixIssues(path2, issues) {
+function prefixIssues(path3, issues) {
   return issues.map((iss) => {
     var _a4;
-    return (_a4 = iss).path ?? (_a4.path = []), iss.path.unshift(path2), iss;
+    return (_a4 = iss).path ?? (_a4.path = []), iss.path.unshift(path3), iss;
   });
 }
 function unwrapMessage(message) {
@@ -12372,16 +12372,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
   return { formErrors, fieldErrors };
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
-  let fieldErrors = { _errors: [] }, processError = (error63, path2 = []) => {
+  let fieldErrors = { _errors: [] }, processError = (error63, path3 = []) => {
     for (let issue2 of error63.issues)
       if (issue2.code === "invalid_union" && issue2.errors.length)
-        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
       else if (issue2.code === "invalid_key")
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       else if (issue2.code === "invalid_element")
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       else {
-        let fullpath = [...path2, ...issue2.path];
+        let fullpath = [...path3, ...issue2.path];
         if (fullpath.length === 0)
           fieldErrors._errors.push(mapper(issue2));
         else {
@@ -12407,17 +12407,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
   return processError(error62), fieldErrors;
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
-  let result = { errors: [] }, processError = (error63, path2 = []) => {
+  let result = { errors: [] }, processError = (error63, path3 = []) => {
     var _a4;
     for (let issue2 of error63.issues)
       if (issue2.code === "invalid_union" && issue2.errors.length)
-        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
       else if (issue2.code === "invalid_key")
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       else if (issue2.code === "invalid_element")
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       else {
-        let fullpath = [...path2, ...issue2.path];
+        let fullpath = [...path3, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -12437,8 +12437,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
   return processError(error62), result;
 }
 function toDotPath(_path) {
-  let segs = [], path2 = _path.map((seg) => typeof seg == "object" ? seg.key : seg);
-  for (let seg of path2)
+  let segs = [], path3 = _path.map((seg) => typeof seg == "object" ? seg.key : seg);
+  for (let seg of path3)
     typeof seg == "number" ? segs.push(`[${seg}]`) : typeof seg == "symbol" ? segs.push(`[${JSON.stringify(String(seg))}]`) : /[^\w$]/.test(seg) ? segs.push(`[${JSON.stringify(seg)}]`) : (segs.length && segs.push("."), segs.push(seg));
   return segs.join("");
 }
@@ -25622,12 +25622,12 @@ function decodeJSONPointerSegment(segment) {
 function resolveRef(ref, ctx) {
   if (!ref.startsWith("#"))
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
-  let path2 = ref.slice(1).split("/").filter(Boolean);
-  if (path2.length === 0)
+  let path3 = ref.slice(1).split("/").filter(Boolean);
+  if (path3.length === 0)
     return ctx.rootSchema;
   let defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path2[0] === defsKey) {
-    let key = path2[1] === void 0 ? void 0 : decodeJSONPointerSegment(path2[1]);
+  if (path3[0] === defsKey) {
+    let key = path3[1] === void 0 ? void 0 : decodeJSONPointerSegment(path3[1]);
     if (!key || !ctx.defs[key])
       throw new Error(`Reference not found: ${ref}`);
     return ctx.defs[key];
@@ -27910,6 +27910,11 @@ var { DatabaseSync: Sqlite } = createRequire(import.meta.url)("node:sqlite"), SC
       let now = Date.now();
       for (let m of mods) {
         let { body, fetchedAt, ...rest } = m, json3 = JSON.stringify(rest), old = this.q("SELECT rid, json, body FROM mods WHERE uid=?").get(m.uid);
+        if (old && old.json !== json3) {
+          let was = JSON.parse(old.json), keep = { ...rest, extra: { ...was.extra, ...rest.extra } };
+          for (let k of ["sourceUrl", "license", "createdAt", "author", "rating", "likes", "latestVersion"]) keep[k] === null && was[k] !== null && (keep[k] = was[k]);
+          json3 = JSON.stringify(keep);
+        }
         if (old && old.json === json3 && (!body || old.body)) {
           this.q("UPDATE mods SET seen_at=? WHERE rid=?").run(now, old.rid);
           continue;
@@ -28508,8 +28513,8 @@ Object.setPrototypeOf(RequestHeaders.prototype, GlobalHeaders.prototype);
 var newHeadersFromIncoming = (incoming) => globalThis.Headers === GlobalHeaders ? new RequestHeaders(incoming) : materializeHeaders(incoming.rawHeaders, globalThis.Headers), reValidRequestUrl = /^\/[!#$&-;=?-\[\]_a-z~]*$/, reDotSegment = /\/\.\.?(?:[/?#]|$)/, reValidHost = /^[a-z0-9._-]+(?::(?:[1-5]\d{3,4}|[6-9]\d{3}))?$/, reEncodedDotSegment = /\/(?:%2e(?:\.|%2e)?|\.%2e)(?=[/?#]|$)/i, validateRequestTarget = (target) => {
   let query = target.indexOf("?"), backslash = target.indexOf("\\");
   if (backslash !== -1 && (query === -1 || backslash < query)) throw new RequestError("Backslash in request path");
-  let path2 = query === -1 ? target : target.slice(0, query);
-  if (path2.includes("%") && reEncodedDotSegment.test(path2)) throw new RequestError("Encoded dot segment in request path");
+  let path3 = query === -1 ? target : target.slice(0, query);
+  if (path3.includes("%") && reEncodedDotSegment.test(path3)) throw new RequestError("Encoded dot segment in request path");
 }, buildUrl = (scheme, host2, incomingUrl) => {
   let url3 = `${scheme}://${host2}${incomingUrl}`;
   if (reValidHost.test(host2)) {
@@ -30207,7 +30212,7 @@ function getErrorMap2() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  let { data, path: path2, errorMaps, issueData } = params, fullPath = [...path2, ...issueData.path || []], fullIssue = {
+  let { data, path: path3, errorMaps, issueData } = params, fullPath = [...path3, ...issueData.path || []], fullIssue = {
     ...issueData,
     path: fullPath
   };
@@ -30296,8 +30301,8 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path2, key) {
-    this._cachedPath = [], this.parent = parent, this.data = value, this._path = path2, this._key = key;
+  constructor(parent, value, path3, key) {
+    this._cachedPath = [], this.parent = parent, this.data = value, this._path = path3, this._key = key;
   }
   get path() {
     return this._cachedPath.length || (Array.isArray(this._key) ? this._cachedPath.push(...this._path, ...this._key) : this._cachedPath.push(...this._path, this._key)), this._cachedPath;
@@ -32873,8 +32878,8 @@ function normalizeObjectSchema(schema) {
       return schema;
   }
 }
-function getDotPath(path2) {
-  return path2.length === 0 ? "object root" : path2.reduce((acc, seg, index) => index === 0 ? String(seg) : typeof seg == "number" ? `${acc}[${seg}]` : `${acc}.${seg}`, "");
+function getDotPath(path3) {
+  return path3.length === 0 ? "object root" : path3.reduce((acc, seg, index) => index === 0 ? String(seg) : typeof seg == "number" ? `${acc}[${seg}]` : `${acc}.${seg}`, "");
 }
 function getParseErrorMessage(error62) {
   if (error62 && typeof error62 == "object") {
@@ -35949,15 +35954,16 @@ function relevance(m, p, idf) {
   if (!p.groups.length) return { score: 0, matched: [] };
   let d = doc(m), matched = [], miss = 1, sum = 0, tot = 0;
   for (let g2 of p.groups) {
-    let best = 0, extra = 0;
+    let best = 0, extra = 0, loose = 0, firm = !1;
     for (let t of g2.terms) {
       let key = ` ${t.t} `, f = d.name.includes(key) ? 1 : d.summary.includes(key) ? 0.85 : d.tags.includes(key) ? 0.7 : d.body.includes(key) ? 0.45 : 0;
       if (!f) continue;
+      t.part ? loose++ : firm = !0;
       let v = f * t.w * (idf.get(t.t) ?? 1);
       v > best ? (extra += best * 0.15, best = v) : extra += v * 0.15;
     }
-    let s = clamp(best + Math.min(extra, 0.2));
-    s > 0.25 && matched.push(g2.name), miss *= 1 - s * 0.72 * g2.weight, sum += s * g2.weight, tot += g2.weight;
+    let weak = !firm && loose === 1, s = clamp(best + Math.min(extra, 0.2)) * (weak ? 0.4 : 1);
+    s > 0.25 && !weak && matched.push(g2.name), miss *= 1 - s * 0.72 * g2.weight, sum += s * g2.weight, tot += g2.weight;
   }
   return { score: clamp(0.75 * (1 - miss) + 0.25 * (sum / tot) * 1.6), matched };
 }
@@ -35987,8 +35993,8 @@ function scoreMod(m, c) {
     comm = clamp(0.5 + Math.log10(rate / prior) * 0.35);
   } else m.likes !== null && m.downloads === null && m.likes > 0 && (comm = clamp(0.45 + Math.log10(m.likes + 1) * 0.12));
   comm !== null && comm > 0.65 && reasons.push(m.rating !== null ? `rated ${Math.round(m.rating * 100)}%` : `${m.likes} likes on ${m.downloads ?? "unknown"} downloads, above average for ${m.provider}`);
-  let maint = null, age = days(m.updatedAt);
-  m.deprecated ? (maint = 0, warnings.push("marked deprecated or discontinued")) : age !== null && (maint = age < 60 ? 1 : age < 180 ? 0.85 : age < 365 ? 0.65 : age < 730 ? 0.4 : 0.2, reasons.push(`updated ${m.updatedAt.slice(0, 10)}`), age > 730 && warnings.push(`no update in ${Math.floor(age / 365)} years`));
+  let maint = null, age2 = days(m.updatedAt);
+  m.deprecated ? (maint = 0, warnings.push("marked deprecated or discontinued")) : age2 !== null && (maint = age2 < 60 ? 1 : age2 < 180 ? 0.85 : age2 < 365 ? 0.65 : age2 < 730 ? 0.4 : 0.2, reasons.push(`updated ${m.updatedAt.slice(0, 10)}`), age2 > 730 && warnings.push(`no update in ${Math.floor(age2 / 365)} years`));
   let orig = null;
   m.downloads !== null && (orig = clamp(1.05 - Math.log10(m.downloads + 10) / 7)), m.extra.reuploadOf && (orig = 0, warnings.push(`looks like a reupload of ${String(m.extra.reuploadOf)}`));
   let factors = { relevance: r, compatibility: comp, implementation: impl, community: comm, maintenance: maint, originality: orig, performance: null }, w = { ...WEIGHTS, ...c.weights };
@@ -36477,8 +36483,8 @@ async function openZip(size, readAt, bytes, close) {
     }
   };
 }
-async function openZipFile(path2) {
-  let f = await open2(path2, "r"), n = 0;
+async function openZipFile(path3) {
+  let f = await open2(path3, "r"), n = 0;
   try {
     return await openZip((await f.stat()).size, async (o, l) => {
       let b = Buffer.alloc(l), r = await f.read(b, 0, l, o);
@@ -36686,8 +36692,8 @@ function meets(version2, rs) {
 // src/analysis/compat.ts
 var PLATFORM = /* @__PURE__ */ new Set(["minecraft", "java", "fabricloader", "fabric-loader", "quilt_loader", "quilted_fabric_api_loader", "forge", "neoforge", "mixinextras", "javafml", "lowcodefml", "fml", "mixin"]), LOADER_IDS = { fabric: ["fabricloader", "fabric-loader"], quilt: ["quilt_loader", "fabricloader"], forge: ["forge"], neoforge: ["neoforge"] };
 function analyse(items, o) {
-  let out = [], name = (u) => items.find((i2) => i2.uid === u)?.mod.name ?? o.names?.(u) ?? u, inPack = new Map(items.map((i2) => [i2.uid, i2])), add = (level, type, mods, detail, evidence) => {
-    out.push({ level, type, mods, detail, evidence });
+  let out = [], name = (u) => items.find((i2) => i2.uid === u)?.mod.name ?? o.names?.(u) ?? u, inPack = new Map(items.map((i2) => [i2.uid, i2])), add = (level, type, mods, detail, evidence2) => {
+    out.push({ level, type, mods, detail, evidence: evidence2 });
   };
   for (let i2 of items) {
     for (let d of i2.version?.dependencies ?? []) {
@@ -36825,7 +36831,6 @@ function record2(r, deps = 0) {
     loaders: [],
     clientSide: null,
     serverSide: null,
-    deprecated: !1,
     nsfw: !1,
     license: null,
     dependants: null,
@@ -36835,6 +36840,7 @@ function record2(r, deps = 0) {
     ...r,
     name,
     summary,
+    deprecated: !!r.deprecated || saysDiscontinued(name),
     uid: `${r.provider}:${r.id}`,
     kind: r.kind ?? classify(name, r.tags ?? [], summary, deps)
   };
@@ -37131,9 +37137,9 @@ ${plain(v.changelog ?? "", 2500) || "(no text)"}`).join(`
 
 // src/providers/curseforge.ts
 var API2 = "https://api.curseforge.com/v1", LOADER_IDS2 = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 }, REL = { 1: "embedded", 2: "optional", 3: "required", 4: "optional", 5: "incompatible", 6: "embedded" };
-function call(path2, ttl, ctx) {
+function call(path3, ttl, ctx) {
   let key = getCredential("curseforge");
-  return key ? getJson(`${API2}${path2}`, { headers: { "x-api-key": key }, vary: "key", ttl, ...ctx }) : Promise.reject(new ProviderError("auth", "CurseForge needs a free API key (console.curseforge.com)"));
+  return key ? getJson(`${API2}${path3}`, { headers: { "x-api-key": key }, vary: "key", ttl, ...ctx }) : Promise.reject(new ProviderError("auth", "CurseForge needs a free API key (console.curseforge.com)"));
 }
 async function gameIdOf(game, ctx) {
   if (game.key === "minecraft") return 432;
@@ -37395,11 +37401,11 @@ ${plain(m[2], 2e3) || "(no text)"}`).join(`
 
 // src/providers/modio.ts
 var API3 = "https://api.mod.io/v1";
-function call2(path2, params, ttl, ctx) {
+function call2(path3, params, ttl, ctx) {
   let key = getCredential("modio");
   if (!key) return Promise.reject(new ProviderError("auth", "mod.io needs an API key or read token (mod.io/me/access)"));
   let isKey = /^[0-9a-f]{32}$/i.test(key);
-  return getJson(`${API3}${path2}?${qs({ ...params, ...isKey ? { api_key: key } : {} })}`, { ...isKey ? {} : { headers: { authorization: `Bearer ${key}` } }, vary: "key", ttl: isKey ? 0 : ttl, ...ctx });
+  return getJson(`${API3}${path3}?${qs({ ...params, ...isKey ? { api_key: key } : {} })}`, { ...isKey ? {} : { headers: { authorization: `Bearer ${key}` } }, vary: "key", ttl: isKey ? 0 : ttl, ...ctx });
 }
 async function gameId2(game, ctx) {
   let k = `modio-game:${game.key}`, c = store().kv(k);
@@ -37580,9 +37586,9 @@ var num = (h, label) => {
 
 // src/providers/github.ts
 var API5 = "https://api.github.com";
-function gh(path2, ttl, ctx) {
+function gh(path3, ttl, ctx) {
   let t = getCredential("github");
-  return getJson(`${API5}${path2}`, { headers: { accept: "application/vnd.github+json", ...t ? { authorization: `Bearer ${t}` } : {} }, ttl, vary: t ? "key" : "", ...ctx }).catch((e) => {
+  return getJson(`${API5}${path3}`, { headers: { accept: "application/vnd.github+json", ...t ? { authorization: `Bearer ${t}` } : {} }, ttl, vary: t ? "key" : "", ...ctx }).catch((e) => {
     throw e instanceof ProviderError && e.kind === "auth" && /rate limit/i.test(e.message) ? new ProviderError("rate_limit", "GitHub anonymous quota used up; a token raises it from 60 to 5000 requests an hour", e.status) : e;
   });
 }
@@ -37634,9 +37640,9 @@ async function githubIssues(repo, ctx) {
 }
 
 // src/providers/gitlab.ts
-var API6 = "https://gitlab.com/api/v4", gl = (path2, ttl, ctx) => {
+var API6 = "https://gitlab.com/api/v4", gl = (path3, ttl, ctx) => {
   let t = getCredential("gitlab");
-  return getJson(`${API6}${path2}`, { ...t ? { headers: { "private-token": t } } : {}, vary: t ? "key" : "", ttl, ...ctx });
+  return getJson(`${API6}${path3}`, { ...t ? { headers: { "private-token": t } } : {}, vary: t ? "key" : "", ttl, ...ctx });
 }, toRecord7 = (p, game, body) => record2({ provider: "gitlab", id: p.path_with_namespace, game, name: p.name, author: p.namespace.name, summary: p.description ?? "", body, url: p.web_url, sourceUrl: p.web_url, tags: p.topics ?? [], likes: p.star_count, createdAt: iso(p.created_at), updatedAt: iso(p.last_activity_at), deprecated: !!p.archived || saysDiscontinued(p.description ?? ""), extra: { forks: p.forks_count, openIssues: p.open_issues_count, forkOf: p.forked_from_project?.path_with_namespace } }), gitlab = {
   id: "gitlab",
   label: "GitLab",
@@ -37711,7 +37717,7 @@ function parseListing2(html) {
     return [record2({ provider: "gta5mods", id: m[1], game: "gta-v", name: m[2], author: plain(/<a href="\/users\/[^"]+" title="([^"]*)"/.exec(b)?.[1] ?? "") || null, summary: `${cat}: ${tags.join(", ")}`, url: `${BASE3}/${m[1]}`, tags: [cat, ...tags], downloads: int2(/title="([\d,]+) Downloads?"/.exec(b)?.[1]), likes: int2(/title="([\d,]+) Likes?"/.exec(b)?.[1]), rating: Number.isFinite(stars) ? stars / 5 : null, latestVersion: plain(/<div class="version"[^>]*>([^<]*)</.exec(b)?.[1] ?? "") || null, deprecated: /\b(outdated|discontinued|redirect to new)\b/i.test(b.slice(0, 6e3)) && saysDiscontinued(m[2]) })];
   });
 }
-var page2 = async (path2, ctx, ttl = FRESH3) => (await getText(`${BASE3}/${path2}`, { ttl, ...ctx })).text, gta5mods = {
+var page2 = async (path3, ctx, ttl = FRESH3) => (await getText(`${BASE3}/${path3}`, { ttl, ...ctx })).text, gta5mods = {
   id: "gta5mods",
   label: "GTA5-Mods",
   auth: "none",
@@ -37828,7 +37834,7 @@ function parseRequest(query, game, concepts = [], expand = !0) {
   for (let c of concepts) if (c.trim()) {
     let parts = words(c).filter((w) => !isStop(w) && !vocab.has(stem(w)));
     if (!parts.length) continue;
-    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...parts.length > 1 ? parts.map((p) => term(p, 0.55)) : []] });
+    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...parts.length > 1 ? parts.map((p) => ({ ...term(p, 0.55), part: !0 })) : []] });
   }
   let s = stemmed(rest), only = Object.keys(C).find((n) => stemmed(n).trim() === s.trim());
   if (expand)
@@ -37920,15 +37926,15 @@ function isExcluded(m, ex) {
 }
 var sig = (m) => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
 function diversify(list2, strength, take) {
-  let pool = list2.slice(0, Math.max(take * 4, 60)).map((r) => ({ r, s: sig(r.mod), pen: 0 })), out = [], authors = /* @__PURE__ */ new Map();
+  let pool = list2.slice(0, Math.max(take * 4, 60)).map((r) => ({ r, s: sig(r.mod), pen: 0 })), out = [], authors2 = /* @__PURE__ */ new Map();
   for (; pool.length && out.length < take; ) {
     let bi = 0, bv = -1 / 0;
     pool.forEach((p2, i2) => {
-      let v = p2.r.score.total - p2.pen * strength - (authors.get(p2.r.mod.author ?? "") ?? 0) * 3 * (p2.r.mod.author ? 1 : 0);
+      let v = p2.r.score.total - p2.pen * strength - (authors2.get(p2.r.mod.author ?? "") ?? 0) * 3 * (p2.r.mod.author ? 1 : 0);
       v > bv && (bv = v, bi = i2);
     });
     let [p] = pool.splice(bi, 1);
-    out.push(p.r), p.r.mod.author && authors.set(p.r.mod.author, (authors.get(p.r.mod.author) ?? 0) + 1);
+    out.push(p.r), p.r.mod.author && authors2.set(p.r.mod.author, (authors2.get(p.r.mod.author) ?? 0) + 1);
     for (let q of pool) q.pen = Math.max(q.pen, jaccard(q.s, p.s));
   }
   let chosen = new Set(out);
@@ -37937,8 +37943,8 @@ function diversify(list2, strength, take) {
 async function enrich(mods, signal, timeoutMs = 8e3) {
   let stop = AbortSignal.timeout(timeoutMs), s = signal ? AbortSignal.any([signal, stop]) : stop, out = await mapPool(mods, 10, async (m) => {
     if (m.body !== null) return m;
-    let age = store().bodyAge(m.uid);
-    if (age !== null && age < 7 * 864e5) return store().getMod(m.uid) ?? m;
+    let age2 = store().bodyAge(m.uid);
+    if (age2 !== null && age2 < 7 * 864e5) return store().getMod(m.uid) ?? m;
     if (s.aborted) return m;
     try {
       let full = await PROVIDERS[m.provider].get(m.id, { signal: s });
@@ -38013,7 +38019,8 @@ async function searchMods(o) {
     let ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length), guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
     await ask(run2.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g2) => g2 !== parsed.text));
   }
-  o.signal?.throwIfAborted();
+  let ts = o.game.ids.thunderstore;
+  o.mode === "exact" && ts && !syncState(ts) && run2.some((p) => p.id === "thunderstore") && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.93) && (o.onProgress?.("downloading the game's catalogue once, about 20 s for the largest games"), await Promise.race([PROVIDERS.thunderstore.sync(o.game, {}).then(() => !0, () => !1), new Promise((r) => setTimeout(() => r(!1), 4e4).unref())]) || notes.push("The Thunderstore catalogue is still downloading, so this name may resolve better in a minute.")), o.signal?.throwIfAborted();
   let ids = run2.map((p) => p.id);
   if (ids.length) {
     if (o.mode === "exact")
@@ -38029,8 +38036,8 @@ async function searchMods(o) {
   if (o.mode === "exact") {
     let q = parsed.text;
     return { results: entries.map(({ mod, alsoOn }) => {
-      let s = scoreMod(mod, ctx), sim = similarity(mod.name, q), slug2 = typeof mod.extra.slug == "string" ? similarity(mod.extra.slug, q) : 0;
-      return { mod, alsoOn, score: { ...s, total: Math.round((Math.max(sim, slug2) * 85 + Math.min(15, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) * 2) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug2) } } };
+      let s = scoreMod(mod, ctx), title = mod.name.split(/\s+[-–—|]\s+|:\s+/)[0], sim = Math.max(similarity(mod.name, q), title === mod.name ? 0 : similarity(title, q) * 0.99), slug2 = typeof mod.extra.slug == "string" ? similarity(mod.extra.slug, q) : 0;
+      return { mod, alsoOn, score: { ...s, total: Math.round((Math.max(sim, slug2) * 85 + Math.min(15, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) * 2) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug2) } } };
     }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total), parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
   }
   let rank2 = (list2) => list2.map((e) => ({ ...e, score: scoreMod(e.mod, ctx) })).filter((r) => (r.score.factors.relevance ?? 0) >= 0.18).sort((a, b) => b.score.total - a.score.total), ranked = rank2(entries), n = o.enrich ?? 0;
@@ -38054,6 +38061,106 @@ function successors(m) {
     let claims = /\b(fork|continu|reupload|re-upload|updated|fixed|fix|patched|revived|maintained|unofficial|redux|remake|successor)/i.test(`${x2.name} ${x2.summary}`), k = normName(x2.name);
     return k === n || k.includes(n) && claims || similarity(x2.name, m.name) > 0.8 && claims;
   }).slice(0, 5);
+}
+
+// src/discovery/best.ts
+var bare = (s) => normName(s.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\b(fabric|forge|neoforge|quilt|port|refabricated|bepinex)\b/gi, " ").replace(/\bv?\d+(\.\d+)+\w*/g, " ")) || normName(s), path2 = (u) => u.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, ""), authorKey = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(team|studios?|mods|modding|dev)$/, ""), repoOwner = (r) => authorKey(/^https?:\/\/[^/]+\/([^/]+)\//.exec(r.sourceUrl ?? "")?.[1] ?? ""), authors = (m) => authorKey(m.author ?? ""), PORT = /\b(re-?fabricated|(fabric|forge|neoforge|quilt|unofficial) (port|version|edition)|port (of|for|to))\b|[[(](fabric|forge|neoforge|quilt)[\])]/i;
+function evidence(a, b) {
+  let x2 = authors(a), y = authors(b), author = !!x2 && !!y && (x2 === y || Math.min(x2.length, y.length) >= 4 && similarity(x2, y) > 0.8);
+  if (author) return { same: `same author name (${b.author})`, strong: !0, author };
+  if (a.sourceUrl && b.sourceUrl && path2(a.sourceUrl) === path2(b.sourceUrl)) return { same: `same source repository (${a.sourceUrl})`, strong: !0, author };
+  if (repoOwner(a) && repoOwner(a) === y || repoOwner(b) && repoOwner(b) === x2) return { same: "its repository belongs to the other listing's author", strong: !0, author };
+  let links = (r, o) => {
+    let b3 = r.body?.toLowerCase();
+    return !!b3 && [o.url, o.sourceUrl, typeof o.extra.slug == "string" ? `https://modrinth.com/mod/${o.extra.slug}` : null].some((u) => !!u && b3.includes(path2(u)));
+  };
+  if (links(a, b) || links(b, a)) return { same: "one page links to the other", strong: !1, author };
+  let port = (r, o) => normName(r.name) !== normName(o.name) && PORT.test(`${r.name}. ${r.summary}`);
+  if (port(b, a) || port(a, b)) return { same: "same name, and it describes itself as a port", strong: !1, author };
+  let set2 = (r) => new Set(words(r.summary).filter((w) => !isStop(w)).map(stem)), j = jaccard(set2(a), set2(b));
+  return j > 0.45 ? { same: `descriptions match (${Math.round(j * 100)}% of words)`, strong: !1, author } : null;
+}
+var REPO = /* @__PURE__ */ new Set(["github", "gitlab"]), RULES = [
+  ["the other is a copy uploaded by someone else", (l) => l.status === "probable copy" ? 0 : 1],
+  ["the listing is not deprecated", (l) => l.mod.deprecated ? 0 : 1],
+  ["the other is only source code", (l) => REPO.has(l.mod.provider) && !l.version?.files.length ? 0 : 1],
+  ["it has a version for your setup", (l) => l.fits === !0 ? 2 : l.fits === null ? 1 : 0],
+  ["it comes from the original author", (l) => l.status === "likely original" || l.status === "same author" ? 1 : 0]
+], CONVENIENCE = [
+  ["it publishes checksums, so the download can be verified", (l) => Number(l.verified)],
+  ["it lists dependencies a mod manager can install", (l) => Number(l.deps)],
+  ["it allows direct downloads", (l) => Number(l.direct)]
+], when = (l) => Date.parse(l.version?.publishedAt ?? l.mod.updatedAt ?? "") || 0, clean = (v) => /(?:^|[^\d])(\d+(?:\.\d+)+)/.exec(v.replace(/(?:mc|minecraft)?1\.(1\d|2\d)(\.\d+)?/gi, (m, _a4, _b2, at, all) => all.trim() === m ? m : " "))?.[1] ?? null;
+function newer(a, b) {
+  let x2 = a.version && clean(a.version.version), y = b.version && clean(b.version.version), d = when(a) - when(b);
+  if (x2 && y) {
+    let c = compareVersions(x2, y);
+    return c && when(a) && when(b) && Math.sign(c) !== Math.sign(d) && Math.abs(d) > 30 * 864e5 ? d : c;
+  }
+  return when(a) && when(b) && Math.abs(d) > 7 * 864e5 ? d : 0;
+}
+function rankListings(l, home) {
+  let decide = (a, b) => {
+    for (let [why, f] of RULES) if (f(a) !== f(b)) return [f(a) - f(b), why];
+    let n = newer(a, b);
+    if (n) return [n, "it has the newer version"];
+    for (let [why, f] of CONVENIENCE) if (f(a) !== f(b)) return [f(a) - f(b), why];
+    let h = (x2) => Number(home.includes(x2.mod.provider));
+    return h(a) !== h(b) ? [h(a) - h(b), "this game's mod managers install from it"] : [when(a) - when(b), "the listings are otherwise equal"];
+  }, order = [...l].sort((a, b) => -decide(a, b)[0]);
+  return { order, reason: order.length > 1 ? decide(order[0], order[1])[1] : "it is the only listing found" };
+}
+async function compareSources(m, o) {
+  let r = await searchMods({ query: m.name.replace(/[[(【][^\])】]*[\])】]/g, " ").trim() || m.name, game: o.game, mode: "exact", deadlineMs: 1e4, ...o.signal ? { signal: o.signal } : {} }), key = bare(m.name), pool = /* @__PURE__ */ new Map([[m.uid, m]]), add = (x2) => {
+    x2 && x2.game === m.game && !pool.has(x2.uid) && (bare(x2.name) === key || normName(x2.name) === normName(m.name)) && pool.set(x2.uid, x2);
+  };
+  for (let q of r.results) {
+    add(q.mod);
+    for (let u of q.alsoOn) add(store().getMod(u));
+  }
+  for (let x2 of store().sameName(m.name, m.game)) add(x2);
+  let full = await enrich([...pool.values()].slice(0, 16), o.signal, 1e4), me = full.find((x2) => x2.uid === m.uid), kin = [{ mod: me, same: "the listing you asked about", strong: !0 }], left = full.filter((x2) => x2.uid !== m.uid);
+  for (let grew = !0; grew; ) {
+    grew = !1;
+    for (let x2 of left) {
+      let e = kin.filter((k) => k.strong).map((k) => evidence(k.mod, x2)).sort((p, q) => Number(q?.strong ?? 0) - Number(p?.strong ?? 0))[0];
+      if (e) {
+        kin.push({ mod: x2, same: e.same, strong: e.strong }), left = left.filter((y) => y !== x2), grew = !0;
+        break;
+      }
+    }
+  }
+  let dated = kin.filter((k) => k.mod.createdAt && !REPO.has(k.mod.provider)).sort((a, b) => a.mod.createdAt.localeCompare(b.mod.createdAt)), made = dated.filter((k) => !PORT.test(`${k.mod.name}. ${k.mod.summary}`)), first = (dated.find((k) => repoOwner(k.mod) && repoOwner(k.mod) === authors(k.mod)) ?? made[0] ?? dated[0])?.mod ?? me, listings = await mapPool(kin, 5, async ({ mod, same: same2, strong }) => {
+    let { provider, id } = parseUid(mod.uid), vs = [], problem = null;
+    try {
+      vs = await provider.versions(id, o.signal ? { signal: o.signal } : {});
+    } catch (e) {
+      o.signal?.throwIfAborted(), problem = e.message;
+    }
+    let ld = o.game.key === "minecraft" ? o.loader ?? null : null, states = (v) => {
+      let g2 = o.gameVersion ? v.gameVersions.length ? declares(v.gameVersions, o.gameVersion) : null : !0, l = ld ? v.loaders.length ? v.loaders.includes(ld) : null : !0;
+      return g2 === !1 || l === !1 ? !1 : g2 === null || l === null ? null : !0;
+    }, stable = (v) => v.channel === "release" || v.channel === "unknown", version2 = vs.find((v) => states(v) === !0 && stable(v)) ?? vs.find((v) => states(v) === !0) ?? vs.find((v) => states(v) === null) ?? vs[0] ?? null, file3 = version2?.files.find((f) => f.primary) ?? version2?.files[0], kindred = evidence(first, mod), copy = mod.provider === first.provider && !kindred?.author && !strong && kindred !== null && /descriptions match/.test(kindred.same), status = mod.uid === first.uid ? "likely original" : kindred?.author || REPO.has(mod.provider) && strong ? "same author" : copy ? "probable copy" : "other uploader";
+    return { mod, same: same2, status, version: version2, newest: vs[0] && version2 && vs[0].id !== version2.id ? vs[0].version : null, fits: (o.gameVersion || ld) && version2 ? states(version2) : null, direct: !!file3?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider), verified: !!file3 && Object.keys(file3.hashes).length > 0, deps: !!version2 && !version2.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider), problem };
+  }), { order, reason } = rankListings(listings, o.game.packFrom);
+  return { listings: order, best: order[0] ?? null, reason, namesakes: left, reports: r.providers };
+}
+var age = (m) => m.updatedAt ? (Date.now() - Date.parse(m.updatedAt)) / 864e5 : NaN;
+async function findBetter(mod, o) {
+  let [got] = await enrich([mod], o.signal), m = got, fits = !o.gameVersion || !m.gameVersions.length ? null : declares(m.gameVersions, o.gameVersion), blocked = REPO.has(m.provider) && !store().getVersions(m.uid)?.[0]?.files.length ? "only found as source code, with no installable file seen" : m.deprecated ? "discontinued" : fits === !1 ? `not declared for ${o.game.name} ${o.gameVersion}` : null, text3 = `${splitName(m.name)}. ${m.summary.slice(0, 300)}`, known = parseRequest(o.purpose ?? text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1).map((g2) => g2.name), vocab = new Set([...words(o.game.name), ...o.game.vocabulary].map(stem)), own2 = new Set(words(m.name).map(stem)), telling = words(m.summary.slice(0, 300)).filter((w) => w.length > 3 && !isStop(w) && !own2.has(stem(w)) && !vocab.has(stem(w))).slice(0, 10).join(" "), purpose = o.purpose ?? ([...known.slice(0, 4), telling].filter(Boolean).join(", ") || m.name), r = await searchMods({ query: purpose, game: o.game, mode: "search", gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, enrich: 0, deadlineMs: 6e3, ...m.kind === "library" ? { kinds: ["library", "mod"] } : {}, ...o.signal ? { signal: o.signal } : {} }), bag = (x2) => new Set(words(`${splitName(x2.name)} ${x2.summary.slice(0, 400)} ${x2.tags.join(" ")}`).filter((w) => w.length > 2 && !isStop(w)).map(stem).filter((w) => !vocab.has(w))), bags = new Map(r.results.map((x2) => [x2.mod.uid, bag(x2.mod)])), df = /* @__PURE__ */ new Map();
+  for (let b of bags.values()) for (let w of b) df.set(w, (df.get(w) ?? 0) + 1);
+  let w8 = (w) => Math.log((bags.size + 1) / ((df.get(w) ?? 0) + 0.5)), mine = bag(m);
+  if (o.purpose) for (let w of words(o.purpose)) isStop(w) || mine.add(stem(w));
+  let norm = (b) => Math.sqrt([...b].reduce((n, w) => n + w8(w) ** 2, 0)) || 1, cos = (b) => [...b].reduce((n, w) => n + (mine.has(w) ? w8(w) ** 2 : 0), 0) / (norm(b) * norm(mine)), mineSaid = parseRequest(text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1), shares = (x2) => mineSaid.length ? relevance({ ...x2, body: null }, { ...r.parsed, groups: mineSaid }, /* @__PURE__ */ new Map()).matched.length / mineSaid.length : 0, name = normName(m.name), isMe = (x2) => x2.uid === m.uid || bare(x2.name) === bare(m.name) && !!evidence(x2, m), about = (x2) => name.length >= 5 && normName(`${x2.name} ${x2.summary}`).includes(name), opposite = /^\W*(disable|no|remove|without|less)\b/i, seen = r.results.filter((x2) => !isMe(x2.mod) && !opposite.test(splitName(x2.mod.name)) && !x2.mod.extra.reuploadOf && x2.score.factors.compatibility !== 0), next = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && !(o.gameVersion && s.gameVersions.length && !declares(s.gameVersions, o.gameVersion))).sort((a, b) => +(b.gameVersions.length > 0 && !!o.gameVersion) - +(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")), addons = blocked ? [] : seen.filter((x2) => about(x2.mod) && !next.some((s) => s.uid === x2.mod.uid)).map((x2) => x2.mod), rivals = seen.filter((x2) => (blocked || !about(x2.mod)) && !(blocked && age(x2.mod) > 540) && !next.some((s) => s.uid === x2.mod.uid) && !REPO.has(x2.mod.provider)).map((x2) => ({ x: x2, sim: cos(bags.get(x2.mod.uid)), part: shares(x2.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8), better = [], close = [];
+  for (let { x: x2, sim } of rivals) {
+    let why = [];
+    blocked ? why.push(`${m.name} is ${blocked}`) : sim >= 0.22 && age(m) > 540 && age(x2.mod) < 180 && why.push(`${m.name} was last updated ${m.updatedAt.slice(0, 10)}, this one ${x2.mod.updatedAt.slice(0, 10)}`), why.length ? better.push({ r: x2, why }) : close.push(x2);
+  }
+  return { purpose, blocked, successors: next.slice(0, 4), better: better.slice(0, 4), close: close.slice(0, 5), addons: addons.slice(0, 4), judged: rivals.length > 0, reports: r.providers };
+}
+async function bestOption(m, o) {
+  let sources = await compareSources(m, o), b = sources.best, subject = b && b.fits !== !1 && !REPO.has(b.mod.provider) ? b.mod : m;
+  return { sources, better: await findBetter(b?.fits ? { ...subject, gameVersions: [] } : subject, o) };
 }
 
 // src/format.ts
@@ -38186,6 +38293,22 @@ Not available: ${e.map(([k, v]) => `${k} (${one(v)})`).join("; ")}`), o.push(`
 Fetched ${d.fetchedAt.slice(0, 16)}Z. Platform numbers are first-hand; page text is the author's own claim.`), o.join(`
 `);
 }
+function bestText(m, b, s, target) {
+  let o = [], src = s.best, next = b.successors[0], top = b.better[0], where = src ? `${src.mod.provider}${src.version ? ` ${one(src.version.version)}` : ""}` : "no listing", name = one(src?.mod.name ?? m.name);
+  b.blocked && next ? o.push(`**Best result: ${one(next.name)}** \`${next.uid}\` by ${one(next.author ?? "unknown")}`, next.url, `${name} is ${b.blocked}; this looks like its continuation. Read its page before relying on it.`) : b.blocked && top ? o.push(`**${name} is ${b.blocked}. Closest working replacement: ${one(top.r.mod.name)}** \`${top.r.mod.uid}\``, top.r.mod.url, "Judged by description, so check that it does what you want.") : b.blocked ? o.push(`**${name} is ${b.blocked}, and no replacement was found.** Best listing: ${where} \`${src?.mod.uid ?? m.uid}\``) : (o.push(`**Best result: ${name} from ${where}** \`${src?.mod.uid ?? m.uid}\``, src?.mod.url ?? m.url, `Why this listing: ${s.reason}.`), o.push(top ? `Consider instead: ${one(top.r.mod.name)} \`${top.r.mod.uid}\` (${top.why.join("; ")}).` : b.close.length ? "Alternatives: the closest ones by description are below. Nothing shows that any of them is clearly better." : "Alternatives: no other mod found that does the same job.")), src?.fits === !1 && o.push(`No listing declares a version for ${target}.`), o.push(`
+Same mod on ${s.listings.length} listing(s):`);
+  for (let l of s.listings) {
+    let tags = [l.status, l.mod.deprecated ? "DEPRECATED" : "", target ? l.fits === !0 ? `fits ${target}` : l.fits === !1 ? `not for ${target}` : `support for ${target} not stated` : "", l.newest ? `newest upload is ${one(l.newest)}` : "", l.direct ? "direct download" : "download on the site", l.verified ? "checksum" : "", l.deps ? "lists dependencies" : "", l.problem ? `versions not read: ${one(l.problem).slice(0, 90)}` : ""].filter(Boolean);
+    o.push(`- ${l === src ? "**" : ""}${l.mod.provider}${l === src ? "**" : ""} \`${l.mod.uid}\` by ${one(l.mod.author ?? "unknown")} \xB7 ${l.version ? `${one(l.version.version)} (${l.version.publishedAt?.slice(0, 10) ?? "no date"})` : "version unknown"} \xB7 ${num2(l.mod.downloads)} downloads \xB7 ${tags.join(", ")}
+  matched by: ${l.same}`);
+  }
+  s.namesakes.length && o.push(`Different mods with the same name, not counted: ${s.namesakes.slice(0, 5).map((x2) => `\`${x2.uid}\` by ${one(x2.author ?? "unknown")}`).join(", ")}`), o.push(`
+Alternatives, searched as "${clip(one(b.purpose), 160)}":`), b.better.length && o.push("With a reason to switch:", ...b.better.map((x2, i2) => rankedLines(x2.r, i2 + 1, !1))), b.close.length && o.push("Closest by description, no clear advantage:", ...b.close.map((x2) => `- ${modLine(x2.mod)} \xB7 score ${x2.score.total}: "${clip(one(x2.mod.summary), 120)}"`)), b.addons.length && o.push(`Add-ons for it, not replacements: ${b.addons.map((x2) => `${one(x2.name)} \`${x2.uid}\``).join(", ")}`), b.successors.length && o.push("Continuations by others:", ...b.successors.map((x2) => `- ${modLine(x2)}`)), !b.better.length && !b.close.length && o.push("None found. Pass purpose to search for a specific job.");
+  let miss = new Map([...s.reports, ...b.reports].filter((r) => r.status !== "ok").map((r) => [r.provider, r.note ?? r.status]));
+  return miss.size && o.push(`
+Not fully checked: ${[...miss].map(([k, v]) => `${k} (${one(v).slice(0, 90)})`).join("; ")}.`), o.push("Downloads are shown for context and did not influence which listing was chosen."), o.join(`
+`);
+}
 
 // src/jobs.ts
 import { randomBytes } from "node:crypto";
@@ -38276,21 +38399,21 @@ function discover() {
   return out;
 }
 var findGameBySteam = (app) => ({ 108600: "project-zomboid", 4e3: "garrys-mod", 294100: "rimworld" })[app] ?? null;
-function prism(path2) {
-  let cfg = text(join6(path2, "instance.cfg")) ?? "", gameVersion = null, loader = null;
+function prism(path3) {
+  let cfg = text(join6(path3, "instance.cfg")) ?? "", gameVersion = null, loader = null;
   try {
-    let pack = JSON.parse(text(join6(path2, "mmc-pack.json")) ?? "{}");
+    let pack = JSON.parse(text(join6(path3, "mmc-pack.json")) ?? "{}");
     for (let c of pack.components ?? [])
       c.uid === "net.minecraft" && (gameVersion = c.version), loader ??= { "net.fabricmc.fabric-loader": "fabric", "org.quiltmc.quilt-loader": "quilt", "net.minecraftforge": "forge", "net.neoforged": "neoforge" }[c.uid] ?? null;
   } catch {
   }
-  let mods = [".minecraft", "minecraft"].map((d) => join6(path2, d, "mods")).find(existsSync4);
-  return { kind: "prism", name: ini(cfg, "name") ?? basename(path2), path: path2, game: "minecraft", gameVersion, loader, mods: mods ? files(mods).filter((f) => /\.jar(\.disabled)?$/.test(f)).length : 0 };
+  let mods = [".minecraft", "minecraft"].map((d) => join6(path3, d, "mods")).find(existsSync4);
+  return { kind: "prism", name: ini(cfg, "name") ?? basename(path3), path: path3, game: "minecraft", gameVersion, loader, mods: mods ? files(mods).filter((f) => /\.jar(\.disabled)?$/.test(f)).length : 0 };
 }
-function sha(path2, algo = "sha1") {
+function sha(path3, algo = "sha1") {
   return new Promise((res, rej) => {
     let h = createHash2(algo);
-    createReadStream(path2).on("data", (d) => h.update(d)).on("error", rej).on("end", () => res(h.digest("hex")));
+    createReadStream(path3).on("data", (d) => h.update(d)).on("error", rej).on("end", () => res(h.digest("hex")));
   });
 }
 function walk(p, re, depth = 5, out = []) {
@@ -38300,35 +38423,35 @@ function walk(p, re, depth = 5, out = []) {
   return out;
 }
 async function scan(pathIn, o = {}) {
-  let path2 = resolve(pathIn);
-  if (!existsSync4(path2)) throw new Error(`${path2} does not exist`);
-  let problems = [], setup = { kind: "folder", name: basename(path2), path: path2, game: null, gameVersion: null, loader: null, mods: null }, mods = [], done = () => (setup.mods = mods.length, { setup, mods, problems });
-  if (existsSync4(join6(path2, "mods.yml"))) {
+  let path3 = resolve(pathIn);
+  if (!existsSync4(path3)) throw new Error(`${path3} does not exist`);
+  let problems = [], setup = { kind: "folder", name: basename(path3), path: path3, game: null, gameVersion: null, loader: null, mods: null }, mods = [], done = () => (setup.mods = mods.length, { setup, mods, problems });
+  if (existsSync4(join6(path3, "mods.yml"))) {
     setup.kind = "r2modman";
-    let g2 = basename(resolve(path2, "..", "..")), def = findGame(g2.replace(/([a-z])([A-Z])/g, "$1 $2")) ?? findGame(g2);
+    let g2 = basename(resolve(path3, "..", "..")), def = findGame(g2.replace(/([a-z])([A-Z])/g, "$1 $2")) ?? findGame(g2);
     setup.game = def?.key ?? null, setup.loader = def?.defaultLoader ?? null;
-    let list2 = (0, import_yaml.parse)(readFileSync4(join6(path2, "mods.yml"), "utf8")) ?? [];
+    let list2 = (0, import_yaml.parse)(readFileSync4(join6(path3, "mods.yml"), "utf8")) ?? [];
     for (let m of list2) {
-      let version2 = `${m.versionNumber.major}.${m.versionNumber.minor}.${m.versionNumber.patch}`, dir = join6(path2, "BepInEx", "plugins", m.name), artifact = null;
-      o.inspect && existsSync4(dir) && (artifact = dllArtifact(walk(dir, /\.dll(\.old)?$/i))), m.enabled && !existsSync4(dir) && !existsSync4(join6(path2, "BepInEx", "patchers", m.name)) && !/BepInEx|MelonLoader/i.test(m.name) && problems.push(`${m.name} is listed as enabled but has no plugin folder`), mods.push({ name: m.displayName ?? m.name, version: version2, id: m.name, enabled: m.enabled, path: dir, uid: def?.ids.thunderstore ? `thunderstore:${def.ids.thunderstore}/${m.name}` : null, artifact, source: "mods.yml" });
+      let version2 = `${m.versionNumber.major}.${m.versionNumber.minor}.${m.versionNumber.patch}`, dir = join6(path3, "BepInEx", "plugins", m.name), artifact = null;
+      o.inspect && existsSync4(dir) && (artifact = dllArtifact(walk(dir, /\.dll(\.old)?$/i))), m.enabled && !existsSync4(dir) && !existsSync4(join6(path3, "BepInEx", "patchers", m.name)) && !/BepInEx|MelonLoader/i.test(m.name) && problems.push(`${m.name} is listed as enabled but has no plugin folder`), mods.push({ name: m.displayName ?? m.name, version: version2, id: m.name, enabled: m.enabled, path: dir, uid: def?.ids.thunderstore ? `thunderstore:${def.ids.thunderstore}/${m.name}` : null, artifact, source: "mods.yml" });
     }
     return done();
   }
-  if (existsSync4(join6(path2, "ModOrganizer.ini")) || existsSync4(join6(path2, "mods")) && existsSync4(join6(path2, "profiles"))) {
+  if (existsSync4(join6(path3, "ModOrganizer.ini")) || existsSync4(join6(path3, "mods")) && existsSync4(join6(path3, "profiles"))) {
     setup.kind = "mod-organizer-2";
-    let mo = text(join6(path2, "ModOrganizer.ini")) ?? "", game = findGame(ini(mo, "gameName") ?? "");
+    let mo = text(join6(path3, "ModOrganizer.ini")) ?? "", game = findGame(ini(mo, "gameName") ?? "");
     setup.game = game?.key ?? null;
     let prof = (ini(mo, "selected_profile") ?? "Default").replace(/^@ByteArray\((.*)\)$/, "$1");
     setup.name = `${setup.name} (${prof})`;
-    let order = (text(join6(path2, "profiles", prof, "modlist.txt")) ?? "").split(/\r?\n/).filter((l) => /^[+-]/.test(l) && !l.endsWith("_separator"));
+    let order = (text(join6(path3, "profiles", prof, "modlist.txt")) ?? "").split(/\r?\n/).filter((l) => /^[+-]/.test(l) && !l.endsWith("_separator"));
     for (let l of order.reverse()) {
-      let n = l.slice(1), meta3 = text(join6(path2, "mods", n, "meta.ini")) ?? "", id = ini(meta3, "modid");
-      l[0] === "+" && !existsSync4(join6(path2, "mods", n)) && problems.push(`${n} is enabled in the profile but its folder is missing`), mods.push({ name: n, version: ini(meta3, "version"), id, enabled: l[0] === "+", path: join6(path2, "mods", n), uid: id && Number(id) > 0 && game?.ids.nexus ? `nexus:${game.ids.nexus}/${id}` : null, artifact: null, source: "MO2 profile" });
+      let n = l.slice(1), meta3 = text(join6(path3, "mods", n, "meta.ini")) ?? "", id = ini(meta3, "modid");
+      l[0] === "+" && !existsSync4(join6(path3, "mods", n)) && problems.push(`${n} is enabled in the profile but its folder is missing`), mods.push({ name: n, version: ini(meta3, "version"), id, enabled: l[0] === "+", path: join6(path3, "mods", n), uid: id && Number(id) > 0 && game?.ids.nexus ? `nexus:${game.ids.nexus}/${id}` : null, artifact: null, source: "MO2 profile" });
     }
     return done();
   }
-  existsSync4(join6(path2, "instance.cfg")) && (Object.assign(setup, prism(path2)), path2 = [".minecraft", "minecraft"].map((d) => join6(path2, d)).find(existsSync4) ?? path2);
-  let jarDir = [path2, join6(path2, "mods")].find((d) => files(d).some((f) => /\.jar(\.disabled)?$/.test(f)));
+  existsSync4(join6(path3, "instance.cfg")) && (Object.assign(setup, prism(path3)), path3 = [".minecraft", "minecraft"].map((d) => join6(path3, d)).find(existsSync4) ?? path3);
+  let jarDir = [path3, join6(path3, "mods")].find((d) => files(d).some((f) => /\.jar(\.disabled)?$/.test(f)));
   if (jarDir) {
     setup.kind === "folder" && (setup.kind = "minecraft"), setup.game = "minecraft";
     let jars = files(jarDir).filter((f) => /\.jar(\.disabled)?$/.test(f));
@@ -38351,7 +38474,7 @@ async function scan(pathIn, o = {}) {
       return { name: id?.name ?? id?.id ?? f, version: id?.version ?? null, id: id?.id ?? null, enabled: !f.endsWith(".disabled"), path: p, uid: null, artifact, source: "jar metadata" };
     })), setup.loader ??= [...tally].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null, done();
   }
-  let bep = existsSync4(join6(path2, "BepInEx")) ? join6(path2, "BepInEx", "plugins") : basename(path2) === "plugins" ? path2 : null, melon = existsSync4(join6(path2, "MelonLoader")) || existsSync4(join6(path2, "UserLibs")) ? join6(path2, "Mods") : null;
+  let bep = existsSync4(join6(path3, "BepInEx")) ? join6(path3, "BepInEx", "plugins") : basename(path3) === "plugins" ? path3 : null, melon = existsSync4(join6(path3, "MelonLoader")) || existsSync4(join6(path3, "UserLibs")) ? join6(path3, "Mods") : null;
   if (bep || melon) {
     setup.kind = bep ? "bepinex" : "melonloader", setup.loader = setup.kind;
     for (let f of walk(bep ?? melon, /\.dll$/i)) {
@@ -38360,16 +38483,16 @@ async function scan(pathIn, o = {}) {
     }
     return done();
   }
-  if (existsSync4(join6(path2, "vortex.deployment.json")) || files(path2).some((f) => /^vortex\.deployment.*\.json$/.test(f)) || files(join6(path2, "Data")).some((f) => /^vortex\.deployment.*\.json$/.test(f))) {
+  if (existsSync4(join6(path3, "vortex.deployment.json")) || files(path3).some((f) => /^vortex\.deployment.*\.json$/.test(f)) || files(join6(path3, "Data")).some((f) => /^vortex\.deployment.*\.json$/.test(f))) {
     setup.kind = "vortex-deployment";
-    let d = files(path2).some((f2) => /^vortex\.deployment/.test(f2)) ? path2 : join6(path2, "Data"), f = files(d).find((x2) => /^vortex\.deployment.*\.json$/.test(x2)), j = JSON.parse(readFileSync4(join6(d, f), "utf8"));
+    let d = files(path3).some((f2) => /^vortex\.deployment/.test(f2)) ? path3 : join6(path3, "Data"), f = files(d).find((x2) => /^vortex\.deployment.*\.json$/.test(x2)), j = JSON.parse(readFileSync4(join6(d, f), "utf8"));
     for (let s of new Set(j.files.map((x2) => x2.source))) {
       let id = /-(\d+)-[\d-]+-\d{9,}$/.exec(s)?.[1] ?? null;
       mods.push({ name: s, version: null, id, enabled: !0, path: d, uid: null, artifact: null, source: "Vortex deployment manifest" });
     }
     return done();
   }
-  let infos = walk(path2, /^mod\.info$/i, 6);
+  let infos = walk(path3, /^mod\.info$/i, 6);
   if (infos.length) {
     setup.kind = "zomboid", setup.game = "project-zomboid";
     let seen = /* @__PURE__ */ new Map();
@@ -38423,7 +38546,7 @@ async function checkUpdates(s, mods, signal) {
   if (s.game === "minecraft") {
     let hashes = new Map(await mapPool(mods.filter((m) => m.path.includes(".jar")), 4, async (m) => [await sha(m.path, "sha512"), m]));
     if (!hashes.size) return { updates, deprecated, unknown: unknown2 };
-    let post = async (path2, body) => JSON.parse(Buffer.from(await readCapped(await rawFetch(`https://api.modrinth.com/v2/${path2}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...signal ? { signal } : {} }), 2e7)).toString()), cur = await post("version_files", { hashes: [...hashes.keys()], algorithm: "sha512" }), next = s.loader && s.gameVersion ? await post("version_files/update", { hashes: [...hashes.keys()], algorithm: "sha512", loaders: [s.loader], game_versions: [s.gameVersion] }) : {};
+    let post = async (path3, body) => JSON.parse(Buffer.from(await readCapped(await rawFetch(`https://api.modrinth.com/v2/${path3}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...signal ? { signal } : {} }), 2e7)).toString()), cur = await post("version_files", { hashes: [...hashes.keys()], algorithm: "sha512" }), next = s.loader && s.gameVersion ? await post("version_files/update", { hashes: [...hashes.keys()], algorithm: "sha512", loaders: [s.loader], game_versions: [s.gameVersion] }) : {};
     for (let [h, m] of hashes) {
       if (!cur[h]) {
         unknown2++;
@@ -38464,7 +38587,7 @@ function diagnose(raw, installed = []) {
   /---- Minecraft Crash Report ----/.test(s) ? r.kind = "minecraft crash report" : /Incompatible mods? (set )?found|Some of your mods are incompatible|Mod resolution (failed|encountered)|FormattedException.*mods/i.test(s) ? r.kind = "fabric mod resolution failure" : /\[(Info|Warning|Error|Fatal|Message)\s*:\s*[^\]]+\]/.test(s) && /BepInEx/i.test(s) ? r.kind = "bepinex log" : /MelonLoader v?\d/i.test(s) ? r.kind = "melonloader log" : /ERROR\s*:\s*(General|Lua|Mod)|se\.krka\.kahlua|zombie\./.test(s) ? r.kind = "project zomboid log" : /Crash Logger|Buffout 4|EXCEPTION_ACCESS_VIOLATION/i.test(s) ? r.kind = "bethesda crash log" : /\[(Server|Render) thread\/|Loading Minecraft/.test(s) && (r.kind = "minecraft log"), env("minecraft", /Minecraft Version(?: ID)?: ([\d.\w-]+)/), env("minecraft", /Loading Minecraft ([\d.\w-]+) with/), env("loader", /Loading Minecraft [\d.\w-]+ with ([^\n]+)/), env("java", /Java Version: ([^,\n]+)/), env("bepinex", /BepInEx (\d[\d.]+)/), env("melonloader", /MelonLoader v?(\d[\d.]+)/), env("unity", /(?:Running under )?Unity v?(\d[\w.]+)/), env("game", /Game: ([^\n]+)/);
   for (let m of s.matchAll(/^\s*- (?:Mod|Install|Replace|Remove) ([^\n]+)$/gm)) {
     let l = m[0].trim().slice(2);
-    r.stated.length < 40 && r.stated.push(l);
+    r.stated.length < 40 && !/\b(recommends|suggests)\b/.test(l) && !r.stated.includes(l) && r.stated.push(l);
   }
   for (let l of r.stated) {
     let m = /^Mod '([^']+)' \(([^)]+)\)[^\n]*?(requires|depends|recommends|is incompatible with|breaks|conflicts)/.exec(l);
@@ -38479,7 +38602,8 @@ function diagnose(raw, installed = []) {
   for (let m of s.matchAll(/require mod ([^\s"]+) not found|required mod "([^"]+)" not found/gi)) r.stated.push(m[0]);
   for (let m of s.matchAll(/Mixin apply (?:for mod (\S+) )?failed ([\w.-]+?)(?:\.mixins)?\.json:([\w.$]+)(?: from mod (\S+))?/g)) blame(m[4] ?? m[1] ?? m[2], 9, `mixin ${m[3]} failed to apply`);
   for (let m of s.matchAll(/(?:InvalidInjectionException|InjectionError|MixinApplyError)[^\n]*?\b([\w-]+)\.mixins\.json:?([\w.$]*)/g)) blame(m[1], 8, `mixin error in ${m[2] || m[1]}`);
-  for (let m of s.matchAll(/Could not execute entrypoint stage '[^']+' due to errors, provided by '([^']+)'/g)) blame(m[1], 10, "its entry point threw while starting");
+  for (let m of s.matchAll(/Could not execute entrypoint stage '[^']+' due to errors, provided by '([^']+)'/g))
+    blame(m[1], 10, "its entry point threw while starting"), r.stated.push(`Startup stopped while running the entry point of mod "${m[1]}".`);
   for (let m of s.matchAll(/handler\$\w+\$([\w-]+)\$/g)) blame(m[1], 5, "its injected code is on the stack");
   let ex = /^(?:Caused by: |Description: .*\n+)?((?:[\w$]+\.)+[\w$]*(?:Exception|Error)[^\n]*)/m.exec(s) ?? /\b(\w*(?:Exception|Error): [^\n]+)/.exec(s) ?? /(EXCEPTION_[A-Z_]+[^\n]*)/.exec(s);
   r.exception = ex?.[1]?.slice(0, 300) ?? null;
@@ -38492,7 +38616,7 @@ function diagnose(raw, installed = []) {
   }
   for (let m of s.matchAll(/^\[[\d:.]+\] \[([^\]]+)\] \[ERROR\]\s*([^\n]*)/gmi))
     r.errors.length < 25 && r.errors.push(m[0].slice(0, 240)), blame(m[1], 3, m[2].slice(0, 160));
-  for (let m of s.matchAll(/^.*\/ERROR\]?:?[^\n]*$/gm)) r.errors.length < 25 && r.errors.push(m[0].slice(0, 240));
+  for (let m of s.matchAll(/^.*\/ERROR\]?:?[^\n]*$/gm)) /No data fixer registered/.test(m[0]) || r.errors.length < 25 && r.errors.push(m[0].slice(0, 240));
   [...s.matchAll(/^\s*at (?:[\w.-]+\/\/?)?((?:[\w$]+\.)+[\w$<>]+)[^\n]*$/gm)].map((m) => m[1]).filter((f) => !ENGINE.test(f)).slice(0, 30).forEach((f, i2) => {
     let p = f.split("."), root = p.length > 3 && /^(com|net|org|io|dev|me|xyz|de|eu|fr|uk|ru|cc|gg)$/.test(p[0]) ? p[2] === "mixin" ? p[1] : p[2] : p[0];
     blame(root, Math.max(0.5, 4 - i2 * 0.4), `on the stack: ${f}`);
@@ -39398,6 +39522,16 @@ async function checkEntries(r, o) {
   }, o.signal), findings = analyse(items, o);
   return unread && findings.push({ level: "unknown", type: "unread-archives", mods: [], detail: `${unread} archive(s) could not be read, so their metadata was not checked`, evidence: "download errors" }), { findings, items };
 }
+function linkArchives(entries, items) {
+  let owner = /* @__PURE__ */ new Map();
+  for (let i2 of items) for (let x2 of [...i2.artifact?.provides ?? [], ...i2.artifact?.ids ?? []]) owner.set(x2.id, i2.uid);
+  let by = new Map(entries.map((e) => [e.uid, e])), added = !1;
+  for (let i2 of items) for (let d of i2.artifact?.deps ?? []) {
+    let u = d.relation === "required" ? owner.get(d.id) : void 0, me = by.get(i2.uid);
+    !u || u === i2.uid || !me || me.dependsOn.includes(u) || (me.dependsOn.push(u), by.get(u)?.requiredBy.push(i2.uid), added = !0);
+  }
+  return added ? loadOrder(entries.map((e) => e.uid), (u) => by.get(u).dependsOn).map((u) => by.get(u)) : entries;
+}
 async function buildPack(o) {
   let say = o.onProgress ?? (() => {
   }), loader = o.loader ?? o.game.defaultLoader, filterLoader = o.game.key === "minecraft" ? loader : null, gameVersion = o.gameVersion ?? null, changes = [], exclude = [...o.exclude ?? [], ...loadConfig().exclude], loaderVersion = o.loaderVersion ?? (o.game.key === "minecraft" ? await latestLoader(loader, gameVersion, o.signal) : null), cats = planCategories(o);
@@ -39506,7 +39640,7 @@ async function buildPack(o) {
     experience: o.experience,
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     updatedAt: "",
-    entries: r.entries,
+    entries: linkArchives(r.entries, check2.items),
     findings: check2.findings,
     verdict: verdict(check2.items, check2.findings),
     changes: uniq(changes),
@@ -39530,7 +39664,7 @@ async function editPack(p, game, e) {
   for (let x2 of p.entries) r.entries.some((y) => y.uid === x2.uid) || changes.push(`removed ${x2.name}`);
   for (let d of r.dropped) changes.push(`could not keep ${old.get(d.uid)?.name ?? added.get(d.uid)?.name ?? d.uid}: ${d.reason}`);
   let c = await checkEntries(r, { ...o, loaderVersion: p.loaderVersion, verify: e.verify !== !1, ...e.onProgress ? { onProgress: e.onProgress } : {} });
-  return savePack({ ...p, entries: r.entries, external: r.external, findings: c.findings, verdict: verdict(c.items, c.findings), changes });
+  return savePack({ ...p, entries: linkArchives(r.entries, c.items), external: r.external, findings: c.findings, verdict: verdict(c.items, c.findings), changes });
 }
 async function auditPack(p, game, o) {
   let mods = await details(p.entries.map((e) => e.uid), o.signal);
@@ -39670,7 +39804,7 @@ async function runAndWatch(l, seconds, installed, signal) {
   ended || (l.stop && (child.stdin.write(l.stop + `
 `), await Promise.race([exit, new Promise((r) => setTimeout(r, 15e3))])), ended || kill(child));
   let s = all(), report = outcome === "started" || outcome === "cannot-run" || outcome === "loaded-until-eula" ? null : diagnose(s, installed);
-  return { outcome, detail, seconds: Math.round((Date.now() - t0) / 100) / 10, report, logTail: s.slice(-3e3) };
+  return outcome === "exited" && report?.exception && (outcome = "crashed", detail = "the process ended before it was ready, after an error"), { outcome, detail, seconds: Math.round((Date.now() - t0) / 100) / 10, report, logTail: s.slice(-3e3) };
 }
 async function testPack(p, o) {
   let dir = join7(subDir("profiles"), `${p.id}-${randomBytes3(3).toString("hex")}`);
@@ -39715,12 +39849,14 @@ view-distance=4
   return o.say?.("starting the game"), { ...await runAndWatch(l, o.seconds ?? 180, names2, o.signal), profile: dir };
 }
 async function bisect(picks, closure, fails, maxRuns = 40, say) {
-  let runs = 0, memo2 = /* @__PURE__ */ new Map(), bad = async (s) => {
+  let runs = 0, original = null, memo2 = /* @__PURE__ */ new Map(), bad = async (s) => {
     let set2 = closure(s), k = [...set2].sort().join("|");
     if (memo2.has(k)) return memo2.get(k);
     if (runs >= maxRuns) return !1;
-    say?.(`bisect run ${++runs}: ${set2.size} mods enabled`);
-    let r = await fails(set2);
+    runs++, say?.(`bisect run ${runs}: ${set2.size} mods enabled`);
+    let got = await fails(set2);
+    got !== !1 && (original ??= got);
+    let r = got !== !1 && got === original;
     return memo2.set(k, r), r;
   };
   if (!await bad(picks)) return { culprits: [], runs, conclusive: !0 };
@@ -39746,7 +39882,7 @@ async function bisect(picks, closure, fails, maxRuns = 40, say) {
   }
   return { culprits: cur, runs, conclusive: runs < maxRuns };
 }
-var packClosure = (p) => (s) => {
+var failure2 = (r) => r.outcome === "crashed" || r.outcome === "exited" || r.outcome === "timeout" ? [r.outcome === "timeout" ? "timeout" : "crash", r.report?.kind, r.report?.suspects[0]?.mod, /[\w$]+(?:Exception|Error)\b/.exec(r.report?.exception ?? "")?.[0]].join("|") : !1, packClosure = (p) => (s) => {
   let by = new Map(p.entries.map((e) => [e.uid, e])), out = new Set(p.entries.filter((e) => e.role === "base").map((e) => e.uid)), go = (u) => {
     out.has(u) || (out.add(u), by.get(u)?.dependsOn.forEach(go));
   };
@@ -40072,23 +40208,24 @@ Call jobs with job_id "${j.id}" to wait for the result.`;
     let want = new Set(a.sections);
     return dossierText(await research(a.mod, want, x2.signal), want, a.max_chars);
   })), s.registerTool("compare_mods", {
-    title: "Compare mods or find alternatives",
+    title: "Best option, alternatives and best provider",
     annotations: READ,
-    description: "Give two or more mods for a side-by-side comparison, or one mod to find and compare alternatives that do the same job.",
-    inputSchema: { mods: external_exports.array(uid).min(1).max(8), purpose: external_exports.string().max(300).optional().describe("What the mod should achieve; focuses the ranking"), game_version: gv, loader: ld, limit: external_exports.number().int().min(1).max(15).default(6).describe("Alternatives to return when one mod is given") }
+    description: "For one mod (by id, or by name plus game): checks whether a better mod does the same job, finds the same mod on every other provider, tells originals from copies, and names the one listing to use for your game version. For two or more ids: a side-by-side table.",
+    inputSchema: { mods: external_exports.array(uid).max(8).optional(), name: external_exports.string().max(150).optional().describe("Mod name, instead of an id"), game: gameArg, purpose: external_exports.string().max(300).optional().describe("What the mod should achieve; focuses the search for alternatives"), game_version: gv, loader: ld }
   }, guard(async (a, x2) => {
-    let got = await details(a.mods, x2.signal), miss = a.mods.filter((m) => !got.has(m));
+    let ids = a.mods ?? [];
+    if (!ids.length) {
+      if (!a.name) throw new Error("pass mods, or name and game");
+      let game = await needGame(a.game, a.name, x2.signal), r = await cachedSearch({ query: a.name, game, mode: "exact", deadlineMs: 1e4, signal: x2.signal }), hit = r.results[0];
+      if (!hit || (hit.score.factors.relevance ?? 0) < 0.78) throw new Error(`no ${game.name} mod called "${a.name}" found${r.results.length ? `; closest: ${r.results.slice(0, 5).map((q) => `${q.mod.name} (${q.mod.uid})`).join(", ")}` : ""}`);
+      ids = [hit.mod.uid];
+    }
+    let got = await details(ids, x2.signal), miss = ids.filter((m) => !got.has(m));
     if (miss.length) throw new Error(`not found: ${miss.join(", ")}`);
     let full = await enrich([...new Map([...got.values()].map((m) => [m.uid, m])).values()], x2.signal, 12e3);
     if (full.length === 1) {
-      let m = full[0], game = await needGame(m.game ?? void 0, m.name, x2.signal), own2 = new Set(words(m.name).map(stem)), ws = words(m.summary).filter((w) => w.length > 3 && !isStop(w) && !own2.has(stem(w))).slice(0, 14).join(" "), r = await searchMods({ query: a.purpose ?? (ws || m.name), game, mode: "search", gameVersion: a.game_version ?? null, loader: a.loader ?? null, exclude: [m.uid], enrich: 15, signal: x2.signal, ...m.kind === "library" ? { kinds: ["library", "mod"] } : {} });
-      return `Alternatives to ${modLine(m)}
-"${m.summary.slice(0, 200)}"
-
-${r.results.slice(0, a.limit).map((q, i2) => rankedLines(q, i2 + 1, !1)).join(`
-`) || "No comparable mod found."}
-
-These do a similar job judging by their descriptions. Research the best two before switching.`;
+      let m = full[0], game = await needGame(m.game ?? a.game, m.name, x2.signal), t = { game, gameVersion: a.game_version ?? null, loader: a.loader ?? null, signal: x2.signal }, { better, sources } = await bestOption(m, { ...t, ...a.purpose ? { purpose: a.purpose } : {} });
+      return bestText(m, better, sources, a.game_version || a.loader ? [game.name, a.game_version, a.loader].filter(Boolean).join(" ") : null);
     }
     let rows = [["author", (m) => m.author ?? "?"], ["downloads", (m) => (m.downloads ?? "?").toLocaleString()], ["likes per 1000 downloads", (m) => m.likes !== null && m.downloads ? (m.likes / m.downloads * 1e3).toFixed(2) : "unknown"], ["updated", (m) => m.updatedAt?.slice(0, 10) ?? "unknown"], ["first released", (m) => m.createdAt?.slice(0, 10) ?? "unknown"], ["status", (m) => m.deprecated ? "deprecated" : "active listing"], ["game versions", (m) => m.gameVersions.slice(-3).join(", ") || "not declared"], ["loaders", (m) => m.loaders.join(", ") || "not declared"], ["source", (m) => m.sourceUrl ?? "not published"], ["licence", (m) => m.license ?? "unknown"]], cell = (v) => v.replace(/[|\n]/g, " ");
     return `| | ${full.map((m) => cell(m.name)).join(" | ")} |
@@ -40252,10 +40389,10 @@ ${r.mods.slice(a.offset, a.offset + a.limit).map((m) => `- ${m.name} ${m.version
         let r2 = await installPack(p, a.target, { signal, say });
         return `Installed ${p.name} into ${r2.target}: ${r2.added.length} new file(s), ${r2.replaced.length} replaced (originals saved). Undo with action "rollback", install_id "${r2.id}".`;
       }
-      let o = { gamePath: a.game_path ?? null, acceptEula: a.accept_minecraft_eula, seconds: a.timeout_seconds, ...a.java ? { java: a.java } : {}, signal, say }, bad = (q) => q === "crashed" || q === "timeout";
+      let o = { gamePath: a.game_path ?? null, acceptEula: a.accept_minecraft_eula, seconds: a.timeout_seconds, ...a.java ? { java: a.java } : {}, signal, say };
       if (a.action === "bisect") {
-        let r2 = await bisect(p.entries.filter((e) => e.role === "pick").map((e) => e.uid), packClosure(p), async (only) => bad((await testPack(p, { ...o, only })).outcome), 40, say), names2 = r2.culprits.map((u) => p.entries.find((e) => e.uid === u)?.name ?? u);
-        return r2.culprits.length ? `After ${r2.runs} runs the smallest set that still fails${r2.conclusive ? "" : " (run limit reached, may not be minimal)"}: ${names2.join(" + ")}` : `After ${r2.runs} run(s): the full pack did not fail, or it fails even without the chosen mods. Check the loader and libraries.`;
+        let r2 = await bisect(p.entries.filter((e) => e.role === "pick").map((e) => e.uid), packClosure(p), async (only) => failure2(await testPack(p, { ...o, only })), 40, say), names2 = r2.culprits.map((u) => p.entries.find((e) => e.uid === u)?.name ?? u);
+        return r2.culprits.length ? `After ${r2.runs} runs the smallest set that still fails${r2.conclusive ? "" : " (run limit reached, may not be minimal)"}: ${names2.join(" + ")}. Other mods may fail independently: remove this and launch again before calling the pack fixed.` : `After ${r2.runs} run(s): the full pack did not fail, or it fails even without the chosen mods. Check the loader and libraries.`;
       }
       let r = await testPack(p, o);
       r.outcome === "started" && (p.verdict = { level: "runtime-tested", summary: `started in ${r.seconds}s on ${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}; gameplay was not tested` }, savePack(p));

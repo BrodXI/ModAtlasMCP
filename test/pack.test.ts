@@ -103,9 +103,15 @@ test("install changes nothing when a download is unavailable", async () => {
 test("bisect finds a pair that only fails together, with dependencies kept", async () => {
   const p = pack(["a", "b", "c", "d", "e", "f", "g"].map((x) => entry(x, x === "f" ? { dependsOn: ["modrinth:lib"] } : {})).concat(entry("lib", { role: "dependency" })));
   const seen: Set<string>[] = [];
-  const r = await bisect(p.entries.filter((e) => e.role === "pick").map((e) => e.uid), packClosure(p), async (s) => { seen.push(s); return s.has("modrinth:b") && s.has("modrinth:f"); });
+  const r = await bisect(p.entries.filter((e) => e.role === "pick").map((e) => e.uid), packClosure(p), async (s) => { seen.push(s); return s.has("modrinth:b") && s.has("modrinth:f") && "pair"; });
+  assert.equal(r.runs, seen.length);
   assert.deepEqual(r.culprits.sort(), ["modrinth:b", "modrinth:f"]);
   assert.ok(seen.filter((s) => s.has("modrinth:f")).every((s) => s.has("modrinth:lib")));
+});
+test("bisect is not fooled by a different failure that appears only in subsets", async () => {
+  const p = pack(["a", "b", "c", "d"].map((x) => entry(x)));
+  const r = await bisect(p.entries.map((e) => e.uid), packClosure(p), async (s) => (s.has("modrinth:d") ? "real crash" : s.has("modrinth:a") && !s.has("modrinth:b") ? "missing library" : false));
+  assert.deepEqual(r.culprits, ["modrinth:d"]);
 });
 test("watcher tells start, crash, silence and unaccepted EULA apart, and hides keys from mods", async () => {
   process.env.FAKE_API_KEY = "sekrit";

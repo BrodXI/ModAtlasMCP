@@ -75,8 +75,15 @@ export class Store {
       const now = Date.now();
       for (const m of mods) {
         const { body, fetchedAt, ...rest } = m;
-        const json = JSON.stringify(rest);
+        let json = JSON.stringify(rest);
         const old = this.q("SELECT rid, json, body FROM mods WHERE uid=?").get(m.uid) as { rid: number; json: string; body: Uint8Array | null } | undefined;
+        if (old && old.json !== json) {
+          // Search hits carry less than detail pages. Null means "not said", so it never erases what is already known.
+          const was = JSON.parse(old.json) as Omit<ModRecord, "body" | "fetchedAt">;
+          const keep = { ...rest, extra: { ...was.extra, ...rest.extra } };
+          for (const k of ["sourceUrl", "license", "createdAt", "author", "rating", "likes", "latestVersion"] as const) if (keep[k] === null && was[k] !== null) (keep as Record<string, unknown>)[k] = was[k];
+          json = JSON.stringify(keep);
+        }
         if (old && old.json === json && (!body || old.body)) {
           this.q("UPDATE mods SET seen_at=? WHERE rid=?").run(now, old.rid);
           continue;

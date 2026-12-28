@@ -225,6 +225,13 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     const guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
     await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g) => g !== parsed.text));
   }
+  const ts = o.game.ids.thunderstore;
+  if (o.mode === "exact" && ts && !syncState(ts) && run.some((p) => p.id === "thunderstore") && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.93)) {
+    // First use of this game: the live listing hides deprecated mods and cannot fix typos. One wait beats a confident wrong name.
+    o.onProgress?.("downloading the game's catalogue once, about 20 s for the largest games");
+    const done = await Promise.race([PROVIDERS.thunderstore.sync!(o.game, {}).then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 40_000).unref())]);
+    if (!done) notes.push("The Thunderstore catalogue is still downloading, so this name may resolve better in a minute.");
+  }
   o.signal?.throwIfAborted();
 
   // The local index holds full catalogues for some providers and everything seen before for the rest.
@@ -253,9 +260,11 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     const q = parsed.text;
     const results = entries.map(({ mod, alsoOn }): Ranked => {
       const s = scoreMod(mod, ctx);
-      const sim = similarity(mod.name, q);
+      // "Frostfall - Hypothermia Camping Survival" is what someone typing "frostfall" means.
+      const title = mod.name.split(/\s+[-–—|]\s+|:\s+/)[0]!;
+      const sim = Math.max(similarity(mod.name, q), title === mod.name ? 0 : similarity(title, q) * 0.99);
       const slug = typeof mod.extra.slug === "string" ? similarity(mod.extra.slug, q) : 0;
-      return { mod, alsoOn, score: { ...s, total: Math.round((Math.max(sim, slug) * 85 + Math.min(15, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) * 2) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug) } } };
+      return { mod, alsoOn, score: { ...s, total: Math.round((Math.max(sim, slug) * 85 + Math.min(15, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) * 2) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug) } } };
     }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total);
     return { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
   }

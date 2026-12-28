@@ -29,7 +29,16 @@ You supply judgment; the server supplies search, facts, dependency solving and f
 
 Use web search when the platforms cannot answer: community opinion, whether a mod is fun, performance on real hardware, forks announced on Reddit or Discord. The `web` section suggests queries. Say which claims came from players and which from the platform.
 
-`compare_mods` with one id finds alternatives; with several it makes a table.
+## Picking the best option for one mod
+
+When someone names a mod, asks for "the best X", or is about to install something, finish the chain: find it, check for something better, check every provider that has it.
+
+1. `compare_mods` with `name` and `game` (or one id) does all three in one call. Pass `game_version` and, for Minecraft, `loader`; without them it cannot tell which listing fits.
+2. Read the first lines: they name one listing and why it won. A port or a copy is labelled as such.
+3. Judge the alternatives yourself. The server matches descriptions, not quality, so it only says "consider instead" when the mod is dead, unsuitable or long abandoned. If "closest by description" shows something promising, `research_mod` both before recommending a switch. If the list misses the point, call again with `purpose`.
+4. Answer with one recommendation: mod, provider, version, link, one reason. Mention the runner-up only if the choice was close.
+
+With several ids `compare_mods` makes a side-by-side table.
 
 ## Compatibility
 
