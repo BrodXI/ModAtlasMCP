@@ -1,3 +1,4 @@
+import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
 import { store } from "../db.ts";
 import { type GameDef } from "../games.ts";
@@ -194,7 +195,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const queries = liveQueries(parsed, o.mode);
   const deadline = o.deadlineMs ?? 5000;
 
-  await Promise.all(run.map(async (p) => {
+  const ask = (list: readonly Provider[], queries: string[]): Promise<unknown> => Promise.all(list.map(async (p) => {
     const t = performance.now();
     const stop = AbortSignal.timeout(deadline);
     const signal = o.signal ? AbortSignal.any([stop, o.signal]) : stop;
@@ -211,10 +212,19 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
       }
     }));
     const e = err as ProviderError | null;
+    const before = reports.findIndex((r) => r.provider === p.id);
+    if (before >= 0) { reports[before]!.hits += hits; return; }
     reports.push({ provider: p.id, hits, ms: Math.round(performance.now() - t), status: !failed ? "ok" : failed < qs.length ? "partial" : "failed",
       ...(e ? { note: stop.aborted ? `stopped at the ${deadline / 1000}s limit` : e.message } : {}) });
     o.onProgress?.(`${p.label}: ${hits} candidates`);
   }));
+  await ask(run, queries);
+  if (o.mode === "exact" && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.8) && !db.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => similarity(m.name, parsed.text) >= 0.8)) {
+    // Probably a typo. Sites match prefixes and single words, so ask with the part most likely to be right.
+    const ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length);
+    const guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
+    await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g) => g !== parsed.text));
+  }
   o.signal?.throwIfAborted();
 
   // The local index holds full catalogues for some providers and everything seen before for the rest.

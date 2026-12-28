@@ -62,7 +62,7 @@ export const curseforge: Provider = {
   async versions(id, ctx) {
     if (!getCredential("curseforge")) {
       const w = await widget(id, ctx);
-      return [...w.files].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)).map((f) => ({ id: String(f.id), version: f.display, publishedAt: iso(f.uploaded_at), channel: (["release", "beta", "alpha"].includes(f.type) ? f.type : "unknown") as VersionRecord["channel"], gameVersions: f.versions.filter((v) => /^\d/.test(v)), loaders: f.versions.map((v) => v.toLowerCase()).filter((v) => v in LOADER_IDS), dependencies: [], files: [{ filename: f.name, url: null, size: f.filesize, hashes: {}, primary: true }], downloads: f.downloads, changelog: null }));
+      return [...w.files].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)).map((f) => ({ id: String(f.id), version: f.display, publishedAt: iso(f.uploaded_at), channel: (["release", "beta", "alpha"].includes(f.type) ? f.type : "unknown") as VersionRecord["channel"], gameVersions: f.versions.filter((v) => /^\d/.test(v)), loaders: f.versions.map((v) => v.toLowerCase()).filter((v) => v in LOADER_IDS), dependencies: [], unread: true, files: [{ filename: f.name, url: null, size: f.filesize, hashes: {}, primary: true }], downloads: f.downloads, changelog: null }));
     }
     const r = await call<{ data: CfFile[] }>(`/mods/${id}/files?pageSize=50`, 3600_000, ctx);
     return r.data.map(toVersion);

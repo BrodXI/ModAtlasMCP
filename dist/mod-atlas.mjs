@@ -36695,7 +36695,7 @@ function analyse(items, o) {
       d.kind === "incompatible" && other && add("confirmed", "declared-incompatible", [i2.uid, other.uid], `${i2.mod.name} declares itself incompatible with ${other.mod.name}`, `${i2.mod.provider} metadata`), d.kind === "required" && d.uid && !other && !i2.artifact?.ids.length && add("confirmed", "missing-dependency", [i2.uid], `${i2.mod.name} requires ${d.name === d.uid.split(":")[1] ? name(d.uid) : d.name} (${d.uid}), which is not in the list`, `${i2.mod.provider} metadata`), d.kind === "required" && other?.version && d.range && meets(other.version.version, [d.range]) === !1 && add("confirmed", "version-mismatch", [i2.uid, other.uid], `${i2.mod.name} needs ${other.mod.name} ${d.range}, but ${other.version.version} is selected`, `${i2.mod.provider} metadata`);
     }
     let v = i2.version, gv = v?.gameVersions.length ? v.gameVersions : i2.mod.gameVersions, ld = v?.loaders.length ? v.loaders : i2.mod.loaders;
-    o.gameVersion && gv.length && !declares(gv, o.gameVersion) && add("likely", "game-version", [i2.uid], `${i2.mod.name} does not declare ${o.game.name} ${o.gameVersion} (declares ${gv.slice(-4).join(", ")})`, "version metadata"), o.loader && ld.length && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric")) && add("confirmed", "loader", [i2.uid], `${i2.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata"), i2.version?.unread && add("unknown", "dependencies-unread", [i2.uid], `${i2.mod.name}: Steam limited our requests, so its required items were not read. Check the item page or audit the pack later`, i2.mod.url), i2.mod.deprecated && add("unknown", "deprecated", [i2.uid], `${i2.mod.name} is marked deprecated or discontinued by its author, so nobody is likely to fix future breakage`, i2.mod.url);
+    o.gameVersion && gv.length && !declares(gv, o.gameVersion) && add("likely", "game-version", [i2.uid], `${i2.mod.name} does not declare ${o.game.name} ${o.gameVersion} (declares ${gv.slice(-4).join(", ")})`, "version metadata"), o.loader && ld.length && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric")) && add("confirmed", "loader", [i2.uid], `${i2.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata"), i2.version?.unread && add("unknown", "dependencies-unread", [i2.uid], `${i2.mod.name}: its requirements could not be read this time. Check its page, or audit the pack later`, i2.mod.url), i2.mod.deprecated && add("unknown", "deprecated", [i2.uid], `${i2.mod.name} is marked deprecated or discontinued by its author, so nobody is likely to fix future breakage`, i2.mod.url);
   }
   let provided = /* @__PURE__ */ new Map();
   for (let i2 of items) if (i2.artifact) {
@@ -37190,7 +37190,7 @@ var names = Object.fromEntries(Object.entries(LOADER_IDS2).map(([k, v]) => [v, k
     return toRecord(m.data, plain(d?.data ?? "", 6e4) || null);
   },
   async versions(id, ctx) {
-    return getCredential("curseforge") ? (await call(`/mods/${id}/files?pageSize=50`, 36e5, ctx)).data.map(toVersion3) : [...(await widget(id, ctx)).files].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)).map((f) => ({ id: String(f.id), version: f.display, publishedAt: iso(f.uploaded_at), channel: ["release", "beta", "alpha"].includes(f.type) ? f.type : "unknown", gameVersions: f.versions.filter((v) => /^\d/.test(v)), loaders: f.versions.map((v) => v.toLowerCase()).filter((v) => v in LOADER_IDS2), dependencies: [], files: [{ filename: f.name, url: null, size: f.filesize, hashes: {}, primary: !0 }], downloads: f.downloads, changelog: null }));
+    return getCredential("curseforge") ? (await call(`/mods/${id}/files?pageSize=50`, 36e5, ctx)).data.map(toVersion3) : [...(await widget(id, ctx)).files].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)).map((f) => ({ id: String(f.id), version: f.display, publishedAt: iso(f.uploaded_at), channel: ["release", "beta", "alpha"].includes(f.type) ? f.type : "unknown", gameVersions: f.versions.filter((v) => /^\d/.test(v)), loaders: f.versions.map((v) => v.toLowerCase()).filter((v) => v in LOADER_IDS2), dependencies: [], unread: !0, files: [{ filename: f.name, url: null, size: f.filesize, hashes: {}, primary: !0 }], downloads: f.downloads, changelog: null }));
   },
   async changelog(id, ctx) {
     let v = (await this.versions(id, ctx))[0];
@@ -37986,9 +37986,8 @@ async function searchMods(o) {
       old || n2++, (!old || m.body && !old.body) && found.set(m.uid, m);
     }
     return n2;
-  }, queries = liveQueries(parsed, o.mode), deadline = o.deadlineMs ?? 5e3;
-  await Promise.all(run2.map(async (p) => {
-    let t = performance.now(), stop = AbortSignal.timeout(deadline), signal = o.signal ? AbortSignal.any([stop, o.signal]) : stop, qs2 = p.indexed ? queries.slice(0, p.id === "thunderstore" && !syncState(o.game.ids.thunderstore) ? 5 : 1) : queries.slice(0, BUDGET[p.id] ?? 4), hits = 0, failed = 0, err2 = null;
+  }, queries = liveQueries(parsed, o.mode), deadline = o.deadlineMs ?? 5e3, ask = (list2, queries2) => Promise.all(list2.map(async (p) => {
+    let t = performance.now(), stop = AbortSignal.timeout(deadline), signal = o.signal ? AbortSignal.any([stop, o.signal]) : stop, qs2 = p.indexed ? queries2.slice(0, p.id === "thunderstore" && !syncState(o.game.ids.thunderstore) ? 5 : 1) : queries2.slice(0, BUDGET[p.id] ?? 4), hits = 0, failed = 0, err2 = null;
     await Promise.all(qs2.map(async (text3) => {
       try {
         let r = await p.search({ text: text3, limit: o.mode === "exact" ? 20 : 30, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null }, o.game, { signal });
@@ -37997,7 +37996,11 @@ async function searchMods(o) {
         failed++, err2 = e2 instanceof ProviderError ? e2 : new ProviderError("bad_response", e2.message);
       }
     }));
-    let e = err2;
+    let e = err2, before = reports.findIndex((r) => r.provider === p.id);
+    if (before >= 0) {
+      reports[before].hits += hits;
+      return;
+    }
     reports.push({
       provider: p.id,
       hits,
@@ -38005,7 +38008,12 @@ async function searchMods(o) {
       status: failed ? failed < qs2.length ? "partial" : "failed" : "ok",
       ...e ? { note: stop.aborted ? `stopped at the ${deadline / 1e3}s limit` : e.message } : {}
     }), o.onProgress?.(`${p.label}: ${hits} candidates`);
-  })), o.signal?.throwIfAborted();
+  }));
+  if (await ask(run2, queries), o.mode === "exact" && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.8) && !db.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => similarity(m.name, parsed.text) >= 0.8)) {
+    let ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length), guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
+    await ask(run2.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g2) => g2 !== parsed.text));
+  }
+  o.signal?.throwIfAborted();
   let ids = run2.map((p) => p.id);
   if (ids.length) {
     if (o.mode === "exact")

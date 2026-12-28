@@ -1,0 +1,697 @@
+{
+ "at": "2026-12-28T03:33:50.828Z",
+ "results": {
+  "thunderstore": {
+   "index sync": {
+    "r": "PASS",
+    "ms": 22284,
+    "note": "52888 mods indexed"
+   },
+   "exact name": {
+    "r": "PASS",
+    "ms": 8,
+    "note": "Mimics"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 34,
+    "note": "5 results, e.g. CopyCat"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 52,
+    "note": "MirageWalkieTalkie; SkinwalkersCompat; CopyCat"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 4,
+    "note": "\"Mimcs\" -> Mimics"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 0,
+    "note": "12 for lethal-company/x753-Mimics, newest 2.7.4"
+   },
+   "dependency retrieval": {
+    "r": "PASS",
+    "ms": 0,
+    "note": "1: BepInEx-BepInExPack"
+   },
+   "alternatives": {
+    "r": "PASS",
+    "ms": 637,
+    "note": "NightShift; BeaconAnglers"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 33,
+    "note": "all 171 are Lethal Company"
+   },
+   "missing credentials": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "no credential exists for this provider"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 65,
+    "note": "33 ms first, 32 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 66,
+    "note": "answered from the local index"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 64,
+    "note": "answered from the local index"
+   }
+  },
+  "modrinth": {
+   "exact name": {
+    "r": "PASS",
+    "ms": 350,
+    "note": "Sodium"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 56,
+    "note": "20 results, e.g. 3D Placeable Food"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 541,
+    "note": "Ice Age Survival; The Buran; Seasons"
+   },
+   "misspelled query": {
+    "r": "FAIL",
+    "ms": 68,
+    "note": "error: got: nothing"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 84,
+    "note": "125 for Ae6qoBj3, newest 2.4.0+1.21.1"
+   },
+   "dependency retrieval": {
+    "r": "PASS",
+    "ms": 1,
+    "note": "7: P7dR8mSH, 9TbXlAut, TYRF9nUy"
+   },
+   "alternatives": {
+    "r": "PASS",
+    "ms": 159,
+    "note": "Scorchful; Ice Age Survival"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 129,
+    "note": "all 125 are Minecraft"
+   },
+   "missing credentials": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "no credential exists for this provider"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 26,
+    "note": "14 ms first, 12 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 562,
+    "note": "search survived; reported: paused after repeated failures; retrying in 30s"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 529,
+    "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
+   }
+  },
+  "curseforge": {
+   "exact name": {
+    "r": "BLOCKED",
+    "ms": 17,
+    "note": "auth: CurseForge needs a free API key (console.curseforge.com)"
+   },
+   "broad category": {
+    "r": "BLOCKED",
+    "ms": 0,
+    "note": "auth: CurseForge needs a free API key (console.curseforge.com)"
+   },
+   "niche concept": {
+    "ms": 22,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "misspelled query": {
+    "ms": 1,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 1285,
+    "note": "4230 for 238222, newest 32.5.0.18 for NeoForge 26.4.1"
+   },
+   "dependency retrieval": {
+    "ms": 25,
+    "r": "n/a",
+    "note": "238222 declares none; the field was read without error"
+   },
+   "alternatives": {
+    "ms": 15,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "game filtering": {
+    "ms": 1,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "missing credentials": {
+    "r": "PASS",
+    "ms": 0,
+    "note": "clear message: CurseForge needs a free API key (console.curseforge.com)"
+   },
+   "cold / warm cache": {
+    "ms": 1,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 44,
+    "note": "search survived; reported: needs a credential (curseforge)"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 43,
+    "note": "search survived; reported: needs a credential (curseforge)"
+   }
+  },
+  "nexus": {
+   "exact name": {
+    "r": "PASS",
+    "ms": 1076,
+    "note": "Naomi's farm"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 789,
+    "note": "25 results, e.g. Naomi's farm"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 1283,
+    "note": "Seasons FIX; SteadyFlames; VikingSeasons"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 177,
+    "note": "\"Seasns\" -> Seasons"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 479,
+    "note": "1 for valheim/2244, newest 0.212.7"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "valheim/2244 declares none; the field was read without error"
+   },
+   "alternatives": {
+    "r": "PASS",
+    "ms": 2168,
+    "note": "Norse Sense - Building Base and Farming QoL; Living World"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 816,
+    "note": "all 117 are Valheim"
+   },
+   "missing credentials": {
+    "r": "PASS",
+    "ms": 743,
+    "note": "works without one"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 37,
+    "note": "19 ms first, 18 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 555,
+    "note": "search survived; reported: paused after repeated failures; retrying in 30s"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 378,
+    "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
+   }
+  },
+  "steam": {
+   "exact name": {
+    "r": "PASS",
+    "ms": 1421,
+    "note": "Brita's Weapon Pack"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 1262,
+    "note": "20 results, e.g. Cold Winters"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 2078,
+    "note": "Project Frostbite - v0.8.5 Alpha; Invernal; Extreme Seasons, Frostbite & Hyperthermia RU/EN"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 815,
+    "note": "\"Britas Wepon Pack\" -> Brita's Weapon Pack"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 432,
+    "note": "1 for 2460154811, newest 2023-03-13 (Workshop has one current version)"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "2460154811 declares none; the field was read without error"
+   },
+   "alternatives": {
+    "r": "PASS",
+    "ms": 1933,
+    "note": "[B42 MP] Sweat & Temperature Control (Fitness & Strength); Project Frostbite - v0.8.5 Alpha"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 2537,
+    "note": "all 138 are Project Zomboid"
+   },
+   "missing credentials": {
+    "r": "PASS",
+    "ms": 495,
+    "note": "works without one"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 214,
+    "note": "109 ms first, 105 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 539,
+    "note": "search survived; reported: paused after repeated failures; retrying in 30s"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 464,
+    "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
+   }
+  },
+  "modio": {
+   "exact name": {
+    "r": "BLOCKED",
+    "ms": 16,
+    "note": "auth: mod.io needs an API key or read token (mod.io/me/access)"
+   },
+   "broad category": {
+    "r": "BLOCKED",
+    "ms": 0,
+    "note": "auth: mod.io needs an API key or read token (mod.io/me/access)"
+   },
+   "niche concept": {
+    "ms": 4,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "misspelled query": {
+    "ms": 0,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "version lookup": {
+    "r": "FAIL",
+    "ms": 0,
+    "note": "error: no mod to look up"
+   },
+   "dependency retrieval": {
+    "r": "FAIL",
+    "ms": 0,
+    "note": "error: no mod to look up"
+   },
+   "alternatives": {
+    "r": "FAIL",
+    "ms": 0,
+    "note": "error: no mod"
+   },
+   "game filtering": {
+    "ms": 1,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "missing credentials": {
+    "r": "PASS",
+    "ms": 0,
+    "note": "clear message: mod.io needs an API key or read token (mod.io/me/access)"
+   },
+   "cold / warm cache": {
+    "ms": 2,
+    "r": "BLOCKED",
+    "note": "needs a key"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 30,
+    "note": "search survived; reported: needs a credential (modio)"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 30,
+    "note": "search survived; reported: needs a credential (modio)"
+   }
+  },
+  "moddb": {
+   "index sync": {
+    "r": "PASS",
+    "ms": 1682,
+    "note": "47 mods indexed (front listing pages only, as robots.txt allows)"
+   },
+   "exact name": {
+    "r": "PASS",
+    "ms": 2,
+    "note": "Atomic Nights"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 1,
+    "note": "1 results, e.g. Atomic Nights"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 2,
+    "note": "Atomic Nights"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 1,
+    "note": "\"Atoic Nights\" -> Atomic Nights"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 187,
+    "note": "3 for mods/atomic-nights, newest Funky Launcher 0.2.1"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "the platform has no dependency data"
+   },
+   "alternatives": {
+    "r": "PASS",
+    "ms": 332,
+    "note": "A Better World - Huge New World and Quest Mod; Brotherhood Of Steel Overhaul"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 1,
+    "note": "all 1 are Fallout 4"
+   },
+   "missing credentials": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "no credential exists for this provider"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 2,
+    "note": "1 ms first, 1 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 31,
+    "note": "answered from the local index"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 31,
+    "note": "answered from the local index"
+   }
+  },
+  "github": {
+   "exact name": {
+    "r": "PASS",
+    "ms": 909,
+    "note": "ValheimPlus"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 977,
+    "note": "20 results, e.g. MassFarming"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 1510,
+    "note": "Seasons; valheim"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 258,
+    "note": "\"ValheimPlsu\" -> ValheimPlus"
+   },
+   "version lookup": {
+    "r": "BLOCKED",
+    "ms": 127,
+    "note": "auth: HTTP 403: {\"message\":\"GitHub access to this repository is not enabled for this session. If this is the new name of a repository that this session has,"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "the platform has no dependency data"
+   },
+   "alternatives": {
+    "r": "BLOCKED",
+    "ms": 269,
+    "note": "auth: HTTP 403: {\"message\":\"GitHub access to this repository is not enabled for this session. If this is the new name of a repository that this session has,"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 1566,
+    "note": "all 8 are Valheim"
+   },
+   "missing credentials": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "a credential is present in this environment"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 22,
+    "note": "11 ms first, 11 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 1158,
+    "note": "search survived; reported: HTTP 500"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 512,
+    "note": "search survived; reported: the site asked for fewer requests; waiting 60s before asking again"
+   }
+  },
+  "gitlab": {
+   "exact name": {
+    "r": "PASS",
+    "ms": 1175,
+    "note": "Cobblemon"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 939,
+    "note": "18 results, e.g. Cobblemon"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 351,
+    "note": "ToughAsNails"
+   },
+   "misspelled query": {
+    "r": "FAIL",
+    "ms": 314,
+    "note": "error: got: nothing"
+   },
+   "version lookup": {
+    "r": "FAIL",
+    "ms": 370,
+    "note": "error: no versions"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "the platform has no dependency data"
+   },
+   "alternatives": {
+    "r": "FAIL",
+    "ms": 4019,
+    "note": "error: none"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 1251,
+    "note": "all 23 are Minecraft"
+   },
+   "missing credentials": {
+    "r": "PASS",
+    "ms": 0,
+    "note": "works without one"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 8,
+    "note": "4 ms first, 4 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 1207,
+    "note": "search survived; reported: HTTP 500"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 1141,
+    "note": "search survived; reported: HTTP 429: rate limited"
+   }
+  },
+  "modworkshop": {
+   "exact name": {
+    "r": "PASS",
+    "ms": 1091,
+    "note": "[superBLT] Saints Row: The Third - The Belgian Problem"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 809,
+    "note": "20 results, e.g. Weapon Rebalancing"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 2174,
+    "note": "MGS stealth music replacement; Countefeit Stealth 2026; GazAdventures Detection Sound"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 1160,
+    "note": "\"SuperBTL\" -> SuperBLT for Linux"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 360,
+    "note": "1 for 21609, newest waffle"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "21609 declares none; the field was read without error"
+   },
+   "alternatives": {
+    "r": "PASS",
+    "ms": 1713,
+    "note": "Weird Songs Pack (Heist Music); NIKKE Maria-N Heist & Menu Songs"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 1947,
+    "note": "all 96 are PAYDAY 2"
+   },
+   "missing credentials": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "no credential exists for this provider"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 54,
+    "note": "27 ms first, 27 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 525,
+    "note": "search survived; reported: paused after repeated failures; retrying in 30s"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 531,
+    "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
+   }
+  },
+  "gamebanana": {
+   "exact name": {
+    "r": "PASS",
+    "ms": 1528,
+    "note": "Scattergun skin"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 1607,
+    "note": "14 results, e.g. Detailed Payload Icons"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 2043,
+    "note": "Big Damage Numbers & Hud Combat Text; Zoo Animal Menu Backgrounds; Improved Standard HUD"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 410,
+    "note": "\"scatergun\" -> Hecatia Scattergun"
+   },
+   "version lookup": {
+    "r": "PASS",
+    "ms": 474,
+    "note": "1 for 353270, newest r34"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "353270 declares none; the field was read without error"
+   },
+   "alternatives": {
+    "r": "PASS",
+    "ms": 1485,
+    "note": "Team-Colored Scattergun; Giygas Scattergun - 2023 Remake"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 12,
+    "note": "all 29 are Team Fortress 2"
+   },
+   "missing credentials": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "no credential exists for this provider"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 6,
+    "note": "3 ms first, 3 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 1031,
+    "note": "search survived; reported: paused after repeated failures; retrying in 30s"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 443,
+    "note": "search survived; reported: the site asked for fewer requests; waiting 120s before asking again"
+   }
+  }
+ }
+}

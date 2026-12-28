@@ -36,7 +36,7 @@ export function analyse(items: readonly Item[], o: CompatOptions): Finding[] {
     const gv = v?.gameVersions.length ? v.gameVersions : i.mod.gameVersions, ld = v?.loaders.length ? v.loaders : i.mod.loaders;
     if (o.gameVersion && gv.length && !declares(gv, o.gameVersion)) add("likely", "game-version", [i.uid], `${i.mod.name} does not declare ${o.game.name} ${o.gameVersion} (declares ${gv.slice(-4).join(", ")})`, "version metadata");
     if (o.loader && ld.length && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric"))) add("confirmed", "loader", [i.uid], `${i.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata");
-    if (i.version?.unread) add("unknown", "dependencies-unread", [i.uid], `${i.mod.name}: Steam limited our requests, so its required items were not read. Check the item page or audit the pack later`, i.mod.url);
+    if (i.version?.unread) add("unknown", "dependencies-unread", [i.uid], `${i.mod.name}: its requirements could not be read this time. Check its page, or audit the pack later`, i.mod.url);
     if (i.mod.deprecated) add("unknown", "deprecated", [i.uid], `${i.mod.name} is marked deprecated or discontinued by its author, so nobody is likely to fix future breakage`, i.mod.url);
   }
 
