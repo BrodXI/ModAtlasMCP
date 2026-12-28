@@ -1,5 +1,5 @@
 {
- "at": "2026-12-28T04:03:48.842Z",
+ "at": "2026-12-28T04:05:34.578Z",
  "results": {
   "thunderstore": {
    "index sync": {
@@ -696,22 +696,22 @@
   "gta5mods": {
    "index sync": {
     "r": "PASS",
-    "ms": 62060,
-    "note": "1091 mods indexed"
+    "ms": 62381,
+    "note": "1131 mods indexed"
    },
    "exact name": {
     "r": "PASS",
-    "ms": 22,
+    "ms": 24,
     "note": "Menyoo PC [DEPRECATED]"
    },
    "broad category": {
     "r": "PASS",
-    "ms": 13,
+    "ms": 14,
     "note": "5 results, e.g. Übermacht Rheinland (Civilian + Police) | [SP/FiveM]"
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 6,
+    "ms": 7,
     "note": "Realistic Surf and Boards; matt's Authentic Euphoria Overhaul; Realism SFX [SP/FiveM]"
    },
    "misspelled query": {
@@ -720,9 +720,9 @@
     "note": "\"Menoo PC [DEPRECATED]\" -> Menyoo PC [DEPRECATED]"
    },
    "version lookup": {
-    "r": "FAIL",
-    "ms": 60710,
-    "note": "error: no versions"
+    "r": "PASS",
+    "ms": 1150,
+    "note": "1 for scripts/menyoo-pc-sp, newest v1.0.1"
    },
    "dependency retrieval": {
     "ms": 0,
@@ -731,7 +731,7 @@
    },
    "alternatives": {
     "r": "PASS",
-    "ms": 9,
+    "ms": 8,
     "note": "ATM Robberies REVIVED – Latest SHVDN Legacy Compatibility Port; ScriptHookV Mod Enabler"
    },
    "game filtering": {
@@ -747,7 +747,7 @@
    "cold / warm cache": {
     "r": "PASS",
     "ms": 4,
-    "note": "2 ms first, 2 ms repeated"
+    "note": "2 ms first, 1 ms repeated"
    },
    "provider downtime (local)": {
     "r": "PASS",

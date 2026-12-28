@@ -69,6 +69,10 @@ export const gta5mods: Provider = {
   },
   async versions(id, ctx) {
     const h = await page(id, ctx);
-    return [...h.matchAll(/<i class="fa fa-file"><\/i>&nbsp;([^<]*?)\s*(?:<span>\(current\)<\/span>)?\s*<p>\s*<span class="num-downloads">([\d,]+) downloads[\s\S]*?<span class="num-downloads">([^<]+)<\/span>/g)].map((m, i) => ({ id: `${id}#${i}`, version: plain(m[1]!) || "?", publishedAt: iso(`${m[3]} UTC`), channel: "release" as const, gameVersions: [], loaders: [], dependencies: [], downloads: int(m[2]), changelog: null, files: [{ filename: id.split("/")[1]!, url: `${BASE}/${id}`, size: null, hashes: {}, primary: i === 0 }] })).filter((v, i, a) => a.findIndex((x) => x.version === v.version && x.publishedAt === v.publishedAt) === i);
+    const list = [...h.matchAll(/<i class="fa fa-file"><\/i>&nbsp;([^<]*?)\s*(?:<span>\(current\)<\/span>)?\s*<p>\s*<span class="num-downloads">([\d,]+) downloads[\s\S]*?<span class="num-downloads">([^<]+)<\/span>/g)].map((m, i) => ({ id: `${id}#${i}`, version: plain(m[1]!) || "?", publishedAt: iso(`${m[3]} UTC`), channel: "release" as const, gameVersions: [], loaders: [], dependencies: [], downloads: int(m[2]), changelog: null, files: [{ filename: id.split("/")[1]!, url: `${BASE}/${id}`, size: null, hashes: {}, primary: i === 0 }] })).filter((v, i, a) => a.findIndex((x) => x.version === v.version && x.publishedAt === v.publishedAt) === i);
+    if (list.length) return list;
+    // A page whose files were taken down still names a version in its heading.
+    const v = plain(/<h1>[\s\S]*?<span class="version">([^<]*)/.exec(h)?.[1] ?? "");
+    return v ? [{ id: `${id}#0`, version: v, publishedAt: null, channel: "unknown", gameVersions: [], loaders: [], dependencies: [], downloads: null, changelog: null, files: [] }] : [];
   },
 };
