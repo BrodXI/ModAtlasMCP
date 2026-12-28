@@ -28050,7 +28050,7 @@ var USER_AGENT = "ModAtlas/0.1 (+https://github.com/BrodXI/ModAtlasMCP)", sleep 
   "api.steampowered.com": { perSec: 4, burst: 10, parallel: 4 },
   "gamebanana.com": { perSec: 3, burst: 8, parallel: 4 },
   "www.moddb.com": { perSec: 1, burst: 3, parallel: 2 },
-  "www.gta5-mods.com": { perSec: 2, burst: 6, parallel: 3 },
+  "www.gta5-mods.com": { perSec: 1, burst: 4, parallel: 2 },
   "api.github.com": { perSec: 1, burst: 8, parallel: 4 },
   "api.curseforge.com": { perSec: 5, burst: 15, parallel: 6 },
   "api.cfwidget.com": { perSec: 2, burst: 6, parallel: 3 },
@@ -36848,7 +36848,7 @@ function repoLink(s) {
   let m = /https?:\/\/(?:www\.)?(github\.com|gitlab\.com)\/([\w.-]+)\/([\w.-]+)/i.exec(s ?? "");
   return !m || /^(sponsors|orgs|topics|features|user-attachments|apps|marketplace)$/i.test(m[2]) ? null : `https://${m[1].toLowerCase()}/${m[2]}/${m[3].replace(/\.git$/, "").replace(/\.$/, "")}`;
 }
-var saysDiscontinued = (s) => /\b(this (mod|project|package) is (now )?(discontinued|deprecated|abandoned|no longer (maintained|supported|updated))|no longer (being )?(maintained|supported|updated)|(discontinued|abandoned|deprecated)\s*[-:!\]]|\[(discontinued|abandoned|deprecated|outdated|obsolete)\]|use .{3,60} instead of this)/i.test(s);
+var saysDiscontinued = (s) => /\b(this (mod|project|package) is (now )?(discontinued|deprecated|abandoned|no longer (maintained|supported|updated))|no longer (being )?(maintained|supported|updated)|(discontinued|abandoned|deprecated)\s*[-:!\]]|[\[(](discontinued|abandoned|deprecated|outdated|obsolete)[\])]|^\(?(outdated|deprecated)\b|\boutdated\s*$|use .{3,60} instead of this)/i.test(s);
 
 // src/providers/thunderstore.ts
 var BASE = "https://thunderstore.io", FRESH = 6 * 36e5, KEEP_VERSIONS = 12;

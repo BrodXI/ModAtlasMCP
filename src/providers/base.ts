@@ -64,4 +64,4 @@ export function repoLink(s: string | null | undefined): string | null {
 }
 /** Text a page uses to say it is dead. Only explicit statements by the author count. */
 export const saysDiscontinued = (s: string): boolean =>
-  /\b(this (mod|project|package) is (now )?(discontinued|deprecated|abandoned|no longer (maintained|supported|updated))|no longer (being )?(maintained|supported|updated)|(discontinued|abandoned|deprecated)\s*[-:!\]]|\[(discontinued|abandoned|deprecated|outdated|obsolete)\]|use .{3,60} instead of this)/i.test(s);
+  /\b(this (mod|project|package) is (now )?(discontinued|deprecated|abandoned|no longer (maintained|supported|updated))|no longer (being )?(maintained|supported|updated)|(discontinued|abandoned|deprecated)\s*[-:!\]]|[\[(](discontinued|abandoned|deprecated|outdated|obsolete)[\])]|^\(?(outdated|deprecated)\b|\boutdated\s*$|use .{3,60} instead of this)/i.test(s);

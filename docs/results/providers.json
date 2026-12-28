@@ -1,5 +1,5 @@
 {
- "at": "2026-12-28T03:33:50.828Z",
+ "at": "2026-12-28T03:36:28.039Z",
  "results": {
   "thunderstore": {
    "index sync": {
@@ -71,7 +71,7 @@
   "modrinth": {
    "exact name": {
     "r": "PASS",
-    "ms": 350,
+    "ms": 363,
     "note": "Sodium"
    },
    "broad category": {
@@ -81,33 +81,33 @@
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 541,
+    "ms": 557,
     "note": "Ice Age Survival; The Buran; Seasons"
    },
    "misspelled query": {
-    "r": "FAIL",
-    "ms": 68,
-    "note": "error: got: nothing"
+    "r": "PASS",
+    "ms": 108,
+    "note": "\"Sodum\" -> Sodium"
    },
    "version lookup": {
     "r": "PASS",
-    "ms": 84,
+    "ms": 68,
     "note": "125 for Ae6qoBj3, newest 2.4.0+1.21.1"
    },
    "dependency retrieval": {
     "r": "PASS",
     "ms": 1,
-    "note": "7: P7dR8mSH, 9TbXlAut, TYRF9nUy"
+    "note": "Ae6qoBj3 needs P7dR8mSH, 9TbXlAut, TYRF9nUy and 4 more"
    },
    "alternatives": {
     "r": "PASS",
-    "ms": 159,
+    "ms": 116,
     "note": "Scorchful; Ice Age Survival"
    },
    "game filtering": {
     "r": "PASS",
-    "ms": 129,
-    "note": "all 125 are Minecraft"
+    "ms": 77,
+    "note": "all 126 are Minecraft"
    },
    "missing credentials": {
     "ms": 0,
@@ -117,23 +117,23 @@
    "cold / warm cache": {
     "r": "PASS",
     "ms": 26,
-    "note": "14 ms first, 12 ms repeated"
+    "note": "12 ms first, 14 ms repeated"
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 562,
+    "ms": 496,
     "note": "search survived; reported: paused after repeated failures; retrying in 30s"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 529,
+    "ms": 354,
     "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
    }
   },
   "curseforge": {
    "exact name": {
     "r": "BLOCKED",
-    "ms": 17,
+    "ms": 31,
     "note": "auth: CurseForge needs a free API key (console.curseforge.com)"
    },
    "broad category": {
@@ -142,32 +142,32 @@
     "note": "auth: CurseForge needs a free API key (console.curseforge.com)"
    },
    "niche concept": {
-    "ms": 22,
+    "ms": 37,
     "r": "BLOCKED",
     "note": "needs a key"
    },
    "misspelled query": {
-    "ms": 1,
+    "ms": 2,
     "r": "BLOCKED",
     "note": "needs a key"
    },
    "version lookup": {
     "r": "PASS",
-    "ms": 1285,
+    "ms": 600,
     "note": "4230 for 238222, newest 32.5.0.18 for NeoForge 26.4.1"
    },
    "dependency retrieval": {
-    "ms": 25,
-    "r": "n/a",
-    "note": "238222 declares none; the field was read without error"
+    "ms": 38,
+    "r": "BLOCKED",
+    "note": "the keyless source has no dependency data"
    },
    "alternatives": {
-    "ms": 15,
+    "ms": 16,
     "r": "BLOCKED",
     "note": "needs a key"
    },
    "game filtering": {
-    "ms": 1,
+    "ms": 2,
     "r": "BLOCKED",
     "note": "needs a key"
    },
@@ -177,149 +177,149 @@
     "note": "clear message: CurseForge needs a free API key (console.curseforge.com)"
    },
    "cold / warm cache": {
-    "ms": 1,
+    "ms": 5,
     "r": "BLOCKED",
     "note": "needs a key"
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 44,
+    "ms": 15,
     "note": "search survived; reported: needs a credential (curseforge)"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 43,
+    "ms": 14,
     "note": "search survived; reported: needs a credential (curseforge)"
    }
   },
   "nexus": {
    "exact name": {
     "r": "PASS",
-    "ms": 1076,
-    "note": "Naomi's farm"
+    "ms": 1151,
+    "note": "Epic Loot"
    },
    "broad category": {
     "r": "PASS",
-    "ms": 789,
+    "ms": 779,
     "note": "25 results, e.g. Naomi's farm"
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 1283,
+    "ms": 1122,
     "note": "Seasons FIX; SteadyFlames; VikingSeasons"
    },
    "misspelled query": {
     "r": "PASS",
-    "ms": 177,
-    "note": "\"Seasns\" -> Seasons"
+    "ms": 1540,
+    "note": "\"Epic Lot\" -> Epic Loot"
    },
    "version lookup": {
     "r": "PASS",
-    "ms": 479,
-    "note": "1 for valheim/2244, newest 0.212.7"
+    "ms": 478,
+    "note": "148 for valheim/387, newest 0.16.4"
    },
    "dependency retrieval": {
-    "ms": 0,
-    "r": "n/a",
-    "note": "valheim/2244 declares none; the field was read without error"
+    "r": "PASS",
+    "ms": 1,
+    "note": "valheim/387 needs BepInEx, JsonDotNet, Jotunn"
    },
    "alternatives": {
     "r": "PASS",
-    "ms": 2168,
-    "note": "Norse Sense - Building Base and Farming QoL; Living World"
+    "ms": 1869,
+    "note": "EpicLoot_LuckTrinket; Enchanting Satchel for Epic Loot Ingredients"
    },
    "game filtering": {
     "r": "PASS",
-    "ms": 816,
-    "note": "all 117 are Valheim"
+    "ms": 847,
+    "note": "all 132 are Valheim"
    },
    "missing credentials": {
     "r": "PASS",
-    "ms": 743,
+    "ms": 788,
     "note": "works without one"
    },
    "cold / warm cache": {
     "r": "PASS",
-    "ms": 37,
-    "note": "19 ms first, 18 ms repeated"
+    "ms": 36,
+    "note": "19 ms first, 17 ms repeated"
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 555,
+    "ms": 507,
     "note": "search survived; reported: paused after repeated failures; retrying in 30s"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 378,
+    "ms": 492,
     "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
    }
   },
   "steam": {
    "exact name": {
     "r": "PASS",
-    "ms": 1421,
+    "ms": 1377,
     "note": "Brita's Weapon Pack"
    },
    "broad category": {
     "r": "PASS",
-    "ms": 1262,
+    "ms": 978,
     "note": "20 results, e.g. Cold Winters"
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 2078,
+    "ms": 1692,
     "note": "Project Frostbite - v0.8.5 Alpha; Invernal; Extreme Seasons, Frostbite & Hyperthermia RU/EN"
    },
    "misspelled query": {
     "r": "PASS",
-    "ms": 815,
+    "ms": 894,
     "note": "\"Britas Wepon Pack\" -> Brita's Weapon Pack"
    },
    "version lookup": {
     "r": "PASS",
-    "ms": 432,
+    "ms": 414,
     "note": "1 for 2460154811, newest 2023-03-13 (Workshop has one current version)"
    },
    "dependency retrieval": {
-    "ms": 0,
-    "r": "n/a",
-    "note": "2460154811 declares none; the field was read without error"
+    "r": "PASS",
+    "ms": 399,
+    "note": "2200148440 needs Arsenal[26] GunFighter Mod [2.0], Mod Options (Build 41)"
    },
    "alternatives": {
     "r": "PASS",
-    "ms": 1933,
+    "ms": 1907,
     "note": "[B42 MP] Sweat & Temperature Control (Fitness & Strength); Project Frostbite - v0.8.5 Alpha"
    },
    "game filtering": {
     "r": "PASS",
-    "ms": 2537,
+    "ms": 3046,
     "note": "all 138 are Project Zomboid"
    },
    "missing credentials": {
     "r": "PASS",
-    "ms": 495,
+    "ms": 607,
     "note": "works without one"
    },
    "cold / warm cache": {
     "r": "PASS",
-    "ms": 214,
-    "note": "109 ms first, 105 ms repeated"
+    "ms": 232,
+    "note": "118 ms first, 114 ms repeated"
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 539,
+    "ms": 502,
     "note": "search survived; reported: paused after repeated failures; retrying in 30s"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 464,
+    "ms": 480,
     "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
    }
   },
   "modio": {
    "exact name": {
     "r": "BLOCKED",
-    "ms": 16,
+    "ms": 27,
     "note": "auth: mod.io needs an API key or read token (mod.io/me/access)"
    },
    "broad category": {
@@ -328,29 +328,29 @@
     "note": "auth: mod.io needs an API key or read token (mod.io/me/access)"
    },
    "niche concept": {
-    "ms": 4,
+    "ms": 2,
     "r": "BLOCKED",
     "note": "needs a key"
    },
    "misspelled query": {
-    "ms": 0,
+    "ms": 1,
     "r": "BLOCKED",
     "note": "needs a key"
    },
    "version lookup": {
-    "r": "FAIL",
     "ms": 0,
-    "note": "error: no mod to look up"
+    "r": "BLOCKED",
+    "note": "nothing to look up without a key"
    },
    "dependency retrieval": {
-    "r": "FAIL",
     "ms": 0,
-    "note": "error: no mod to look up"
+    "r": "BLOCKED",
+    "note": "nothing to look up without a key"
    },
    "alternatives": {
-    "r": "FAIL",
     "ms": 0,
-    "note": "error: no mod"
+    "r": "BLOCKED",
+    "note": "needs a key"
    },
    "game filtering": {
     "ms": 1,
@@ -369,12 +369,12 @@
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 30,
+    "ms": 10,
     "note": "search survived; reported: needs a credential (modio)"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 30,
+    "ms": 9,
     "note": "search survived; reported: needs a credential (modio)"
    }
   },
@@ -448,27 +448,27 @@
   "github": {
    "exact name": {
     "r": "PASS",
-    "ms": 909,
+    "ms": 856,
     "note": "ValheimPlus"
    },
    "broad category": {
     "r": "PASS",
-    "ms": 977,
+    "ms": 880,
     "note": "20 results, e.g. MassFarming"
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 1510,
+    "ms": 1347,
     "note": "Seasons; valheim"
    },
    "misspelled query": {
     "r": "PASS",
-    "ms": 258,
+    "ms": 287,
     "note": "\"ValheimPlsu\" -> ValheimPlus"
    },
    "version lookup": {
     "r": "BLOCKED",
-    "ms": 127,
+    "ms": 112,
     "note": "auth: HTTP 403: {\"message\":\"GitHub access to this repository is not enabled for this session. If this is the new name of a repository that this session has,"
    },
    "dependency retrieval": {
@@ -478,12 +478,12 @@
    },
    "alternatives": {
     "r": "BLOCKED",
-    "ms": 269,
+    "ms": 204,
     "note": "auth: HTTP 403: {\"message\":\"GitHub access to this repository is not enabled for this session. If this is the new name of a repository that this session has,"
    },
    "game filtering": {
     "r": "PASS",
-    "ms": 1566,
+    "ms": 1202,
     "note": "all 8 are Valheim"
    },
    "missing credentials": {
@@ -493,44 +493,44 @@
    },
    "cold / warm cache": {
     "r": "PASS",
-    "ms": 22,
-    "note": "11 ms first, 11 ms repeated"
+    "ms": 20,
+    "note": "10 ms first, 10 ms repeated"
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 1158,
-    "note": "search survived; reported: HTTP 500"
+    "ms": 1274,
+    "note": "search survived; reported: paused after repeated failures; retrying in 30s"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 512,
+    "ms": 393,
     "note": "search survived; reported: the site asked for fewer requests; waiting 60s before asking again"
    }
   },
   "gitlab": {
    "exact name": {
     "r": "PASS",
-    "ms": 1175,
+    "ms": 1014,
     "note": "Cobblemon"
    },
    "broad category": {
     "r": "PASS",
-    "ms": 939,
+    "ms": 851,
     "note": "18 results, e.g. Cobblemon"
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 351,
+    "ms": 286,
     "note": "ToughAsNails"
    },
    "misspelled query": {
-    "r": "FAIL",
-    "ms": 314,
-    "note": "error: got: nothing"
+    "r": "PASS",
+    "ms": 1329,
+    "note": "\"Cobblmon\" -> Cobblemon"
    },
    "version lookup": {
     "r": "FAIL",
-    "ms": 370,
+    "ms": 165,
     "note": "error: no versions"
    },
    "dependency retrieval": {
@@ -539,18 +539,18 @@
     "note": "the platform has no dependency data"
    },
    "alternatives": {
-    "r": "FAIL",
-    "ms": 4019,
-    "note": "error: none"
+    "r": "PASS",
+    "ms": 4234,
+    "note": "Cobblemon Jack Fork; Cobblemon Vocalized"
    },
    "game filtering": {
     "r": "PASS",
-    "ms": 1251,
-    "note": "all 23 are Minecraft"
+    "ms": 809,
+    "note": "all 25 are Minecraft"
    },
    "missing credentials": {
     "r": "PASS",
-    "ms": 0,
+    "ms": 751,
     "note": "works without one"
    },
    "cold / warm cache": {
@@ -560,55 +560,55 @@
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 1207,
+    "ms": 1178,
     "note": "search survived; reported: HTTP 500"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 1141,
+    "ms": 1152,
     "note": "search survived; reported: HTTP 429: rate limited"
    }
   },
   "modworkshop": {
    "exact name": {
     "r": "PASS",
-    "ms": 1091,
+    "ms": 740,
     "note": "[superBLT] Saints Row: The Third - The Belgian Problem"
    },
    "broad category": {
     "r": "PASS",
-    "ms": 809,
+    "ms": 564,
     "note": "20 results, e.g. Weapon Rebalancing"
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 2174,
+    "ms": 1899,
     "note": "MGS stealth music replacement; Countefeit Stealth 2026; GazAdventures Detection Sound"
    },
    "misspelled query": {
     "r": "PASS",
-    "ms": 1160,
+    "ms": 1148,
     "note": "\"SuperBTL\" -> SuperBLT for Linux"
    },
    "version lookup": {
     "r": "PASS",
-    "ms": 360,
+    "ms": 351,
     "note": "1 for 21609, newest waffle"
    },
    "dependency retrieval": {
-    "ms": 0,
+    "ms": 1834,
     "r": "n/a",
-    "note": "21609 declares none; the field was read without error"
+    "note": "the first 7 mods declare none"
    },
    "alternatives": {
     "r": "PASS",
-    "ms": 1713,
+    "ms": 2032,
     "note": "Weird Songs Pack (Heist Music); NIKKE Maria-N Heist & Menu Songs"
    },
    "game filtering": {
     "r": "PASS",
-    "ms": 1947,
-    "note": "all 96 are PAYDAY 2"
+    "ms": 1122,
+    "note": "all 102 are PAYDAY 2"
    },
    "missing credentials": {
     "ms": 0,
@@ -617,17 +617,17 @@
    },
    "cold / warm cache": {
     "r": "PASS",
-    "ms": 54,
-    "note": "27 ms first, 27 ms repeated"
+    "ms": 60,
+    "note": "31 ms first, 28 ms repeated"
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 525,
+    "ms": 513,
     "note": "search survived; reported: paused after repeated failures; retrying in 30s"
    },
    "rate limiting (local)": {
     "r": "PASS",
-    "ms": 531,
+    "ms": 447,
     "note": "search survived; reported: the site asked for fewer requests; waiting 240s before asking again"
    }
   },
@@ -691,6 +691,73 @@
     "r": "PASS",
     "ms": 443,
     "note": "search survived; reported: the site asked for fewer requests; waiting 120s before asking again"
+   }
+  },
+  "gta5mods": {
+   "index sync": {
+    "r": "PASS",
+    "ms": 87279,
+    "note": "982 mods indexed"
+   },
+   "exact name": {
+    "r": "PASS",
+    "ms": 27,
+    "note": "Lively World - Traffic Stuff Update"
+   },
+   "broad category": {
+    "r": "PASS",
+    "ms": 24,
+    "note": "5 results, e.g. Übermacht Rheinland (Civilian + Police) | [SP/FiveM]"
+   },
+   "niche concept": {
+    "r": "PASS",
+    "ms": 8,
+    "note": "Realistic Surf and Boards; matt's Authentic Euphoria Overhaul; Realism SFX [SP/FiveM]"
+   },
+   "misspelled query": {
+    "r": "PASS",
+    "ms": 9,
+    "note": "\"Livly World - Traffic Stuff Update\" -> Lively World - Traffic Stuff Update"
+   },
+   "version lookup": {
+    "r": "FAIL",
+    "ms": 0,
+    "note": "rate_limit: the site asked for fewer requests; waiting 1s before asking again"
+   },
+   "dependency retrieval": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "the platform has no dependency data"
+   },
+   "alternatives": {
+    "r": "FAIL",
+    "ms": 0,
+    "note": "rate_limit: the site asked for fewer requests; waiting 1s before asking again"
+   },
+   "game filtering": {
+    "r": "PASS",
+    "ms": 2,
+    "note": "all 9 are Grand Theft Auto V"
+   },
+   "missing credentials": {
+    "ms": 0,
+    "r": "n/a",
+    "note": "no credential exists for this provider"
+   },
+   "cold / warm cache": {
+    "r": "PASS",
+    "ms": 3,
+    "note": "1 ms first, 2 ms repeated"
+   },
+   "provider downtime (local)": {
+    "r": "PASS",
+    "ms": 3,
+    "note": "answered from the local index"
+   },
+   "rate limiting (local)": {
+    "r": "PASS",
+    "ms": 2,
+    "note": "answered from the local index"
    }
   }
  }

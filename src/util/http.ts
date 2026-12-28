@@ -23,7 +23,7 @@ const LIMITS: Record<string, Limit> = {
   "api.steampowered.com": { perSec: 4, burst: 10, parallel: 4 },
   "gamebanana.com": { perSec: 3, burst: 8, parallel: 4 },
   "www.moddb.com": { perSec: 1, burst: 3, parallel: 2 },
-  "www.gta5-mods.com": { perSec: 2, burst: 6, parallel: 3 },
+  "www.gta5-mods.com": { perSec: 1, burst: 4, parallel: 2 },
   "api.github.com": { perSec: 1, burst: 8, parallel: 4 },
   "api.curseforge.com": { perSec: 5, burst: 15, parallel: 6 },
   "api.cfwidget.com": { perSec: 2, burst: 6, parallel: 3 },
