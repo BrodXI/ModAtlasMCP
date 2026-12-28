@@ -1,6 +1,6 @@
 # Live provider results
 
-Run 2026-12-28T03:36Z by `scripts/live/providers.ts`. Every cell is a real request to the service, except the two marked "local": outages and rate limits were simulated with a local server so the services were not abused. BLOCKED means a missing credential or an access limit, not success.
+Run 2026-12-28T04:03Z by `scripts/live/providers.ts`. Every cell is a real request to the service, except the two marked "local": outages and rate limits were simulated with a local server so the services were not abused. BLOCKED means a missing credential or an access limit, not success.
 
 | provider | index sync | exact name | broad category | niche concept | misspelled query | version lookup | dependency retrieval | alternatives | game filtering | missing credentials | rate limiting (local) | provider downtime (local) | cold / warm cache |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -15,7 +15,7 @@ Run 2026-12-28T03:36Z by `scripts/live/providers.ts`. Every cell is a real reque
 | gitlab | n/a | PASS | PASS | PASS | PASS | FAIL | n/a | PASS | PASS | PASS | PASS | PASS | PASS |
 | modworkshop | n/a | PASS | PASS | PASS | PASS | PASS | n/a | PASS | PASS | n/a | PASS | PASS | PASS |
 | gamebanana | n/a | PASS | PASS | PASS | PASS | PASS | n/a | PASS | PASS | n/a | PASS | PASS | PASS |
-| gta5mods | PASS | PASS | PASS | PASS | PASS | FAIL | n/a | FAIL | PASS | n/a | PASS | PASS | PASS |
+| gta5mods | PASS | PASS | PASS | PASS | PASS | FAIL | n/a | PASS | PASS | n/a | PASS | PASS | PASS |
 
 ## thunderstore
 
@@ -186,16 +186,16 @@ Run 2026-12-28T03:36Z by `scripts/live/providers.ts`. Every cell is a real reque
 
 ## gta5mods
 
-- index sync: **PASS** (87279 ms). 982 mods indexed
-- exact name: **PASS** (27 ms). Lively World - Traffic Stuff Update
-- broad category: **PASS** (24 ms). 5 results, e.g. Übermacht Rheinland (Civilian + Police) | [SP/FiveM]
-- niche concept: **PASS** (8 ms). Realistic Surf and Boards; matt's Authentic Euphoria Overhaul; Realism SFX [SP/FiveM]
-- misspelled query: **PASS** (9 ms). "Livly World - Traffic Stuff Update" -> Lively World - Traffic Stuff Update
-- version lookup: **FAIL** (0 ms). rate_limit: the site asked for fewer requests; waiting 1s before asking again
+- index sync: **PASS** (62060 ms). 1091 mods indexed
+- exact name: **PASS** (22 ms). Menyoo PC [DEPRECATED]
+- broad category: **PASS** (13 ms). 5 results, e.g. Übermacht Rheinland (Civilian + Police) | [SP/FiveM]
+- niche concept: **PASS** (6 ms). Realistic Surf and Boards; matt's Authentic Euphoria Overhaul; Realism SFX [SP/FiveM]
+- misspelled query: **PASS** (7 ms). "Menoo PC [DEPRECATED]" -> Menyoo PC [DEPRECATED]
+- version lookup: **FAIL** (60710 ms). error: no versions
 - dependency retrieval: **n/a** (0 ms). the platform has no dependency data
-- alternatives: **FAIL** (0 ms). rate_limit: the site asked for fewer requests; waiting 1s before asking again
+- alternatives: **PASS** (9 ms). ATM Robberies REVIVED – Latest SHVDN Legacy Compatibility Port; ScriptHookV Mod Enabler
 - game filtering: **PASS** (2 ms). all 9 are Grand Theft Auto V
 - missing credentials: **n/a** (0 ms). no credential exists for this provider
 - rate limiting (local): **PASS** (2 ms). answered from the local index
-- provider downtime (local): **PASS** (3 ms). answered from the local index
-- cold / warm cache: **PASS** (3 ms). 1 ms first, 2 ms repeated
+- provider downtime (local): **PASS** (2 ms). answered from the local index
+- cold / warm cache: **PASS** (4 ms). 2 ms first, 2 ms repeated

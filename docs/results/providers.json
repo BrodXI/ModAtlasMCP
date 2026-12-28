@@ -1,5 +1,5 @@
 {
- "at": "2026-12-28T03:36:28.039Z",
+ "at": "2026-12-28T04:03:48.842Z",
  "results": {
   "thunderstore": {
    "index sync": {
@@ -696,33 +696,33 @@
   "gta5mods": {
    "index sync": {
     "r": "PASS",
-    "ms": 87279,
-    "note": "982 mods indexed"
+    "ms": 62060,
+    "note": "1091 mods indexed"
    },
    "exact name": {
     "r": "PASS",
-    "ms": 27,
-    "note": "Lively World - Traffic Stuff Update"
+    "ms": 22,
+    "note": "Menyoo PC [DEPRECATED]"
    },
    "broad category": {
     "r": "PASS",
-    "ms": 24,
+    "ms": 13,
     "note": "5 results, e.g. Übermacht Rheinland (Civilian + Police) | [SP/FiveM]"
    },
    "niche concept": {
     "r": "PASS",
-    "ms": 8,
+    "ms": 6,
     "note": "Realistic Surf and Boards; matt's Authentic Euphoria Overhaul; Realism SFX [SP/FiveM]"
    },
    "misspelled query": {
     "r": "PASS",
-    "ms": 9,
-    "note": "\"Livly World - Traffic Stuff Update\" -> Lively World - Traffic Stuff Update"
+    "ms": 7,
+    "note": "\"Menoo PC [DEPRECATED]\" -> Menyoo PC [DEPRECATED]"
    },
    "version lookup": {
     "r": "FAIL",
-    "ms": 0,
-    "note": "rate_limit: the site asked for fewer requests; waiting 1s before asking again"
+    "ms": 60710,
+    "note": "error: no versions"
    },
    "dependency retrieval": {
     "ms": 0,
@@ -730,9 +730,9 @@
     "note": "the platform has no dependency data"
    },
    "alternatives": {
-    "r": "FAIL",
-    "ms": 0,
-    "note": "rate_limit: the site asked for fewer requests; waiting 1s before asking again"
+    "r": "PASS",
+    "ms": 9,
+    "note": "ATM Robberies REVIVED – Latest SHVDN Legacy Compatibility Port; ScriptHookV Mod Enabler"
    },
    "game filtering": {
     "r": "PASS",
@@ -746,12 +746,12 @@
    },
    "cold / warm cache": {
     "r": "PASS",
-    "ms": 3,
-    "note": "1 ms first, 2 ms repeated"
+    "ms": 4,
+    "note": "2 ms first, 2 ms repeated"
    },
    "provider downtime (local)": {
     "r": "PASS",
-    "ms": 3,
+    "ms": 2,
     "note": "answered from the local index"
    },
    "rate limiting (local)": {
