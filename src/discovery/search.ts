@@ -1,0 +1,281 @@
+import { loadConfig } from "../config.ts";
+import { store } from "../db.ts";
+import { type GameDef } from "../games.ts";
+import { PROVIDERS, providersFor } from "../providers/index.ts";
+import { syncState } from "../providers/thunderstore.ts";
+import type { ModKind, ModRecord, ProviderId } from "../types.ts";
+import { ProviderError } from "../types.ts";
+import { mapPool, uniq } from "../util/pool.ts";
+import { editDistance, isStop, jaccard, normName, similarity, stem, words } from "../util/text.ts";
+import { parseRequest, TONES, type Parsed } from "./concepts.ts";
+import { poolIdf, scoreMod, type Factor, type RankContext, type Score } from "./rank.ts";
+import { semanticScores } from "./semantic.ts";
+
+export type Mode = "exact" | "search" | "niche";
+export interface SearchOptions {
+  query: string;
+  game: GameDef;
+  mode: Mode;
+  concepts?: string[];
+  gameVersion?: string | null;
+  loader?: string | null;
+  providers?: string[];
+  kinds?: ModKind[];
+  exclude?: string[];
+  weights?: Partial<Record<Factor, number>>;
+  novelty?: number;
+  /** 0..1: how much proven use counts. Used when assembling packs, never for discovery. */
+  adoption?: number;
+  /** How many top candidates get their full page read before the final ranking. */
+  enrich?: number;
+  /** Per-provider time limit. Slow providers are reported and skipped. */
+  deadlineMs?: number;
+  includeDeprecated?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (note: string) => void;
+}
+export interface Ranked { mod: ModRecord; score: Score; alsoOn: string[] }
+export interface ProviderReport { provider: ProviderId; status: "ok" | "partial" | "skipped" | "failed"; hits: number; ms: number; note?: string }
+export interface SearchResult {
+  results: Ranked[];
+  parsed: Parsed;
+  providers: ProviderReport[];
+  candidates: number;
+  corrections: Record<string, string>;
+  ms: number;
+  notes: string[];
+}
+
+/** Query budget per live provider: enough to cover the concepts without leaning on slower sites. */
+const BUDGET: Partial<Record<ProviderId, number>> = { modrinth: 12, nexus: 8, steam: 5, gamebanana: 4, github: 2, gitlab: 1, curseforge: 8, modio: 5, modworkshop: 5 };
+
+function liveQueries(p: Parsed, mode: Mode): string[] {
+  if (mode === "exact") return [p.text];
+  const own = words(p.text).filter((w) => !isStop(w));
+  const out: string[] = [];
+  if (own.length && own.length <= 4) out.push(own.join(" "));
+  // Round-robin over concepts so each one gets a query before any gets a second.
+  for (let round = 0; round < 3; round++)
+    for (const g of [...p.groups].sort((a, b) => b.weight - a.weight)) {
+      const t = [...g.terms].sort((a, b) => b.w - a.w)[round];
+      if (t) out.push(t.raw);
+    }
+  return uniq(out.map((x) => x.toLowerCase()));
+}
+
+/** Folds the same mod on several sites into one entry and marks likely reuploads within one site. */
+export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[] }[] {
+  const groups = new Map<string, ModRecord[]>();
+  for (const m of mods) {
+    const k = normName(m.name) || m.uid;
+    groups.set(k, [...(groups.get(k) ?? []), m]);
+  }
+  const out: { mod: ModRecord; alsoOn: string[] }[] = [];
+  for (const g of groups.values()) {
+    if (g.length === 1) { out.push({ mod: g[0]!, alsoOn: [] }); continue; }
+    const left = [...g].sort((a, b) => (a.createdAt ?? "9").localeCompare(b.createdAt ?? "9"));
+    while (left.length) {
+      const m = left.shift()!;
+      const same: ModRecord[] = [];
+      for (let i = left.length - 1; i >= 0; i--) {
+        const o = left[i]!;
+        const author = !!m.author && !!o.author && similarity(m.author, o.author) > 0.7;
+        const repo = !!m.sourceUrl && m.sourceUrl === o.sourceUrl;
+        const text = jaccard(new Set(words(m.summary)), new Set(words(o.summary)));
+        if (m.provider !== o.provider ? author || repo || text > 0.5 : author && repo) { same.push(o); left.splice(i, 1); }
+        else if (m.provider === o.provider && !author && (repo || text > 0.6) && !m.deprecated) o.extra = { ...o.extra, reuploadOf: `${m.name} by ${m.author ?? "unknown"} (${m.uid})` };
+      }
+      // Lead with the entry that tells the reader most.
+      const info = (x: ModRecord): number => (x.deprecated ? -5 : 0) + (x.downloads !== null ? 1 : 0) + (x.gameVersions.length ? 2 : 0) + (x.body ? 1 : 0) + (x.provider === "github" || x.provider === "gitlab" ? -2 : 0) + Math.log10((x.downloads ?? 0) + 1) / 10;
+      const all = [m, ...same].sort((a, b) => info(b) - info(a));
+      const lead = all[0]!;
+      lead.sourceUrl ??= all.find((x) => x.sourceUrl)?.sourceUrl ?? null;
+      out.push({ mod: lead, alsoOn: all.slice(1).map((x) => x.uid) });
+    }
+  }
+  return out;
+}
+
+export function isExcluded(m: ModRecord, ex: readonly string[]): boolean {
+  if (!ex.length) return false;
+  const hay = `${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`.toLowerCase();
+  return ex.some((e) => { const x = e.toLowerCase().trim(); return !!x && (m.uid.toLowerCase() === x || (!x.includes(":") && hay.includes(x))); });
+}
+const sig = (m: ModRecord): Set<string> => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
+
+/** Greedy re-ordering that trades a little score for variety, so ten results are not ten copies of one idea. */
+export function diversify(list: Ranked[], strength: number, take: number): Ranked[] {
+  const pool = list.slice(0, Math.max(take * 4, 60)).map((r) => ({ r, s: sig(r.mod), pen: 0 }));
+  const out: Ranked[] = [];
+  const authors = new Map<string, number>();
+  while (pool.length && out.length < take) {
+    let bi = 0, bv = -Infinity;
+    pool.forEach((p, i) => {
+      const v = p.r.score.total - p.pen * strength - (authors.get(p.r.mod.author ?? "") ?? 0) * 3 * (p.r.mod.author ? 1 : 0);
+      if (v > bv) { bv = v; bi = i; }
+    });
+    const [p] = pool.splice(bi, 1);
+    out.push(p!.r);
+    if (p!.r.mod.author) authors.set(p!.r.mod.author, (authors.get(p!.r.mod.author) ?? 0) + 1);
+    for (const q of pool) q.pen = Math.max(q.pen, jaccard(q.s, p!.s));
+  }
+  const chosen = new Set(out);
+  return [...out, ...list.filter((r) => !chosen.has(r))];
+}
+
+/** Reads full pages for the given mods, at most `n` at a time, tolerating individual failures. */
+export async function enrich(mods: ModRecord[], signal?: AbortSignal, timeoutMs = 8000): Promise<ModRecord[]> {
+  const stop = AbortSignal.timeout(timeoutMs);
+  const s = signal ? AbortSignal.any([signal, stop]) : stop;
+  const out = await mapPool(mods, 10, async (m) => {
+    if (m.body !== null) return m;
+    const age = store().bodyAge(m.uid);
+    if (age !== null && age < 7 * 864e5) return store().getMod(m.uid) ?? m;
+    if (s.aborted) return m;
+    try {
+      const full = await PROVIDERS[m.provider].get(m.id, { signal: s });
+      return { ...m, ...full, game: m.game, author: full.author ?? m.author, tags: full.tags.length ? full.tags : m.tags, kind: m.kind, extra: { ...m.extra, ...full.extra } };
+    } catch { return m; }
+  });
+  store().putMods(out.filter((m, i) => m !== mods[i]));
+  signal?.throwIfAborted();
+  return out;
+}
+
+const spelling = new Set<string>();
+/** Fixes a typo against gameplay vocabulary first (works on an empty index), then against the indexed mods. */
+function correctWord(w: string, vocab: ReadonlySet<string>): string | null {
+  const s = stem(w);
+  if (s.length < 4 || /\d/.test(s) || vocab.has(s)) return null;
+  if (store().q("SELECT 1 FROM mods_vocab WHERE term=? AND doc>=3").get(s)) return null;
+  const max = s.length >= 7 ? 2 : 1;
+  let best: string | null = null, bd = max + 1;
+  for (const v of vocab) { const d = editDistance(s, v, max); if (d < bd) { bd = d; best = v; } }
+  return best ?? store().correct(w);
+}
+function lexicon(): Set<string> {
+  if (!spelling.size) {
+    const all = parseRequest("horror isolation hallucination mimic impostor stalker smart ai monster paranoia atmosphere dynamic npc ragdoll gore audio weapon tactical cinematic temperature winter weather food survival scavenge realism immersion exploration persistent multiplayer performance qol building vehicle magic quest stealth graphics animals medical economy", null);
+    for (const g of all.groups) for (const t of g.terms) for (const w of t.t.split(" ")) if (w.length > 3) spelling.add(w);
+    for (const t of Object.values(TONES)) for (const w of words(`${t.on} ${t.terms}`)) spelling.add(stem(w));
+  }
+  return spelling;
+}
+
+export async function searchMods(o: SearchOptions): Promise<SearchResult> {
+  const t0 = performance.now();
+  const cfg = loadConfig();
+  const db = store();
+  const corrections: Record<string, string> = {};
+  const notes: string[] = [];
+  let query = o.query;
+  const own = new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
+  if (o.mode !== "exact")
+    for (const w of new Set(words(query))) {
+      if (isStop(w) || own.has(w)) continue;
+      const c = correctWord(w, lexicon());
+      if (c && c !== stem(w)) { corrections[w] = c; query = query.replace(new RegExp(`\\b${w}\\b`, "gi"), c); }
+    }
+  const parsed = parseRequest(query, o.game, o.concepts ?? [], o.mode !== "exact");
+  if (o.mode === "exact") parsed.text = words(o.query).filter((w) => !["mod", "the"].includes(w)).join(" ") || o.query;
+  const { run, skipped } = providersFor(o.game, o.providers);
+  const reports: ProviderReport[] = skipped.map((s) => ({ provider: s.provider, status: "skipped", hits: 0, ms: 0, note: s.reason }));
+  const found = new Map<string, ModRecord>();
+  const take = (ms: ModRecord[]): number => {
+    let n = 0;
+    for (const m of ms) {
+      if (m.game !== null && m.game !== o.game.key) continue; // strict game filter
+      const old = found.get(m.uid);
+      if (!old) n++;
+      if (!old || (m.body && !old.body)) found.set(m.uid, m);
+    }
+    return n;
+  };
+  const queries = liveQueries(parsed, o.mode);
+  const deadline = o.deadlineMs ?? 5000;
+
+  await Promise.all(run.map(async (p) => {
+    const t = performance.now();
+    const stop = AbortSignal.timeout(deadline);
+    const signal = o.signal ? AbortSignal.any([stop, o.signal]) : stop;
+    const qs = p.indexed ? queries.slice(0, p.id === "thunderstore" && !syncState(o.game.ids.thunderstore!) ? 5 : 1) : queries.slice(0, BUDGET[p.id] ?? 4);
+    let hits = 0, failed = 0, err: ProviderError | null = null;
+    await Promise.all(qs.map(async (text) => {
+      try {
+        const r = await p.search({ text, limit: o.mode === "exact" ? 20 : 30, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null }, o.game, { signal });
+        db.putMods(r);
+        hits += take(r);
+      } catch (e) {
+        failed++;
+        err = e instanceof ProviderError ? e : new ProviderError("bad_response", (e as Error).message);
+      }
+    }));
+    const e = err as ProviderError | null;
+    reports.push({ provider: p.id, hits, ms: Math.round(performance.now() - t), status: !failed ? "ok" : failed < qs.length ? "partial" : "failed",
+      ...(e ? { note: stop.aborted ? `stopped at the ${deadline / 1000}s limit` : e.message } : {}) });
+    o.onProgress?.(`${p.label}: ${hits} candidates`);
+  }));
+  o.signal?.throwIfAborted();
+
+  // The local index holds full catalogues for some providers and everything seen before for the rest.
+  const ids = run.map((p) => p.id);
+  if (ids.length) {
+    if (o.mode === "exact") {
+      take(db.searchName(parsed.text, { game: o.game.key, limit: 80 }).filter((m) => ids.includes(m.provider)));
+      take(db.searchText([parsed.text], { game: o.game.key, providers: ids, limit: 40 }));
+    } else {
+      const strong = uniq(parsed.groups.flatMap((g) => g.terms.filter((t) => t.w >= 0.5).map((t) => t.raw)));
+      // One query per concept keeps a common concept from crowding out a rare one.
+      for (const g of parsed.groups) take(db.searchText(g.terms.map((t) => t.raw), { game: o.game.key, providers: ids, limit: 120 }));
+      take(db.searchText(strong, { game: o.game.key, providers: ids, limit: 300 }));
+    }
+    for (const r of reports) if (r.status !== "skipped" && PROVIDERS[r.provider].indexed) r.hits = [...found.values()].filter((m) => m.provider === r.provider).length;
+  }
+
+  const wantsCosmetic = /\b(suits?|skins?|cosmetics?|posters?|emotes?|hats?|clothes|clothing|avatars?|retexture)\b/i.test(o.query);
+  const kinds = o.kinds ?? (o.mode === "exact" ? null : (["mod", "tool", "map", "resource", ...(wantsCosmetic ? ["cosmetic"] : [])] as ModKind[]));
+  const ex = [...cfg.exclude, ...(o.exclude ?? [])];
+  const pool = [...found.values()].filter((m) => (cfg.allowNsfw || !m.nsfw) && (!kinds || kinds.includes(m.kind)) && !isExcluded(m, ex) && (o.includeDeprecated || o.mode === "exact" || !m.deprecated));
+
+  const ctx: RankContext = { parsed, game: o.game, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
+  const entries = dedupe(pool);
+  if (o.mode === "exact") {
+    const q = parsed.text;
+    const results = entries.map(({ mod, alsoOn }): Ranked => {
+      const s = scoreMod(mod, ctx);
+      const sim = similarity(mod.name, q);
+      const slug = typeof mod.extra.slug === "string" ? similarity(mod.extra.slug, q) : 0;
+      return { mod, alsoOn, score: { ...s, total: Math.round((Math.max(sim, slug) * 85 + Math.min(15, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) * 2) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug) } } };
+    }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total);
+    return { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+  }
+
+  const rank = (list: { mod: ModRecord; alsoOn: string[] }[]): Ranked[] => list.map((e) => ({ ...e, score: scoreMod(e.mod, ctx) })).filter((r) => (r.score.factors.relevance ?? 0) >= 0.18).sort((a, b) => b.score.total - a.score.total);
+  let ranked = rank(entries);
+  const n = o.enrich ?? 0;
+  if (n > 0 && ranked.length) {
+    o.onProgress?.(`reading ${Math.min(n, ranked.length)} mod pages`);
+    const top = ranked.slice(0, n);
+    const full = await enrich(top.map((r) => r.mod), o.signal);
+    ranked = [...rank(top.map((r, i) => ({ mod: full[i]!, alsoOn: r.alsoOn }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
+  }
+  if (cfg.embeddings) {
+    const sem = await semanticScores(cfg.embeddings, o.query, ranked.slice(0, 60).map((r) => `${r.mod.name}. ${r.mod.summary}`), o.signal).catch(() => null);
+    if (sem) { ranked.slice(0, 60).forEach((r, i) => { r.score.total = Math.round((r.score.total * 0.75 + sem[i]! * 25) * 10) / 10; }); ranked.sort((a, b) => b.score.total - a.score.total); }
+    else notes.push("embedding endpoint unreachable; ranked without semantic scores");
+  }
+  ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60);
+  return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+}
+
+/** Live mods that look like a continuation of a dead one. */
+export function successors(m: ModRecord): ModRecord[] {
+  const n = normName(m.name);
+  if (n.length < 4) return [];
+  return store().searchName(m.name, { game: m.game, limit: 60 }).filter((x) => {
+    if (x.uid === m.uid || x.deprecated || x.kind === "modpack" || (x.updatedAt ?? "") <= (m.updatedAt ?? "")) return false;
+    const claims = /\b(fork|continu|reupload|re-upload|updated|fixed|fix|patched|revived|maintained|unofficial|redux|remake|successor)/i.test(`${x.name} ${x.summary}`);
+    const k = normName(x.name);
+    return k === n || (k.includes(n) && claims) || (similarity(x.name, m.name) > 0.8 && claims);
+  }).slice(0, 5);
+}

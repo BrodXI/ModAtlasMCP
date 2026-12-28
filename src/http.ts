@@ -1,0 +1,37 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createServer as nodeServer, type IncomingMessage, type Server } from "node:http";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createServer } from "./server.ts";
+
+const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+/** Streamable HTTP with a mandatory bearer token. Binds to this computer unless told otherwise. */
+export function serveHttp(o: { port: number; host: string; token: string; allowedHosts?: string[] }): Promise<Server> {
+  const sessions = new Map<string, { t: StreamableHTTPServerTransport; at: number }>();
+  const local = ["127.0.0.1", "localhost", "[::1]", ...(o.allowedHosts ?? [])];
+  const authorised = (r: IncomingMessage): boolean => { const h = r.headers.authorization ?? ""; return h.startsWith("Bearer ") && same(h.slice(7), o.token); };
+  const srv = nodeServer((req, res) => {
+    const end = (code: number, msg: string): void => { res.writeHead(code, { "content-type": "application/json", ...(code === 401 ? { "www-authenticate": "Bearer" } : {}) }).end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message: msg } })); };
+    void (async () => {
+      // Checking Host and Origin stops a web page from reaching this server through the user's browser.
+      const host = (req.headers.host ?? "").replace(/:\d+$/, "");
+      if (!local.includes(host)) return end(403, "host not allowed");
+      if (req.headers.origin) { let ok = false; try { ok = local.includes(new URL(req.headers.origin).hostname); } catch { /* malformed */ } if (!ok) return end(403, "origin not allowed"); }
+      if (!authorised(req)) return end(401, "missing or wrong bearer token");
+      if (new URL(req.url ?? "/", "http://x").pathname !== "/mcp") return end(404, "use /mcp");
+      const id = req.headers["mcp-session-id"];
+      let s = typeof id === "string" ? sessions.get(id) : undefined;
+      if (id && !s) return end(404, "unknown session");
+      if (!s) {
+        for (const [k, v] of sessions) if (Date.now() - v.at > 36e5) { void v.t.close(); sessions.delete(k); }
+        if (sessions.size >= 32) return end(503, "too many sessions");
+        const t = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomBytes(18).toString("base64url"), onsessioninitialized: (sid) => { sessions.set(sid, { t, at: Date.now() }); } });
+        t.onclose = () => { if (t.sessionId) sessions.delete(t.sessionId); };
+        await createServer().connect(t as never);
+        s = { t, at: Date.now() };
+      }
+      s.at = Date.now();
+      await s.t.handleRequest(req, res);
+    })().catch((e: Error) => { if (!res.headersSent) end(500, e.message); else res.end(); });
+  });
+  return new Promise((r, j) => { srv.once("error", j); srv.listen(o.port, o.host, () => r(srv)); });
+}

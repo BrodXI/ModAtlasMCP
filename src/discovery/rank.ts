@@ -1,0 +1,160 @@
+import type { GameDef } from "../games.ts";
+import type { ModRecord } from "../types.ts";
+import type { Parsed } from "./concepts.ts";
+import { splitName, stemmed } from "../util/text.ts";
+
+export const WEIGHTS = { relevance: 30, compatibility: 20, implementation: 15, community: 10, maintenance: 10, originality: 10, performance: 5 };
+export type Factor = keyof typeof WEIGHTS;
+export interface Score {
+  /** 0..100 ordering score. Unknown factors count as neutral, never as good. */
+  total: number;
+  /** null = no evidence. */
+  factors: Record<Factor, number | null>;
+  /** Share of the weight that rests on evidence. */
+  confidence: "high" | "medium" | "low";
+  reasons: string[];
+  warnings: string[];
+  matched: string[];
+}
+export interface RankContext {
+  parsed: Parsed;
+  game: GameDef | null;
+  gameVersion: string | null;
+  loader: string | null;
+  novelty: number;
+  adoption?: number;
+  weights: Partial<Record<Factor, number>>;
+  /** Inverse document frequency per stemmed term, from the candidate pool. */
+  idf: Map<string, number>;
+}
+const clamp = (x: number): number => Math.max(0, Math.min(1, x));
+const days = (iso: string | null): number | null => (iso ? (Date.now() - Date.parse(iso)) / 864e5 : null);
+
+interface Doc { name: string; tags: string; summary: string; body: string }
+const docs = new WeakMap<ModRecord, Doc>();
+export function doc(m: ModRecord): Doc {
+  let d = docs.get(m);
+  if (!d) docs.set(m, (d = { name: stemmed(splitName(m.name) + " " + m.name), tags: stemmed(m.tags.join(" ")), summary: stemmed(m.summary), body: stemmed((m.body ?? "").slice(0, 12_000)) }));
+  return d;
+}
+/** Rare words say more about a mod than words half the catalogue uses. */
+export function poolIdf(pool: readonly ModRecord[], parsed: Parsed): Map<string, number> {
+  const out = new Map<string, number>();
+  const n = Math.max(pool.length, 1);
+  for (const t of new Set(parsed.groups.flatMap((g) => g.terms.map((x) => x.t)))) {
+    let df = 0;
+    for (const m of pool) { const d = doc(m); if ((d.name + d.summary).includes(` ${t} `)) df++; }
+    out.set(t, n < 20 ? 1 : 0.55 + 0.45 * clamp(Math.log((n + 1) / (df + 1)) / Math.log(n + 1) / 0.6));
+  }
+  return out;
+}
+export function relevance(m: ModRecord, p: Parsed, idf: Map<string, number>): { score: number; matched: string[] } {
+  if (!p.groups.length) return { score: 0, matched: [] };
+  const d = doc(m);
+  const matched: string[] = [];
+  let miss = 1, sum = 0, tot = 0;
+  for (const g of p.groups) {
+    let best = 0, extra = 0;
+    for (const t of g.terms) {
+      const key = ` ${t.t} `;
+      const f = d.name.includes(key) ? 1 : d.summary.includes(key) ? 0.85 : d.tags.includes(key) ? 0.7 : d.body.includes(key) ? 0.45 : 0;
+      if (!f) continue;
+      const v = f * t.w * (idf.get(t.t) ?? 1);
+      if (v > best) { extra += best * 0.15; best = v; } else extra += v * 0.15;
+    }
+    const s = clamp(best + Math.min(extra, 0.2));
+    if (s > 0.25) matched.push(g.name);
+    miss *= 1 - s * 0.72 * g.weight;
+    sum += s * g.weight;
+    tot += g.weight;
+  }
+  // Mostly "how strongly does it match something you asked for", partly "how much of the request does it cover".
+  return { score: clamp(0.75 * (1 - miss) + 0.25 * (sum / tot) * 1.6), matched };
+}
+
+export function scoreMod(m: ModRecord, c: RankContext): Score {
+  const reasons: string[] = [], warnings: string[] = [];
+  const rel = relevance(m, c.parsed, c.idf);
+  let r = rel.score;
+  if (rel.matched.length) reasons.push(`matches ${rel.matched.slice(0, 5).join(", ")}`);
+  const d = doc(m);
+  const bad = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
+  if (bad) { r *= 0.25; warnings.push(`mentions "${bad.t}", which you asked to avoid (${bad.why})`); }
+
+  // Compatibility: only what the author declared for the version and loader asked about.
+  let comp: number | null = null;
+  if (c.gameVersion && m.gameVersions.length) {
+    const ok = declares(m.gameVersions, c.gameVersion);
+    comp = ok ? 1 : 0;
+    if (ok) reasons.push(`declares support for ${c.gameVersion}`); else warnings.push(`does not list ${c.gameVersion}; declares ${m.gameVersions.slice(-3).join(", ")}`);
+  }
+  if (c.loader && m.loaders.length) {
+    const ok = m.loaders.includes(c.loader) || (c.loader === "quilt" && m.loaders.includes("fabric"));
+    if (!ok) { comp = 0; warnings.push(`no ${c.loader} build listed`); } else comp ??= 0.8;
+  }
+
+  // Implementation: observable craft signals only. Without at least two there is nothing to judge.
+  const ev: [boolean, number, string][] = [
+    [!!m.sourceUrl, 0.3, "public source"], [(m.extra.versionCount as number) >= 4, 0.2, `${m.extra.versionCount} releases`],
+    [(m.body?.length ?? 0) > 800, 0.2, "substantial documentation"], [/\bconfig(ur|s|\b)/i.test(`${m.summary} ${m.body ?? ""}`), 0.15, "configurable"], [!!m.license && !/unknown|all-rights/i.test(m.license), 0.1, `${m.license} licence`],
+  ];
+  const good = ev.filter((e) => e[0]);
+  const impl = m.body !== null || m.extra.versionCount !== undefined ? clamp(0.3 + good.reduce((n, e) => n + e[1], 0) * 0.75) : good.length >= 2 ? 0.6 : null;
+  if (good.length) reasons.push(good.map((e) => e[2]).join(", "));
+
+  // Community: approval rate, not size. A small mod everybody liked beats a huge one nobody endorsed.
+  let comm: number | null = null;
+  if (m.rating !== null) comm = clamp(m.rating);
+  else if (m.likes !== null && m.downloads !== null && m.downloads >= 30) {
+    const prior = RATE[m.provider] ?? 0.01;
+    const rate = (m.likes + 3) / (m.downloads + 3 / prior);
+    comm = clamp(0.5 + Math.log10(rate / prior) * 0.35);
+  } else if (m.likes !== null && m.downloads === null && m.likes > 0) comm = clamp(0.45 + Math.log10(m.likes + 1) * 0.12);
+  if (comm !== null && comm > 0.65) reasons.push(m.rating !== null ? `rated ${Math.round(m.rating * 100)}%` : `${m.likes} likes on ${m.downloads ?? "unknown"} downloads, above average for ${m.provider}`);
+
+  let maint: number | null = null;
+  const age = days(m.updatedAt);
+  if (m.deprecated) { maint = 0; warnings.push("marked deprecated or discontinued"); }
+  else if (age !== null) {
+    maint = age < 60 ? 1 : age < 180 ? 0.85 : age < 365 ? 0.65 : age < 730 ? 0.4 : 0.2;
+    reasons.push(`updated ${m.updatedAt!.slice(0, 10)}`);
+    if (age > 730) warnings.push(`no update in ${Math.floor(age / 365)} years`);
+  }
+
+  // Originality here means "not what everyone already installs"; reuploads are handled by de-duplication.
+  let orig: number | null = null;
+  if (m.downloads !== null) orig = clamp(1.05 - Math.log10(m.downloads + 10) / 7);
+  if (m.extra.reuploadOf) { orig = 0; warnings.push(`looks like a reupload of ${String(m.extra.reuploadOf)}`); }
+
+  const perf: number | null = null; // No provider publishes benchmarks, so this stays unknown instead of guessed.
+
+  const factors: Score["factors"] = { relevance: r, compatibility: comp, implementation: impl, community: comm, maintenance: maint, originality: orig, performance: perf };
+  const w = { ...WEIGHTS, ...c.weights };
+  // Novelty preference moves weight from popularity-correlated community signals to originality.
+  w.originality *= 0.5 + c.novelty * 1.5;
+  let num = 0, den = 0, known = 0;
+  for (const k of Object.keys(w) as Factor[]) {
+    const v = factors[k];
+    den += w[k];
+    if (v !== null) known += w[k];
+    num += w[k] * (v ?? 0.45);
+  }
+  let total = (num / den) * 100;
+  if (c.adoption && m.downloads !== null) {
+    const used = clamp((Math.log10(m.downloads + 1) - 2) / 5);
+    total = total * (1 - c.adoption) + used * 100 * c.adoption;
+    if (used > 0.7) reasons.push(`proven in wide use (${m.downloads.toLocaleString("en-US")} downloads)`);
+  }
+  // Quality cannot rescue something off-topic, broken for the target version, or dead.
+  total *= 0.35 + 0.65 * Math.min(1, r / 0.55);
+  if (comp === 0) total *= 0.4;
+  if (m.deprecated) total *= 0.5;
+  const share = known / den;
+  return { total: Math.round(total * 10) / 10, factors, confidence: share > 0.85 ? "high" : share > 0.6 ? "medium" : "low", reasons, warnings, matched: rel.matched };
+}
+/** Median likes per download. Measured on 2026-12-28 for Thunderstore, Modrinth, Nexus, Steam and GTA5-Mods; the rest are estimates. */
+const RATE: Partial<Record<string, number>> = { thunderstore: 0.00007, modrinth: 0.0017, nexus: 0.025, steam: 0.029, gamebanana: 0.01, gta5mods: 0.005, modworkshop: 0.02, modio: 0.01, curseforge: 0.0001 };
+export function declares(list: readonly string[], want: string): boolean {
+  const n = want.toLowerCase().replace(/^b(uild)?\s*/, "");
+  return list.some((v) => v === n || (!v.includes(".") && v === n.split(".")[0]));
+}

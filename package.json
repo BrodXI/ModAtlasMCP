@@ -1,0 +1,40 @@
+{
+  "name": "mod-atlas",
+  "version": "0.1.0",
+  "description": "One MCP server for discovering, researching, comparing and assembling game mods across twelve providers.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "mod-atlas": "dist/mod-atlas.mjs"
+  },
+  "files": [
+    "dist",
+    "skill",
+    "installer",
+    "LICENSE",
+    "NOTICE.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "node --test --test-reporter=spec \"test/*.test.ts\"",
+    "test:live": "node scripts/live/providers.ts",
+    "bench": "node scripts/live/bench.ts",
+    "start": "node dist/mod-atlas.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "fflate": "^0.8.4",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}
