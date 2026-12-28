@@ -134,7 +134,7 @@ export function createServer(): McpServer {
     const got = await details(a.mods, x.signal);
     const miss = a.mods.filter((m) => !got.has(m));
     if (miss.length) throw new Error(`not found: ${miss.join(", ")}`);
-    const full = await enrich([...got.values()], x.signal, 12_000);
+    const full = await enrich([...new Map([...got.values()].map((m) => [m.uid, m])).values()], x.signal, 12_000);
     if (full.length === 1) {
       const m = full[0]!;
       const game = await needGame(m.game ?? undefined, m.name, x.signal);
@@ -196,8 +196,8 @@ export function createServer(): McpServer {
 
   s.registerTool("modpack", {
     title: "View and edit saved modpacks", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Work with saved packs. "list"; "view" (section summary, mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
-    inputSchema: { action: z.enum(["list", "view", "add", "remove", "update", "audit", "optimize"]), pack_id: z.string().optional(), mods: z.array(uid).max(200).optional(), section: z.enum(["summary", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(200).default(40), wait_seconds: wait },
+    description: 'Work with saved packs. "list"; "view" (section summary, review [each chosen mod with its description, for judging fit], mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
+    inputSchema: { action: z.enum(["list", "view", "add", "remove", "update", "audit", "optimize"]), pack_id: z.string().optional(), mods: z.array(uid).max(200).optional(), section: z.enum(["summary", "review", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(200).default(40), wait_seconds: wait },
   }, guard(async (a, x) => {
     if (a.action === "list") return listPacks().map((p) => `- ${p.name} \`${p.id}\` · ${p.game} · ${p.mods} mods · ${p.updated.slice(0, 16)}`).join("\n") || "No saved packs.";
     if (!a.pack_id) throw new Error("pack_id is required");
@@ -256,7 +256,7 @@ export function createServer(): McpServer {
       if (a.action === "install") {
         if (!a.target) throw new Error("target is required");
         const r = await installPack(p, a.target, { signal, say });
-        return `Installed ${p.name} into ${r.target}: ${r.added.length} new file(s), ${r.replaced.length} replaced (originals saved). Undo with action "rollback", install_id "${r.id}".${r.missing.length ? `\nMissing: ${r.missing.join("; ")}` : ""}`;
+        return `Installed ${p.name} into ${r.target}: ${r.added.length} new file(s), ${r.replaced.length} replaced (originals saved). Undo with action "rollback", install_id "${r.id}".`;
       }
       const o = { gamePath: a.game_path ?? null, acceptEula: a.accept_minecraft_eula, seconds: a.timeout_seconds, ...(a.java ? { java: a.java } : {}), signal, say };
       const bad = (q: string): boolean => q === "crashed" || q === "timeout";
@@ -338,7 +338,7 @@ export function createServer(): McpServer {
 /** Suggests concrete swaps for every pack entry that is deprecated or part of a confirmed or likely problem. */
 async function optimise(p: Pack, game: GameDef, signal: AbortSignal, say: Progress): Promise<string> {
   const bad = new Map<string, string>();
-  for (const f of p.findings) if (f.level === "confirmed" || f.level === "likely") for (const m of f.mods.slice(0, 1)) if (!bad.has(m)) bad.set(m, f.detail);
+  for (const f of p.findings) if (f.level === "confirmed" || f.level === "likely" || f.type === "deprecated") for (const m of f.mods.slice(0, 1)) if (!bad.has(m)) bad.set(m, f.detail);
   let done = 0;
   const lines = await mapPool([...bad].slice(0, 15), 3, async ([u, why]) => {
     const e = p.entries.find((x) => x.uid === u);

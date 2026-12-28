@@ -106,8 +106,11 @@ export function parseRequest(query: string, game: GameDef | null, concepts: read
     groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...(parts.length > 1 ? parts.map((p) => term(p, 0.55)) : [])] });
   }
   const s = stemmed(rest);
+  // A query that is exactly one concept's name means that concept, not everything its words touch.
+  const only = Object.keys(C).find((n) => stemmed(n).trim() === s.trim());
   if (expand)
     for (const [name, c] of Object.entries(C)) {
+      if (only && name !== only) continue;
       const hits = list(c.on).filter((o) => s.includes(stemmed(o)));
       const byCaller = groups.find((x) => stemmed(x.name).trim() === stemmed(name).trim() || list(c.on).some((o) => stemmed(x.name).trim() === stemmed(o).trim()));
       if (byCaller) {

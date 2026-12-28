@@ -83,11 +83,13 @@ const kill = (c: ChildProcess): void => {
   if (process.platform === "win32") spawn("taskkill", ["/pid", String(c.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
   else { try { process.kill(-c.pid, "SIGKILL"); } catch { c.kill("SIGKILL"); } }
 };
+/** Mods are strangers' code, so they do not get to read keys out of the environment. */
+const safeEnv = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/key|token|secret|passw|credential|auth|^MODATLAS_|^(ANTHROPIC|CLAUDE|AWS|GITHUB|GH)_/i.test(k)));
 /** Starts a process, watches its output and log files, and classifies what happened. */
 export async function runAndWatch(l: Launch, seconds: number, installed: { name: string; id: string | null }[], signal?: AbortSignal): Promise<Omit<RunResult, "profile">> {
   const t0 = Date.now();
   let out = "";
-  const child = spawn(l.cmd, l.args, { cwd: l.cwd, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, JAVA_TOOL_OPTIONS: process.env.JAVA_TOOL_OPTIONS ?? "" } });
+  const child = spawn(l.cmd, l.args, { cwd: l.cwd, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: safeEnv() });
   child.stdin.on("error", () => undefined);
   const grab = (d: Buffer): void => { out += d.toString(); if (out.length > 6e6) out = out.slice(-4e6); };
   child.stdout.on("data", grab);
@@ -209,7 +211,7 @@ export const packClosure = (p: Pack) => (s: readonly string[]): Set<string> => {
 // ---- installing into an existing folder, always reversible -----------------------------------------------------------
 interface Receipt { id: string; pack: string; target: string; at: string; added: string[]; replaced: string[] }
 /** Copies a pack into `target`, moving anything it would replace into a backup first. */
-export async function installPack(p: Pack, target: string, o: { signal?: AbortSignal; say?: Say }): Promise<Receipt & { missing: string[] }> {
+export async function installPack(p: Pack, target: string, o: { signal?: AbortSignal; say?: Say }): Promise<Receipt> {
   const root = resolve(target);
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`${root} is not an existing folder`);
   const id = `install_${Date.now().toString(36)}`;
@@ -217,6 +219,7 @@ export async function installPack(p: Pack, target: string, o: { signal?: AbortSi
   mkdirSync(stage, { recursive: true });
   // Everything is downloaded and verified before the first change to the target.
   const { written, missing } = await materialise(p, stage, o);
+  if (missing.length) { rmSync(join(subDir("backups"), id), { recursive: true, force: true }); throw new Error(`nothing was installed, because ${missing.length} file(s) could not be downloaded: ${missing.slice(0, 8).join("; ")}`); }
   const receipt: Receipt = { id, pack: p.id, target: root, at: new Date().toISOString(), added: [], replaced: [] };
   const save = (): void => writeFileSync(join(subDir("backups"), id, "receipt.json"), JSON.stringify(receipt, null, 2));
   save();
@@ -237,7 +240,7 @@ export async function installPack(p: Pack, target: string, o: { signal?: AbortSi
     renameSync(`${t}.atlas-tmp`, t);
   }
   rmSync(stage, { recursive: true, force: true });
-  return { ...receipt, missing };
+  return receipt;
 }
 export function rollback(id: string): Receipt {
   if (!/^install_[a-z0-9]+$/.test(id)) throw new Error("not an install id");

@@ -1,0 +1,72 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node dist/mod-atlas.mjs version
+  windows-installer:
+    runs-on: windows-latest
+    env:
+      MODATLAS_NO_PAUSE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pretend Claude Desktop is installed with another server
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:APPDATA\Claude" | Out-Null
+          '{"mcpServers":{"other":{"command":"x"}}}' | Set-Content "$env:APPDATA\Claude\claude_desktop_config.json"
+      - name: Install without any usable Node, into a path with a space
+        shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\system32;%SystemRoot%;%SystemRoot%\System32\WindowsPowerShell\v1.0"
+          call installer\install.cmd -Dir "%LOCALAPPDATA%\Programs\Mod Atlas"
+      - name: Check the result
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Mod Atlas"
+          if (-not (Test-Path "$app\node\node.exe")) { throw "private Node missing" }
+          & "$app\mod-atlas.cmd" version
+          if ($LASTEXITCODE) { throw "does not start" }
+          $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json
+          if (-not $c.mcpServers.other) { throw "lost the other server" }
+          $m = $c.mcpServers.'mod-atlas'
+          $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          $psi = [Diagnostics.ProcessStartInfo]::new($m.command); $m.args | ForEach-Object { $psi.ArgumentList.Add($_) }
+          $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true
+          $p = [Diagnostics.Process]::Start($psi); $p.StandardInput.WriteLine($init)
+          $line = $p.StandardOutput.ReadLine(); $p.Kill()
+          if ($line -notmatch '"mod-atlas"') { throw "no MCP answer: $line" }
+          if (-not (Test-Path "$HOME\.claude\skills\mod-atlas\SKILL.md")) { throw "skill missing" }
+          "secret-value-123" | & "$app\mod-atlas.cmd" setup steam
+          $data = Get-ChildItem "$env:LOCALAPPDATA\ModAtlas" -Recurse -File | Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match "secret-value-123" }
+          if ($data) { throw "key stored in clear text in $($data.FullName)" }
+      - name: Reinstall over it (update)
+        shell: cmd
+        run: call "%LOCALAPPDATA%\Programs\Mod Atlas\installer\install.cmd" -Dir "%LOCALAPPDATA%\Programs\Mod Atlas"
+      - name: Uninstall
+        shell: cmd
+        run: call "%LOCALAPPDATA%\Programs\Mod Atlas\installer\uninstall.cmd"
+      - name: Check it is gone and nothing else is
+        shell: pwsh
+        run: |
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Mod Atlas\dist") { throw "still there" }
+          $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json
+          if ($c.mcpServers.'mod-atlas') { throw "still configured" }
+          if (-not $c.mcpServers.other) { throw "removed the other server" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\ModAtlas")) { throw "data should be kept" }

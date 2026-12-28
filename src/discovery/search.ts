@@ -6,7 +6,7 @@ import { syncState } from "../providers/thunderstore.ts";
 import type { ModKind, ModRecord, ProviderId } from "../types.ts";
 import { ProviderError } from "../types.ts";
 import { mapPool, uniq } from "../util/pool.ts";
-import { editDistance, isStop, jaccard, normName, similarity, stem, words } from "../util/text.ts";
+import { splitName, stemmed, editDistance, isStop, jaccard, normName, similarity, stem, words } from "../util/text.ts";
 import { parseRequest, TONES, type Parsed } from "./concepts.ts";
 import { poolIdf, scoreMod, type Factor, type RankContext, type Score } from "./rank.ts";
 import { semanticScores } from "./semantic.ts";
@@ -98,8 +98,8 @@ export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[] }[
 
 export function isExcluded(m: ModRecord, ex: readonly string[]): boolean {
   if (!ex.length) return false;
-  const hay = `${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`.toLowerCase();
-  return ex.some((e) => { const x = e.toLowerCase().trim(); return !!x && (m.uid.toLowerCase() === x || (!x.includes(":") && hay.includes(x))); });
+  const hay = stemmed(`${splitName(m.name)} ${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`);
+  return ex.some((e) => { const x = e.trim(); return !!x && (m.uid.toLowerCase() === x.toLowerCase() || (!x.includes(":") && !!stemmed(x).trim() && hay.includes(` ${stemmed(x).trim()} `))); });
 }
 const sig = (m: ModRecord): Set<string> => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
 

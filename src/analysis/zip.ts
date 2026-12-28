@@ -38,7 +38,8 @@ async function openZip(size: number, readAt: Reader, bytes: () => number, close:
       const raw = from + en.csize <= h.length ? h.subarray(from, from + en.csize) : await readAt(en.offset + from, en.csize);
       if (en.method === 0) return Buffer.from(raw);
       if (en.method !== 8) throw new ProviderError("unsupported", `compression method ${en.method}`);
-      return inflateRawSync(raw, { maxOutputLength: max });
+      try { return inflateRawSync(raw, { maxOutputLength: Math.max(1, en.size) }); }
+      catch (err) { throw new ProviderError("bad_response", `${en.name} does not unpack to its declared size (${(err as Error).message})`); }
     },
   };
 }

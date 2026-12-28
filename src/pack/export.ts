@@ -16,12 +16,16 @@ const slug = (s: string): string => s.replace(/[^\w.-]+/g, "-").replace(/^[-.]+|
 /** Jar names come from uploaders; keep only the last path segment and safe characters. */
 const safeFile = (s: string): string => s.split(/[\\/]/).pop()!.replace(/[<>:"|?*\u0000-\u001f]/g, "_").replace(/^\.+/, "");
 
+/** The only download hosts the .mrpack specification allows. */
+const MRPACK_HOSTS = new Set(["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"]);
+
 function mrpack(p: Pack): { data: Uint8Array; skipped: ExportResult["skipped"] } {
   const skipped: ExportResult["skipped"] = [];
   if (!p.gameVersion) throw new Error("an .mrpack needs a Minecraft version; rebuild the pack with game_version");
   const files = p.entries.flatMap((e) => {
     const f = e.version.file;
     if (!f?.url || !f.hashes.sha1 || !f.hashes.sha512 || !f.size) { skipped.push({ name: e.name, reason: `${e.provider} publishes no direct link with sha512; add it by hand from ${e.url}` }); return []; }
+    if (!MRPACK_HOSTS.has(new URL(f.url).hostname)) { skipped.push({ name: e.name, reason: `launchers refuse links to ${new URL(f.url).hostname} in an .mrpack; add it by hand from ${e.url}` }); return []; }
     const side = (s: string | null): string => (s === "required" || s === "optional" || s === "unsupported" ? s : "required");
     // An entry unsupported on both sides would never install; treat contradictory metadata as "required".
     const env = { client: side(e.clientSide), server: side(e.serverSide) };
@@ -89,7 +93,7 @@ export function validateExport(format: Format, data: Uint8Array, p: Pack): Expor
       t("format version 1 with Minecraft and loader versions", j.formatVersion === 1 && !!j.dependencies.minecraft && Object.keys(j.dependencies).length === (p.loader ? 2 : 1));
       t("every path is unique and stays inside mods/", new Set(j.files.map((f) => f.path.toLowerCase())).size === j.files.length && j.files.every((f) => /^mods\/[^/\\]+\.(jar|zip)$/i.test(f.path) && !f.path.includes("..")));
       t("every file has sha1, sha512, size and an https link", j.files.every((f) => /^[0-9a-f]{40}$/.test(f.hashes.sha1) && /^[0-9a-f]{128}$/.test(f.hashes.sha512) && f.fileSize > 0 && f.downloads.every((d) => d.startsWith("https://"))));
-      t("all links use hosts the .mrpack specification allows", j.files.every((f) => f.downloads.every((d) => ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"].includes(new URL(d).hostname))));
+      t("all links use hosts the .mrpack specification allows", j.files.every((f) => f.downloads.every((d) => MRPACK_HOSTS.has(new URL(d).hostname))));
     } else if (format === "r2modman") {
       const y = parseYaml(text("export.r2x")) as { profileName: string; mods: { name: string; version: { major: number; minor: number; patch: number }; enabled: boolean }[] };
       t("export.r2x parses", !!y.profileName && Array.isArray(y.mods));

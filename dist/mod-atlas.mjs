@@ -28046,7 +28046,7 @@ var USER_AGENT = "ModAtlas/0.1 (+https://github.com/BrodXI/ModAtlasMCP)", sleep 
   "ccdn.thunderstore.io": { perSec: 10, burst: 20, parallel: 6 },
   "cdn.modrinth.com": { perSec: 20, burst: 40, parallel: 10 },
   "api.nexusmods.com": { perSec: 5, burst: 12, parallel: 6 },
-  "steamcommunity.com": { perSec: 1.5, burst: 6, parallel: 4 },
+  "steamcommunity.com": { perSec: 1, burst: 8, parallel: 3 },
   "api.steampowered.com": { perSec: 4, burst: 10, parallel: 4 },
   "gamebanana.com": { perSec: 3, burst: 8, parallel: 4 },
   "www.moddb.com": { perSec: 1, burst: 3, parallel: 2 },
@@ -28061,7 +28061,7 @@ function host(h) {
   let s = hosts.get(h);
   if (!s) {
     let l = LIMITS[h] ?? DEFAULT;
-    hosts.set(h, s = { l, tokens: l.burst, at: Date.now(), active: 0, wait: [], fails: 0, openUntil: 0 });
+    hosts.set(h, s = { l, tokens: l.burst, at: Date.now(), active: 0, wait: [], fails: 0, openUntil: 0, limited: 0, limitedUntil: 0 });
   }
   return s;
 }
@@ -28093,9 +28093,17 @@ async function rawFetch(url3, o = {}) {
   let h = host(new URL(url3).host), retries = o.retries ?? 2;
   for (let attempt = 0; ; attempt++) {
     if (h.openUntil > Date.now()) throw new ProviderError("down", `paused after repeated failures; retrying in ${Math.ceil((h.openUntil - Date.now()) / 1e3)}s`);
-    await acquire(h, o.signal).catch((e) => {
+    let quiet = () => {
+      if (h.limitedUntil > Date.now()) throw new ProviderError("rate_limit", `the site asked for fewer requests; waiting ${Math.ceil((h.limitedUntil - Date.now()) / 1e3)}s before asking again`);
+    };
+    quiet(), await acquire(h, o.signal).catch((e) => {
       throw toError(e, o.signal);
     });
+    try {
+      quiet();
+    } catch (e) {
+      throw release(h), e;
+    }
     let err2, wait = 300 * 2 ** attempt + Math.random() * 200;
     try {
       let sig3 = AbortSignal.timeout(o.timeout ?? 15e3), res = await fetch(url3, {
@@ -28106,7 +28114,7 @@ async function rawFetch(url3, o = {}) {
         signal: o.signal ? AbortSignal.any([sig3, o.signal]) : sig3
       });
       if (res.ok || res.status === 304)
-        return h.fails = 0, res;
+        return h.fails = 0, h.limited = 0, res;
       err2 = statusError(res.status, (await res.text().catch(() => "")).slice(0, 2e3));
       let ra = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset") ?? NaN);
       err2.kind === "rate_limit" && Number.isFinite(ra) && ra < 1e6 && (wait = ra * 1e3, h.tokens = Math.min(h.tokens, -ra * h.l.perSec));
@@ -28115,6 +28123,8 @@ async function rawFetch(url3, o = {}) {
     } finally {
       release(h);
     }
+    if (err2.kind === "rate_limit" && ++h.limited >= 3)
+      throw h.limitedUntil = Date.now() + Math.min(600, 60 * 2 ** (h.limited - 3)) * 1e3, h.limited = Math.min(h.limited, 6), err2;
     if (err2.kind === "down" && ++h.fails >= 5 && (h.openUntil = Date.now() + 3e4, h.fails = 0), !(err2.kind === "down" || err2.kind === "rate_limit" || err2.kind === "timeout") || attempt >= retries || wait > 5e3 || o.signal?.aborted) throw err2;
     log("info", `retry ${attempt + 1} ${new URL(url3).host}: ${err2.message}`), await sleep(wait, o.signal).catch((e) => {
       throw toError(e, o.signal);
@@ -36459,7 +36469,11 @@ async function openZip(size, readAt, bytes, close) {
       let from = 30 + h.readUInt16LE(26) + h.readUInt16LE(28), raw = from + en.csize <= h.length ? h.subarray(from, from + en.csize) : await readAt(en.offset + from, en.csize);
       if (en.method === 0) return Buffer.from(raw);
       if (en.method !== 8) throw new ProviderError("unsupported", `compression method ${en.method}`);
-      return inflateRawSync(raw, { maxOutputLength: max2 });
+      try {
+        return inflateRawSync(raw, { maxOutputLength: Math.max(1, en.size) });
+      } catch (err2) {
+        throw new ProviderError("bad_response", `${en.name} does not unpack to its declared size (${err2.message})`);
+      }
     }
   };
 }
@@ -36681,7 +36695,7 @@ function analyse(items, o) {
       d.kind === "incompatible" && other && add("confirmed", "declared-incompatible", [i2.uid, other.uid], `${i2.mod.name} declares itself incompatible with ${other.mod.name}`, `${i2.mod.provider} metadata`), d.kind === "required" && d.uid && !other && !i2.artifact?.ids.length && add("confirmed", "missing-dependency", [i2.uid], `${i2.mod.name} requires ${d.name === d.uid.split(":")[1] ? name(d.uid) : d.name} (${d.uid}), which is not in the list`, `${i2.mod.provider} metadata`), d.kind === "required" && other?.version && d.range && meets(other.version.version, [d.range]) === !1 && add("confirmed", "version-mismatch", [i2.uid, other.uid], `${i2.mod.name} needs ${other.mod.name} ${d.range}, but ${other.version.version} is selected`, `${i2.mod.provider} metadata`);
     }
     let v = i2.version, gv = v?.gameVersions.length ? v.gameVersions : i2.mod.gameVersions, ld = v?.loaders.length ? v.loaders : i2.mod.loaders;
-    o.gameVersion && gv.length && !declares(gv, o.gameVersion) && add("likely", "game-version", [i2.uid], `${i2.mod.name} does not declare ${o.game.name} ${o.gameVersion} (declares ${gv.slice(-4).join(", ")})`, "version metadata"), o.loader && ld.length && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric")) && add("confirmed", "loader", [i2.uid], `${i2.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata"), i2.mod.deprecated && add("likely", "deprecated", [i2.uid], `${i2.mod.name} is marked deprecated or discontinued by its author`, i2.mod.url);
+    o.gameVersion && gv.length && !declares(gv, o.gameVersion) && add("likely", "game-version", [i2.uid], `${i2.mod.name} does not declare ${o.game.name} ${o.gameVersion} (declares ${gv.slice(-4).join(", ")})`, "version metadata"), o.loader && ld.length && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric")) && add("confirmed", "loader", [i2.uid], `${i2.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata"), i2.version?.unread && add("unknown", "dependencies-unread", [i2.uid], `${i2.mod.name}: Steam limited our requests, so its required items were not read. Check the item page or audit the pack later`, i2.mod.url), i2.mod.deprecated && add("unknown", "deprecated", [i2.uid], `${i2.mod.name} is marked deprecated or discontinued by its author, so nobody is likely to fix future breakage`, i2.mod.url);
   }
   let provided = /* @__PURE__ */ new Map();
   for (let i2 of items) if (i2.artifact) {
@@ -37360,13 +37374,14 @@ var steam = {
     return m;
   },
   async versions(id, ctx) {
-    let m = await this.get(id, ctx), deps, kids = m.extra.children;
-    if (kids) deps = kids.map((k) => ({ uid: `steam:${k}`, name: k, kind: "required", range: null }));
-    else {
-      let { text: text3 } = await getText(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`, { ttl: 216e5, ...ctx });
-      deps = requiredItems(text3).map((r) => ({ uid: `steam:${r.id}`, name: r.name, kind: "required", range: null }));
-    }
-    let v = { id: `${id}@${m.updatedAt}`, version: (m.updatedAt ?? "").slice(0, 10) || "current", publishedAt: m.updatedAt, channel: "release", gameVersions: m.gameVersions, loaders: [], dependencies: deps, files: [], downloads: m.downloads, changelog: null };
+    let m = await this.get(id, ctx), rev2 = `${id}@${m.updatedAt}`, known = store().getVersions(m.uid)?.[0];
+    if (known?.id === rev2 && !known.unread) return [known];
+    let deps, unread = !1, kids = m.extra.children;
+    kids ? deps = kids.map((k) => ({ uid: `steam:${k}`, name: k, kind: "required", range: null })) : deps = await getText(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`, { ttl: 6 * 36e5, ...ctx }).then(({ text: text3 }) => requiredItems(text3).map((r) => ({ uid: `steam:${r.id}`, name: r.name, kind: "required", range: null })), (e) => {
+      if (e.kind !== "rate_limit") throw e;
+      return unread = !0, [];
+    });
+    let v = { id: rev2, ...unread ? { unread } : {}, version: (m.updatedAt ?? "").slice(0, 10) || "current", publishedAt: m.updatedAt, channel: "release", gameVersions: m.gameVersions, loaders: [], dependencies: deps, files: [], downloads: m.downloads, changelog: null };
     return store().putVersions(m.uid, [v]), [v];
   },
   async changelog(id, ctx) {
@@ -37815,9 +37830,10 @@ function parseRequest(query, game, concepts = [], expand = !0) {
     if (!parts.length) continue;
     groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...parts.length > 1 ? parts.map((p) => term(p, 0.55)) : []] });
   }
-  let s = stemmed(rest);
+  let s = stemmed(rest), only = Object.keys(C).find((n) => stemmed(n).trim() === s.trim());
   if (expand)
     for (let [name, c] of Object.entries(C)) {
+      if (only && name !== only) continue;
       let hits = list(c.on).filter((o) => s.includes(stemmed(o))), byCaller = groups.find((x2) => stemmed(x2.name).trim() === stemmed(name).trim() || list(c.on).some((o) => stemmed(x2.name).trim() === stemmed(o).trim()));
       if (byCaller) {
         for (let t of list(c.terms)) byCaller.terms.some((x2) => x2.t === term(t, 0).t) || byCaller.terms.push(term(t, 0.7));
@@ -37896,10 +37912,10 @@ function dedupe(mods) {
 }
 function isExcluded(m, ex) {
   if (!ex.length) return !1;
-  let hay = `${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`.toLowerCase();
+  let hay = stemmed(`${splitName(m.name)} ${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`);
   return ex.some((e) => {
-    let x2 = e.toLowerCase().trim();
-    return !!x2 && (m.uid.toLowerCase() === x2 || !x2.includes(":") && hay.includes(x2));
+    let x2 = e.trim();
+    return !!x2 && (m.uid.toLowerCase() === x2.toLowerCase() || !x2.includes(":") && !!stemmed(x2).trim() && hay.includes(` ${stemmed(x2).trim()} `));
   });
 }
 var sig = (m) => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
@@ -38074,6 +38090,15 @@ Compatibility: ${p.verdict.level}: ${p.verdict.summary}`, more = (n) => offset +
 Load order:
 ${p.entries.slice(offset, offset + limit).map((e, i2) => entryLine(e, offset + i2 + 1)).join(`
 `)}${more(p.entries.length)}`;
+    case "review": {
+      let l = p.entries.filter((e) => e.role === "pick").sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "") || (b.score ?? 0) - (a.score ?? 0));
+      return `${head}
+
+Wanted: ${one(p.experience)}
+Remove anything that does not serve that.
+${l.slice(offset, offset + limit).map((e) => `- [${e.category}] ${one(e.name)} \`${e.uid}\`: "${clip(one(store().getMod(e.uid)?.summary ?? ""), 130)}"`).join(`
+`)}${more(l.length)}`;
+    }
     case "findings":
       return `${head}
 
@@ -39244,10 +39269,13 @@ function lockfile(p) {
 
 // src/pack/build.ts
 var EXCLUSIVE = [
-  ["temperature system", /\b(body temperature|thermoregulation|hypothermia|homeostatic)\b|\btemperature\b.{0,40}\b(system|mechanics?|survival|overhaul|thirst|matters?|management)\b|\b(adds?|realistic|real|environmental)\b.{0,25}\btemperatures?\b|\b(freez|cold).{0,30}\b(survival|to death|mechanic)/i],
+  ["temperature system", /\b(body temperature|thermoregulation|hypothermia|homeostatic)\b|\btemperature\b.{0,40}\b(system|mechanics?|survival|overhaul|thirst|matters?|management)\b|\b(adds?|realistic|real|environmental)\b.{0,25}\btemperatures?\b|\b(freez|cold).{0,30}\b(survival|to death|mechanic)|\btemperature mod\b/i],
   ["thirst system", /\b(thirst|hydration)\b.{0,25}\b(system|bar|mechanics?|meter)\b|\badds? thirst|\bhunger ?and ?thirst\b/i],
   ["season system", /\bseasons\b.{0,40}\b(mod|system|cycle|overhaul)\b|\b(adds?|dynamic|immersive|serene|four|4|realistic)\b.{0,20}\bseasons\b/i],
-  ["sanity system", /\b(in)?sanity\b.{0,30}\b(system|mechanics?|meter|overhaul|drains?|debuffs?|mod)\b|\binsanitymod\b/i],
+  ["sanity system", /\b(in)?sanity\b.{0,30}\b(system|mechanics?|meter|overhaul|drains?|debuffs?|mod)\b|\binsanitymod\b|^(in)?sanity\b/i],
+  ["weather overhaul", /\b(dynamic|improved|realistic|overhauls?|new|extreme|better|custom)\b[^.]{0,30}\bweather\b|\bweather\b[^.]{0,20}\b(overhaul|engine|system|conditions|effects|events)\b/i],
+  ["precipitation visuals", /\b(rain|snow|precipitation)\b[^.]{0,40}\bparticles?\b|\bparticles?\b[^.]{0,40}\b(rain|snow|weather)\b/i],
+  ["snow build-up", /\bsnow\b[^.]{0,40}\b(accumulat|layers|pile|build)|\baccumulat\w*[^.]{0,30}\bsnow/i],
   ["minimap", /\bmini-?map\b|\bworld map\b/i],
   ["food spoilage", /\bspoil(age|s|ing)\b|\bfood (rot|decay)/i],
   ["nutrition system", /\b(nutrition|diet)\b/i],
@@ -39257,7 +39285,18 @@ var EXCLUSIVE = [
   ["storage network", /\bstorage network|digital storage\b/i],
   ["recipe viewer", /\brecipe viewer\b/i],
   ["renderer", /\b(rendering engine|renderer) replacement\b/i]
-], COMPANION = /\b(hud|compat|compatibility|patch|add-?on|display|gauge|indicator|tooltips?|icons?|bridge|integration|for (serene|sun ?helm|frostfall|campfire|tough))\b/i, CONTENT = /^(adventure|mobs|magic|technology|equipment|worldgen|food|minigame|economy|cursed|monsters|moons|items|scrap|weather|interiors|suits|weapons|creatures|enemies|maps|npcs?|vehicles)$/i, systems = (m) => COMPANION.test(m.name) ? [] : EXCLUSIVE.filter(([, re]) => re.test(`${m.name}. ${m.summary}`)).map(([n]) => n), sig2 = (m) => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
+], COMPANION = /\b(hud|compat|compatibility|patch|add-?on|display|gauge|indicator|tooltips?|icons?|bridge|integration|for (serene|sun ?helm|frostfall|campfire|tough))\b/i;
+function parentOf(m) {
+  let ws = splitName(m.name).trim().split(/[\s:|\]\-]+/);
+  for (let n = Math.min(3, ws.length - 1); n > 0; n--) {
+    let name = ws.slice(0, n).join(" ").replace(/^\[/, "");
+    if (name.length < 5) continue;
+    let p = store().sameName(name, m.game).find((x2) => x2.uid !== m.uid && x2.provider === m.provider && x2.kind !== "library" && (x2.downloads ?? 0) > 3e5 && x2.author !== m.author);
+    if (p && new RegExp(`\\b(for|to|of|with|requires?|addon)\\s+(the\\s+)?${name.replace(/[^\w ]/g, ".")}`, "i").test(m.summary)) return p;
+  }
+  return null;
+}
+var CONTENT = /^(adventure|mobs|magic|technology|equipment|worldgen|food|minigame|economy|cursed|monsters|moons|items|scrap|weather|interiors|suits|weapons|creatures|enemies|maps|npcs?|vehicles)$/i, systems = (m) => COMPANION.test(m.name) ? [] : EXCLUSIVE.filter(([, re]) => re.test(`${m.name}. ${m.summary}`)).map(([n]) => n), sig2 = (m) => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
 function usableVersions(v, gameVersion, loader) {
   let chan = { release: 0, unknown: 0, beta: 1, alpha: 2 };
   return v.filter((x2) => (!gameVersion || !x2.gameVersions.length || declares(x2.gameVersions, gameVersion)) && (!loader || !x2.loaders.length || x2.loaders.includes(loader) || loader === "quilt" && x2.loaders.includes("fabric"))).map((x2, i2) => ({ x: x2, i: i2 })).sort((a, b) => chan[a.x.channel] - chan[b.x.channel] || (loader === "quilt" ? Number(b.x.loaders.includes("quilt")) - Number(a.x.loaders.includes("quilt")) : 0) || a.i - b.i).map((e) => e.x);
@@ -39285,9 +39324,13 @@ function themes(o) {
   let all = parseRequest(o.experience, o.game).groups, known = all.filter((g2) => g2.source === "expanded");
   return known.length ? known : all;
 }
-var FOUNDATION = /performance|quality of life|qol|librar|fixes/i, NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen)\b/i, LIBRARY_NAME = /\b(lib|library|api|core|framework|loader|utils?|config)\b|(lib|api|core|utils)$/i;
+var GENERIC = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), CONDITION = "multiplayer and co-op", NO_MULTIPLAYER = /\b(no (multi-?player|mp)|(single-?player|sp) only|not? (work|compatible|support\w*)[^.]{0,20} (multi-?player|mp)|(doesn'?t|does not) (work|support)[^.]{0,20} (multi-?player|mp))\b/i, FOUNDATION = /performance|quality of life|qol|librar|fixes/i, NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen|wynncraft|hypixel|weather changer|change (time|(your )?weather)|2b2t|anarchy|assistant|freecam|auto ?(clicker|totem|farm))\b/i, LIBRARY_NAME = /\b(lib|library|api|core|framework|loader|utils?|config)\b|(lib|api|core|utils)$/i;
+function themed(o) {
+  let all = themes(o), some = all.filter((g2) => g2.name !== CONDITION), specific = some.some((g2) => !GENERIC.has(g2.name));
+  return (some.length ? some : all).map((g2) => ({ name: g2.name, concepts: [g2.name], share: g2.weight * (specific && GENERIC.has(g2.name) ? 0.4 : 1) }));
+}
 function planCategories(o) {
-  let cats = o.categories?.length ? [...o.categories] : themes(o).map((g2) => ({ name: g2.name, concepts: [g2.name], share: g2.weight }));
+  let cats = o.categories?.length ? [...o.categories] : themed(o);
   if (o.foundation !== !1 && o.size >= 25) {
     let extra = o.game.key === "minecraft" ? [["performance", 0.5], ["quality of life", 0.5], ["immersion", 0.5]] : [["quality of life", 0.4], ["performance", 0.25]];
     for (let [n, s] of extra) cats.some((c) => c.name.toLowerCase().includes(n)) || cats.push({ name: n, concepts: [n], share: s });
@@ -39351,11 +39394,11 @@ async function buildPack(o) {
   let say = o.onProgress ?? (() => {
   }), loader = o.loader ?? o.game.defaultLoader, filterLoader = o.game.key === "minecraft" ? loader : null, gameVersion = o.gameVersion ?? null, changes = [], exclude = [...o.exclude ?? [], ...loadConfig().exclude], loaderVersion = o.loaderVersion ?? (o.game.key === "minecraft" ? await latestLoader(loader, gameVersion, o.signal) : null), cats = planCategories(o);
   if (!cats.length && !o.include?.length) throw new Error("describe the experience, or pass categories or mods to include");
-  let whole = parseRequest([o.experience, ...cats.flatMap((c) => [c.name, ...c.concepts ?? []])].join(". "), o.game), avoid = whole.avoid, wants = (re) => re.test(o.experience) || cats.some((c) => re.test(c.name)), fits = (m) => relevance(m, whole, /* @__PURE__ */ new Map()), avoidPhrase = uniq(avoid.map((a) => a.why)).map((w) => ` without ${w}`).join(""), minDl = o.minDownloads ?? 200, searched = 0, from = o.providers ?? (o.game.packFrom.length ? o.game.packFrom : Object.keys(PROVIDERS).filter((p) => p !== "github" && p !== "gitlab")), lists = await mapPool(cats, 3, async (c) => {
+  let whole = parseRequest([o.experience, ...cats.flatMap((c) => [c.name, ...c.concepts ?? []])].join(". "), o.game), avoid = whole.avoid, wants = (re) => re.test(o.experience) || cats.some((c) => re.test(c.name)), fits = (m) => relevance(m, whole, /* @__PURE__ */ new Map()), avoidPhrase = uniq(avoid.map((a) => a.why)).map((w) => ` without ${w}`).join(""), multiplayer = themes(o).some((g2) => g2.name === CONDITION), minDl = o.minDownloads ?? 200, searched = 0, from = o.providers ?? (o.game.packFrom.length ? o.game.packFrom : Object.keys(PROVIDERS).filter((p) => p !== "github" && p !== "gitlab")), lists = await mapPool(cats, 3, async (c) => {
     let r2 = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8e3, providers: from, ...o.signal ? { signal: o.signal } : {} });
     say(`searched "${c.name}"`, ++searched, cats.length);
-    let pool = r2.results.filter((x2) => (x2.score.factors.relevance ?? 0) >= 0.4 && x2.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x2.score.factors.compatibility !== 0 && !x2.score.warnings.some((w) => w.startsWith("mentions")) && !x2.mod.extra.reuploadOf && (wants(NOISE) || !NOISE.test(`${x2.mod.name}. ${x2.mod.summary}`)) && (x2.mod.downloads === null || x2.mod.downloads >= minDl));
-    if (!FOUNDATION.test(c.name)) for (let x2 of pool) x2.score.total = Math.round((x2.score.total + Math.min(3, fits(x2.mod).matched.length - 1) * 4) * 10) / 10;
+    let pool = r2.results.filter((x2) => (x2.score.factors.relevance ?? 0) >= 0.4 && x2.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x2.score.factors.compatibility !== 0 && !x2.score.warnings.some((w) => w.startsWith("mentions")) && !x2.mod.extra.reuploadOf && !(multiplayer && NO_MULTIPLAYER.test(`${x2.mod.name}. ${x2.mod.summary}. ${x2.mod.body ?? ""}`)) && (wants(NOISE) || !NOISE.test(`${x2.mod.name}. ${x2.mod.summary}`)) && (x2.mod.downloads === null || x2.mod.downloads >= minDl));
+    if (!FOUNDATION.test(c.name)) for (let x2 of pool) x2.score.total = Math.round((x2.score.total + Math.min(3, Math.max(0, fits(x2.mod).matched.filter((g2) => !GENERIC.has(g2) && g2 !== CONDITION).length - 1)) * 4) * 10) / 10;
     return pool.sort((a, b) => b.score.total - a.score.total), { cat: c, pool: pool.slice(0, Math.max(40, Math.ceil(o.size * 1.5))).map((x2) => ({ ...x2, category: c.name })) };
   }, o.signal), includeMods = await details(o.include ?? [], o.signal);
   for (let u of o.include ?? []) includeMods.has(u) || changes.push(`${u} was requested but could not be found`);
@@ -39369,6 +39412,8 @@ async function buildPack(o) {
       for (; cursor[i2] < l.pool.length; ) {
         let c = l.pool[cursor[i2]++];
         if (banned.has(c.mod.uid) || usedNames.has(normName(c.mod.name)) || base.some((b) => b.uid === c.mod.uid)) continue;
+        let parent = parentOf(c.mod);
+        if (parent && !picked.some((p) => p.mod.uid === parent.uid) && !includeMods.has(parent.uid)) continue;
         let sys = systems(c.mod).find((s2) => usedSystems.has(s2));
         if (sys) {
           alt(usedSystems.get(sys), c, `also a ${sys}`);
@@ -39571,9 +39616,9 @@ var kill = (c) => {
       } catch {
         c.kill("SIGKILL");
       }
-};
+}, safeEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/key|token|secret|passw|credential|auth|^MODATLAS_|^(ANTHROPIC|CLAUDE|AWS|GITHUB|GH)_/i.test(k)));
 async function runAndWatch(l, seconds, installed, signal) {
-  let t0 = Date.now(), out = "", child = spawn(l.cmd, l.args, { cwd: l.cwd, windowsHide: !0, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, JAVA_TOOL_OPTIONS: process.env.JAVA_TOOL_OPTIONS ?? "" } });
+  let t0 = Date.now(), out = "", child = spawn(l.cmd, l.args, { cwd: l.cwd, windowsHide: !0, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: safeEnv() });
   child.stdin.on("error", () => {
   });
   let grab = (d) => {
@@ -39704,7 +39749,10 @@ async function installPack(p, target, o) {
   if (!existsSync5(root) || !statSync2(root).isDirectory()) throw new Error(`${root} is not an existing folder`);
   let id = `install_${Date.now().toString(36)}`, stage = join7(subDir("backups"), id, "stage"), saved = join7(subDir("backups"), id, "saved");
   mkdirSync3(stage, { recursive: !0 });
-  let { written, missing } = await materialise(p, stage, o), receipt = { id, pack: p.id, target: root, at: (/* @__PURE__ */ new Date()).toISOString(), added: [], replaced: [] }, save = () => writeFileSync4(join7(subDir("backups"), id, "receipt.json"), JSON.stringify(receipt, null, 2));
+  let { written, missing } = await materialise(p, stage, o);
+  if (missing.length)
+    throw rmSync3(join7(subDir("backups"), id), { recursive: !0, force: !0 }), new Error(`nothing was installed, because ${missing.length} file(s) could not be downloaded: ${missing.slice(0, 8).join("; ")}`);
+  let receipt = { id, pack: p.id, target: root, at: (/* @__PURE__ */ new Date()).toISOString(), added: [], replaced: [] }, save = () => writeFileSync4(join7(subDir("backups"), id, "receipt.json"), JSON.stringify(receipt, null, 2));
   save();
   for (let rel of [...new Set(written)]) {
     let t = inside(root, rel);
@@ -39716,7 +39764,7 @@ async function installPack(p, target, o) {
     } else receipt.added.push(rel);
     save(), mkdirSync3(dirname2(t), { recursive: !0 }), copyFileSync2(join7(stage, rel), `${t}.atlas-tmp`), renameSync3(`${t}.atlas-tmp`, t);
   }
-  return rmSync3(stage, { recursive: !0, force: !0 }), { ...receipt, missing };
+  return rmSync3(stage, { recursive: !0, force: !0 }), receipt;
 }
 function rollback(id) {
   if (!/^install_[a-z0-9]+$/.test(id)) throw new Error("not an install id");
@@ -39730,7 +39778,7 @@ function rollback(id) {
 import { mkdirSync as mkdirSync4, readFileSync as readFileSync6, renameSync as renameSync4, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join8, resolve as resolve3 } from "node:path";
 var import_yaml2 = __toESM(require_dist2(), 1);
-var EPOCH = /* @__PURE__ */ new Date("2020-01-01T00:00:00Z"), slug = (s) => s.replace(/[^\w.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "").slice(0, 60) || "modpack", safeFile = (s) => s.split(/[\\/]/).pop().replace(/[<>:"|?*\u0000-\u001f]/g, "_").replace(/^\.+/, "");
+var EPOCH = /* @__PURE__ */ new Date("2020-01-01T00:00:00Z"), slug = (s) => s.replace(/[^\w.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "").slice(0, 60) || "modpack", safeFile = (s) => s.split(/[\\/]/).pop().replace(/[<>:"|?*\u0000-\u001f]/g, "_").replace(/^\.+/, ""), MRPACK_HOSTS = /* @__PURE__ */ new Set(["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"]);
 function mrpack(p) {
   let skipped = [];
   if (!p.gameVersion) throw new Error("an .mrpack needs a Minecraft version; rebuild the pack with game_version");
@@ -39738,6 +39786,8 @@ function mrpack(p) {
     let f = e.version.file;
     if (!f?.url || !f.hashes.sha1 || !f.hashes.sha512 || !f.size)
       return skipped.push({ name: e.name, reason: `${e.provider} publishes no direct link with sha512; add it by hand from ${e.url}` }), [];
+    if (!MRPACK_HOSTS.has(new URL(f.url).hostname))
+      return skipped.push({ name: e.name, reason: `launchers refuse links to ${new URL(f.url).hostname} in an .mrpack; add it by hand from ${e.url}` }), [];
     let side = (s) => s === "required" || s === "optional" || s === "unsupported" ? s : "required", env = { client: side(e.clientSide), server: side(e.serverSide) };
     return env.client === "unsupported" && env.server === "unsupported" && (env.client = env.server = "required"), [{ path: `mods/${safeFile(f.filename)}`, hashes: { sha1: f.hashes.sha1, sha512: f.hashes.sha512 }, env, downloads: [f.url], fileSize: f.size }];
   }).sort((a, b) => a.path.localeCompare(b.path)), key = { fabric: "fabric-loader", quilt: "quilt-loader", forge: "forge", neoforge: "neoforge" }[p.loader ?? ""];
@@ -39826,7 +39876,7 @@ function validateExport(format, data, p) {
     if (format === "mrpack") {
       t("modrinth.index.json present", !!z2["modrinth.index.json"]);
       let j = JSON.parse(text3("modrinth.index.json"));
-      t("format version 1 with Minecraft and loader versions", j.formatVersion === 1 && !!j.dependencies.minecraft && Object.keys(j.dependencies).length === (p.loader ? 2 : 1)), t("every path is unique and stays inside mods/", new Set(j.files.map((f) => f.path.toLowerCase())).size === j.files.length && j.files.every((f) => /^mods\/[^/\\]+\.(jar|zip)$/i.test(f.path) && !f.path.includes(".."))), t("every file has sha1, sha512, size and an https link", j.files.every((f) => /^[0-9a-f]{40}$/.test(f.hashes.sha1) && /^[0-9a-f]{128}$/.test(f.hashes.sha512) && f.fileSize > 0 && f.downloads.every((d) => d.startsWith("https://")))), t("all links use hosts the .mrpack specification allows", j.files.every((f) => f.downloads.every((d) => ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"].includes(new URL(d).hostname))));
+      t("format version 1 with Minecraft and loader versions", j.formatVersion === 1 && !!j.dependencies.minecraft && Object.keys(j.dependencies).length === (p.loader ? 2 : 1)), t("every path is unique and stays inside mods/", new Set(j.files.map((f) => f.path.toLowerCase())).size === j.files.length && j.files.every((f) => /^mods\/[^/\\]+\.(jar|zip)$/i.test(f.path) && !f.path.includes(".."))), t("every file has sha1, sha512, size and an https link", j.files.every((f) => /^[0-9a-f]{40}$/.test(f.hashes.sha1) && /^[0-9a-f]{128}$/.test(f.hashes.sha512) && f.fileSize > 0 && f.downloads.every((d) => d.startsWith("https://")))), t("all links use hosts the .mrpack specification allows", j.files.every((f) => f.downloads.every((d) => MRPACK_HOSTS.has(new URL(d).hostname))));
     } else if (format === "r2modman") {
       let y = (0, import_yaml2.parse)(text3("export.r2x"));
       t("export.r2x parses", !!y.profileName && Array.isArray(y.mods)), t("every entry is Team-Package with a numeric version", y.mods.every((m) => /^[^\s/]+-[^-\s/]+$/.test(m.name) && [m.version.major, m.version.minor, m.version.patch].every(Number.isInteger)));
@@ -40021,7 +40071,7 @@ Call jobs with job_id "${j.id}" to wait for the result.`;
   }, guard(async (a, x2) => {
     let got = await details(a.mods, x2.signal), miss = a.mods.filter((m) => !got.has(m));
     if (miss.length) throw new Error(`not found: ${miss.join(", ")}`);
-    let full = await enrich([...got.values()], x2.signal, 12e3);
+    let full = await enrich([...new Map([...got.values()].map((m) => [m.uid, m])).values()], x2.signal, 12e3);
     if (full.length === 1) {
       let m = full[0], game = await needGame(m.game ?? void 0, m.name, x2.signal), own2 = new Set(words(m.name).map(stem)), ws = words(m.summary).filter((w) => w.length > 3 && !isStop(w) && !own2.has(stem(w))).slice(0, 14).join(" "), r = await searchMods({ query: a.purpose ?? (ws || m.name), game, mode: "search", gameVersion: a.game_version ?? null, loader: a.loader ?? null, exclude: [m.uid], enrich: 15, signal: x2.signal, ...m.kind === "library" ? { kinds: ["library", "mod"] } : {} });
       return `Alternatives to ${modLine(m)}
@@ -40107,8 +40157,8 @@ ${r.dropped.map((d) => `- ${mods.get(d.uid)?.name ?? d.uid}: ${d.reason}`).join(
   })), s.registerTool("modpack", {
     title: "View and edit saved modpacks",
     annotations: { readOnlyHint: !1, destructiveHint: !1, openWorldHint: !0 },
-    description: 'Work with saved packs. "list"; "view" (section summary, mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
-    inputSchema: { action: external_exports.enum(["list", "view", "add", "remove", "update", "audit", "optimize"]), pack_id: external_exports.string().optional(), mods: external_exports.array(uid).max(200).optional(), section: external_exports.enum(["summary", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: external_exports.number().int().min(0).default(0), limit: external_exports.number().int().min(1).max(200).default(40), wait_seconds: wait }
+    description: 'Work with saved packs. "list"; "view" (section summary, review [each chosen mod with its description, for judging fit], mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
+    inputSchema: { action: external_exports.enum(["list", "view", "add", "remove", "update", "audit", "optimize"]), pack_id: external_exports.string().optional(), mods: external_exports.array(uid).max(200).optional(), section: external_exports.enum(["summary", "review", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: external_exports.number().int().min(0).default(0), limit: external_exports.number().int().min(1).max(200).default(40), wait_seconds: wait }
   }, guard(async (a, x2) => {
     if (a.action === "list") return listPacks().map((p2) => `- ${p2.name} \`${p2.id}\` \xB7 ${p2.game} \xB7 ${p2.mods} mods \xB7 ${p2.updated.slice(0, 16)}`).join(`
 `) || "No saved packs.";
@@ -40192,8 +40242,7 @@ ${r.mods.slice(a.offset, a.offset + a.limit).map((m) => `- ${m.name} ${m.version
       if (a.action === "install") {
         if (!a.target) throw new Error("target is required");
         let r2 = await installPack(p, a.target, { signal, say });
-        return `Installed ${p.name} into ${r2.target}: ${r2.added.length} new file(s), ${r2.replaced.length} replaced (originals saved). Undo with action "rollback", install_id "${r2.id}".${r2.missing.length ? `
-Missing: ${r2.missing.join("; ")}` : ""}`;
+        return `Installed ${p.name} into ${r2.target}: ${r2.added.length} new file(s), ${r2.replaced.length} replaced (originals saved). Undo with action "rollback", install_id "${r2.id}".`;
       }
       let o = { gamePath: a.game_path ?? null, acceptEula: a.accept_minecraft_eula, seconds: a.timeout_seconds, ...a.java ? { java: a.java } : {}, signal, say }, bad = (q) => q === "crashed" || q === "timeout";
       if (a.action === "bisect") {
@@ -40293,7 +40342,7 @@ To add a credential the user runs: mod-atlas setup`;
 }
 async function optimise(p, game, signal, say) {
   let bad = /* @__PURE__ */ new Map();
-  for (let f of p.findings) if (f.level === "confirmed" || f.level === "likely") for (let m of f.mods.slice(0, 1)) bad.has(m) || bad.set(m, f.detail);
+  for (let f of p.findings) if (f.level === "confirmed" || f.level === "likely" || f.type === "deprecated") for (let m of f.mods.slice(0, 1)) bad.has(m) || bad.set(m, f.detail);
   let done = 0, lines = await mapPool([...bad].slice(0, 15), 3, async ([u, why]) => {
     let e = p.entries.find((x2) => x2.uid === u), m = (await details([u], signal)).get(u);
     if (say("looking for replacements", ++done, Math.min(15, bad.size)), !e || !m) return "";

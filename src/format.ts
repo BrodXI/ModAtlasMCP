@@ -3,6 +3,7 @@ import type { Finding } from "./analysis/compat.ts";
 import type { ModRecord } from "./types.ts";
 import type { Pack, PackEntry } from "./pack/model.ts";
 import type { Dossier } from "./research.ts";
+import { store } from "./db.ts";
 import { clip, looksLikeInjection, plain } from "./util/text.ts";
 
 export const num = (n: number | null): string => (n === null ? "?" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : String(n));
@@ -51,6 +52,10 @@ export function packText(p: Pack, section: string, offset = 0, limit = 40): stri
   const more = (n: number): string => (offset + limit < n ? `\n(${n - offset - limit} more; offset ${offset + limit})` : "");
   switch (section) {
     case "mods": return `${head}\n\nLoad order:\n${p.entries.slice(offset, offset + limit).map((e, i) => entryLine(e, offset + i + 1)).join("\n")}${more(p.entries.length)}`;
+    case "review": {
+      const l = p.entries.filter((e) => e.role === "pick").sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "") || (b.score ?? 0) - (a.score ?? 0));
+      return `${head}\n\nWanted: ${one(p.experience)}\nRemove anything that does not serve that.\n${l.slice(offset, offset + limit).map((e) => `- [${e.category}] ${one(e.name)} \`${e.uid}\`: "${clip(one(store().getMod(e.uid)?.summary ?? ""), 130)}"`).join("\n")}${more(l.length)}`;
+    }
     case "findings": return `${head}\n\n${p.findings.slice(offset, offset + limit).map((f) => `- ${f.level} · ${f.type}: ${one(f.detail)} [${one(f.evidence)}]`).join("\n") || "No findings."}${more(p.findings.length)}`;
     case "changes": return `${head}\n\n${p.changes.slice(offset, offset + limit).map((c) => `- ${one(c)}`).join("\n") || "No automatic changes."}${more(p.changes.length)}`;
     case "alternatives": return `${head}\n\n${Object.entries(p.alternatives).slice(offset, offset + limit).map(([k, l]) => `- ${one(k)}: ${l.map((a) => `${one(a.name)} \`${a.uid}\` (${a.why})`).join("; ")}`).join("\n") || "None recorded."}${more(Object.keys(p.alternatives).length)}`;

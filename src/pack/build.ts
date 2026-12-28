@@ -12,7 +12,7 @@ import { enrich, searchMods, type Ranked } from "../discovery/search.ts";
 import { getJson } from "../util/http.ts";
 import { log } from "../util/log.ts";
 import { mapPool, uniq } from "../util/pool.ts";
-import { isStop, jaccard, normName, stem, words } from "../util/text.ts";
+import { isStop, jaccard, normName, splitName, stem, words } from "../util/text.ts";
 import { loadConfig } from "../config.ts";
 import { loadOrder, solve, type Root } from "./solver.ts";
 import { newPackId, savePack, type Pack, type PackEntry } from "./model.ts";
@@ -32,10 +32,13 @@ export interface BuildOptions {
 
 /** Whole-game systems where a second one fights the first. One per pack unless the user asks for more. */
 const EXCLUSIVE: [string, RegExp][] = [
-  ["temperature system", /\b(body temperature|thermoregulation|hypothermia|homeostatic)\b|\btemperature\b.{0,40}\b(system|mechanics?|survival|overhaul|thirst|matters?|management)\b|\b(adds?|realistic|real|environmental)\b.{0,25}\btemperatures?\b|\b(freez|cold).{0,30}\b(survival|to death|mechanic)/i],
+  ["temperature system", /\b(body temperature|thermoregulation|hypothermia|homeostatic)\b|\btemperature\b.{0,40}\b(system|mechanics?|survival|overhaul|thirst|matters?|management)\b|\b(adds?|realistic|real|environmental)\b.{0,25}\btemperatures?\b|\b(freez|cold).{0,30}\b(survival|to death|mechanic)|\btemperature mod\b/i],
   ["thirst system", /\b(thirst|hydration)\b.{0,25}\b(system|bar|mechanics?|meter)\b|\badds? thirst|\bhunger ?and ?thirst\b/i],
   ["season system", /\bseasons\b.{0,40}\b(mod|system|cycle|overhaul)\b|\b(adds?|dynamic|immersive|serene|four|4|realistic)\b.{0,20}\bseasons\b/i],
-  ["sanity system", /\b(in)?sanity\b.{0,30}\b(system|mechanics?|meter|overhaul|drains?|debuffs?|mod)\b|\binsanitymod\b/i],
+  ["sanity system", /\b(in)?sanity\b.{0,30}\b(system|mechanics?|meter|overhaul|drains?|debuffs?|mod)\b|\binsanitymod\b|^(in)?sanity\b/i],
+  ["weather overhaul", /\b(dynamic|improved|realistic|overhauls?|new|extreme|better|custom)\b[^.]{0,30}\bweather\b|\bweather\b[^.]{0,20}\b(overhaul|engine|system|conditions|effects|events)\b/i],
+  ["precipitation visuals", /\b(rain|snow|precipitation)\b[^.]{0,40}\bparticles?\b|\bparticles?\b[^.]{0,40}\b(rain|snow|weather)\b/i],
+  ["snow build-up", /\bsnow\b[^.]{0,40}\b(accumulat|layers|pile|build)|\baccumulat\w*[^.]{0,30}\bsnow/i],
   ["minimap", /\bmini-?map\b|\bworld map\b/i], ["food spoilage", /\bspoil(age|s|ing)\b|\bfood (rot|decay)/i], ["nutrition system", /\b(nutrition|diet)\b/i],
   ["ragdoll system", /\bragdoll (system|overhaul|physics)\b|\beuphoria\b/i], ["NPC AI overhaul", /\b(npc|enemy|combat) ai (overhaul|rework)\b/i],
   ["voice mimicry", /\bvoices?\b.{0,60}\b(mimic|cop(y|ies)|imitat)|\b(mimic|imitat|cop(y|ies))\w*\b.{0,60}\b(voices?|speech|walkie)/i],
@@ -43,6 +46,18 @@ const EXCLUSIVE: [string, RegExp][] = [
 ];
 /** Interfaces and patches for a system are companions to it, not a second copy. */
 const COMPANION = /\b(hud|compat|compatibility|patch|add-?on|display|gauge|indicator|tooltips?|icons?|bridge|integration|for (serene|sun ?helm|frostfall|campfire|tough))\b/i;
+/** "Cobblemon UI Tweaks" is about Cobblemon even when it does not declare it. Returns that parent mod, if there is one. */
+function parentOf(m: ModRecord): ModRecord | null {
+  const ws = splitName(m.name).trim().split(/[\s:|\]\-]+/);
+  for (let n = Math.min(3, ws.length - 1); n > 0; n--) {
+    const name = ws.slice(0, n).join(" ").replace(/^\[/, "");
+    if (name.length < 5) continue;
+    // Generic first words ("Better", "Immersive") are mods too, so the text must refer back to the parent.
+    const p = store().sameName(name, m.game).find((x) => x.uid !== m.uid && x.provider === m.provider && x.kind !== "library" && (x.downloads ?? 0) > 3e5 && x.author !== m.author);
+    if (p && new RegExp(`\\b(for|to|of|with|requires?|addon)\\s+(the\\s+)?${name.replace(/[^\w ]/g, ".")}`, "i").test(m.summary)) return p;
+  }
+  return null;
+}
 /** Tags that mark a mod as content in its own right, as opposed to a helper other mods lean on. */
 const CONTENT = /^(adventure|mobs|magic|technology|equipment|worldgen|food|minigame|economy|cursed|monsters|moons|items|scrap|weather|interiors|suits|weapons|creatures|enemies|maps|npcs?|vehicles)$/i;
 const systems = (m: ModRecord): string[] => COMPANION.test(m.name) ? [] : EXCLUSIVE.filter(([, re]) => re.test(`${m.name}. ${m.summary}`)).map(([n]) => n);
@@ -77,13 +92,24 @@ function themes(o: BuildOptions): ReturnType<typeof parseRequest>["groups"] {
   const known = all.filter((g) => g.source === "expanded");
   return known.length ? known : all;
 }
+/** Broad words that describe almost any mod. They widen a request but must not steer what gets picked. */
+const GENERIC = new Set(["survival", "realism", "immersion", "exploration", "persistent world"]);
+/** A condition on the whole pack rather than a kind of mod. */
+const CONDITION = "multiplayer and co-op";
+const NO_MULTIPLAYER = /\b(no (multi-?player|mp)|(single-?player|sp) only|not? (work|compatible|support\w*)[^.]{0,20} (multi-?player|mp)|(doesn'?t|does not) (work|support)[^.]{0,20} (multi-?player|mp))\b/i;
 /** Categories where wide, proven use is the best evidence available; elsewhere it is only a tie-breaker. */
 const FOUNDATION = /performance|quality of life|qol|librar|fixes/i;
 /** Developer aids and cheats match gameplay words constantly and almost never belong in a themed pack. */
-const NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen)\b/i;
+const NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen|wynncraft|hypixel|weather changer|change (time|(your )?weather)|2b2t|anarchy|assistant|freecam|auto ?(clicker|totem|farm))\b/i;
 const LIBRARY_NAME = /\b(lib|library|api|core|framework|loader|utils?|config)\b|(lib|api|core|utils)$/i;
+function themed(o: BuildOptions): Categories {
+  const all = themes(o);
+  const some = all.filter((g) => g.name !== CONDITION);
+  const specific = some.some((g) => !GENERIC.has(g.name));
+  return (some.length ? some : all).map((g) => ({ name: g.name, concepts: [g.name], share: g.weight * (specific && GENERIC.has(g.name) ? 0.4 : 1) }));
+}
 function planCategories(o: BuildOptions): Categories {
-  const cats: Categories = o.categories?.length ? [...o.categories] : themes(o).map((g) => ({ name: g.name, concepts: [g.name], share: g.weight }));
+  const cats: Categories = o.categories?.length ? [...o.categories] : themed(o);
   if (o.foundation !== false && o.size >= 25) {
     const extra = o.game.key === "minecraft" ? [["performance", 0.5], ["quality of life", 0.5], ["immersion", 0.5]] as const : [["quality of life", 0.4], ["performance", 0.25]] as const;
     for (const [n, s] of extra) if (!cats.some((c) => c.name.toLowerCase().includes(n))) cats.push({ name: n, concepts: [n], share: s });
@@ -169,6 +195,7 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   const wants = (re: RegExp): boolean => re.test(o.experience) || cats.some((c) => re.test(c.name));
   const fits = (m: ModRecord): ReturnType<typeof relevance> => relevance(m, whole, new Map());
   const avoidPhrase = uniq(avoid.map((a) => a.why)).map((w) => ` without ${w}`).join("");
+  const multiplayer = themes(o).some((g) => g.name === CONDITION);
   const minDl = o.minDownloads ?? 200;
   let searched = 0;
   // Repositories have no installable package metadata, so they are never pack entries and not worth querying.
@@ -176,10 +203,10 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   const lists = await mapPool(cats, 3, async (c) => {
     const r = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8000, providers: from, ...(o.signal ? { signal: o.signal } : {}) });
     say(`searched "${c.name}"`, ++searched, cats.length);
-    const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf
+    const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf && !(multiplayer && NO_MULTIPLAYER.test(`${x.mod.name}. ${x.mod.summary}. ${x.mod.body ?? ""}`))
       && (wants(NOISE) || !NOISE.test(`${x.mod.name}. ${x.mod.summary}`)) && (x.mod.downloads === null || x.mod.downloads >= minDl));
     // A mod that serves several parts of the experience is worth more to the pack than one that echoes a single word.
-    if (!FOUNDATION.test(c.name)) for (const x of pool) x.score.total = Math.round((x.score.total + Math.min(3, fits(x.mod).matched.length - 1) * 4) * 10) / 10;
+    if (!FOUNDATION.test(c.name)) for (const x of pool) x.score.total = Math.round((x.score.total + Math.min(3, Math.max(0, fits(x.mod).matched.filter((g) => !GENERIC.has(g) && g !== CONDITION).length - 1)) * 4) * 10) / 10;
     pool.sort((a, b) => b.score.total - a.score.total);
     return { cat: c, pool: pool.slice(0, Math.max(40, Math.ceil(o.size * 1.5))).map((x): Candidate => ({ ...x, category: c.name })) };
   }, o.signal);
@@ -207,6 +234,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
       while (cursor[i]! < l.pool.length) {
         const c = l.pool[cursor[i]!++]!;
         if (banned.has(c.mod.uid) || usedNames.has(normName(c.mod.name)) || base.some((b) => b.uid === c.mod.uid)) continue;
+        const parent = parentOf(c.mod);
+        if (parent && !picked.some((p) => p.mod.uid === parent.uid) && !includeMods.has(parent.uid)) continue;
         const sys = systems(c.mod).find((s) => usedSystems.has(s));
         if (sys) { alt(usedSystems.get(sys)!, c, `also a ${sys}`); continue; }
         const s = sig(c.mod);

@@ -77,14 +77,21 @@ export const steam: Provider = {
   },
   async versions(id, ctx) {
     const m = await this.get(id, ctx);
-    let deps: Dependency[];
+    const rev = `${id}@${m.updatedAt}`;
+    const known = store().getVersions(m.uid)?.[0];
+    // Requirements only change when the item does, so one page read per revision is enough.
+    if (known?.id === rev && !known.unread) return [known];
+    let deps: Dependency[], unread = false;
     const kids = m.extra.children as string[] | undefined;
     if (kids) deps = kids.map((k) => ({ uid: `steam:${k}`, name: k, kind: "required", range: null }));
     else {
-      const { text } = await getText(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`, { ttl: 6 * 3600_000, ...ctx });
-      deps = requiredItems(text).map((r) => ({ uid: `steam:${r.id}`, name: r.name, kind: "required", range: null }));
+      deps = await getText(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`, { ttl: 6 * 3600_000, ...ctx }).then(({ text }) => requiredItems(text).map((r): Dependency => ({ uid: `steam:${r.id}`, name: r.name, kind: "required", range: null })), (e: ProviderError) => {
+        if (e.kind !== "rate_limit") throw e;
+        unread = true;
+        return [];
+      });
     }
-    const v = { id: `${id}@${m.updatedAt}`, version: (m.updatedAt ?? "").slice(0, 10) || "current", publishedAt: m.updatedAt, channel: "release" as const, gameVersions: m.gameVersions, loaders: [], dependencies: deps, files: [], downloads: m.downloads, changelog: null };
+    const v = { id: rev, ...(unread ? { unread } : {}), version: (m.updatedAt ?? "").slice(0, 10) || "current", publishedAt: m.updatedAt, channel: "release" as const, gameVersions: m.gameVersions, loaders: [], dependencies: deps, files: [], downloads: m.downloads, changelog: null };
     store().putVersions(m.uid, [v]);
     return [v];
   },

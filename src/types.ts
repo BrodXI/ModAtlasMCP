@@ -64,6 +64,8 @@ export interface FileRecord {
 }
 export interface VersionRecord {
   id: string;
+  /** The requirements could not be read this time, so an empty list means unknown rather than none. */
+  unread?: boolean;
   version: string;
   publishedAt: string | null;
   channel: "release" | "beta" | "alpha" | "unknown";

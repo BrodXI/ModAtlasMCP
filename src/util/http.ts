@@ -19,7 +19,7 @@ const LIMITS: Record<string, Limit> = {
   "ccdn.thunderstore.io": { perSec: 10, burst: 20, parallel: 6 },
   "cdn.modrinth.com": { perSec: 20, burst: 40, parallel: 10 },
   "api.nexusmods.com": { perSec: 5, burst: 12, parallel: 6 },
-  "steamcommunity.com": { perSec: 1.5, burst: 6, parallel: 4 },
+  "steamcommunity.com": { perSec: 1, burst: 8, parallel: 3 },
   "api.steampowered.com": { perSec: 4, burst: 10, parallel: 4 },
   "gamebanana.com": { perSec: 3, burst: 8, parallel: 4 },
   "www.moddb.com": { perSec: 1, burst: 3, parallel: 2 },
@@ -30,13 +30,13 @@ const LIMITS: Record<string, Limit> = {
   "api.mod.io": { perSec: 1, burst: 20, parallel: 4 }, // documented: 60/min per token
 };
 const DEFAULT: Limit = { perSec: 3, burst: 6, parallel: 4 };
-interface Host { l: Limit; tokens: number; at: number; active: number; wait: (() => void)[]; fails: number; openUntil: number }
+interface Host { l: Limit; tokens: number; at: number; active: number; wait: (() => void)[]; fails: number; openUntil: number; limited: number; limitedUntil: number }
 const hosts = new Map<string, Host>();
 function host(h: string): Host {
   let s = hosts.get(h);
   if (!s) {
     const l = LIMITS[h] ?? DEFAULT;
-    hosts.set(h, (s = { l, tokens: l.burst, at: Date.now(), active: 0, wait: [], fails: 0, openUntil: 0 }));
+    hosts.set(h, (s = { l, tokens: l.burst, at: Date.now(), active: 0, wait: [], fails: 0, openUntil: 0, limited: 0, limitedUntil: 0 }));
   }
   return s;
 }
@@ -97,7 +97,10 @@ export async function rawFetch(url: string, o: ReqOptions = {}): Promise<Respons
   const retries = o.retries ?? 2;
   for (let attempt = 0; ; attempt++) {
     if (h.openUntil > Date.now()) throw new ProviderError("down", `paused after repeated failures; retrying in ${Math.ceil((h.openUntil - Date.now()) / 1000)}s`);
+    const quiet = (): void => { if (h.limitedUntil > Date.now()) throw new ProviderError("rate_limit", `the site asked for fewer requests; waiting ${Math.ceil((h.limitedUntil - Date.now()) / 1000)}s before asking again`); };
+    quiet();
     await acquire(h, o.signal).catch((e: unknown) => { throw toError(e, o.signal); });
+    try { quiet(); } catch (e) { release(h); throw e; }
     let err: ProviderError;
     let wait = 300 * 2 ** attempt + Math.random() * 200;
     try {
@@ -107,7 +110,7 @@ export async function rawFetch(url: string, o: ReqOptions = {}): Promise<Respons
         headers: { "user-agent": USER_AGENT, accept: "application/json, text/html;q=0.8, */*;q=0.5", ...o.headers },
         signal: o.signal ? AbortSignal.any([sig, o.signal]) : sig,
       });
-      if (res.ok || res.status === 304) { h.fails = 0; return res; }
+      if (res.ok || res.status === 304) { h.fails = 0; h.limited = 0; return res; }
       err = statusError(res.status, (await res.text().catch(() => "")).slice(0, 2000));
       const ra = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset") ?? NaN);
       if (err.kind === "rate_limit" && Number.isFinite(ra) && ra < 1e6) {
@@ -119,6 +122,8 @@ export async function rawFetch(url: string, o: ReqOptions = {}): Promise<Respons
     } finally {
       release(h);
     }
+    // Repeated refusals mean the site wants quiet: stop everything to that host instead of retrying request by request.
+    if (err.kind === "rate_limit" && ++h.limited >= 3) { h.limitedUntil = Date.now() + Math.min(600, 60 * 2 ** (h.limited - 3)) * 1000; h.limited = Math.min(h.limited, 6); throw err; }
     if (err.kind === "down") {
       if (++h.fails >= 5) { h.openUntil = Date.now() + 30_000; h.fails = 0; }
     }
