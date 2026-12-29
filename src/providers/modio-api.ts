@@ -30,6 +30,14 @@ function page(x:unknown, offset:number, limit:number):ModioPage {
 }
 
 
+function liveFile(p:Row,platform?:string):number|null{
+  if(!platform)return null;
+  const b=list(p.platforms).map(obj).find(x=>x.platform===platform&&natural(x.modfile_live));return b?id(b.modfile_live):null;
+}
+function supportsFile(f:Row,p:Row,platform?:string):boolean{
+  if(!platform)return true;
+  return liveFile(p,platform)===id(f.id) || list(f.platforms).map(obj).some(x=>x.platform===platform && x.status===1);
+}
 export interface VisibilityChanges {game?(gameId:number):void;project?(id:string):void}
 export function makeModioApi(read:ModioRead, changes:VisibilityChanges={}) {
  const checkGame=(g:Row)=>{const gid=id(g.id);if(publicGame(g))return true;changes.game?.(gid);return false;};
@@ -83,9 +91,10 @@ export function makeModioApi(read:ModioRead, changes:VisibilityChanges={}) {
    if(terms.length>12||terms.some(t=>!t||t.includes(",")))bad("invalid tag filters");
    const query=textFilter(q.text);
    const p=await paged("/games/"+gid+"/mods",{_q:query,_limit:limit,_offset:offset,_sort:sort(q.providerSort??q.sort),tags:terms.length?terms.join(","):undefined},ctx,platformName(q.platform));
-   const result=p.rows.filter(r=>publicModRow(r,gid)).map(r=>asMod(r,gameKey));
-   if(p.rows.length&&!result.length)throw new ProviderError("unsupported","The mod.io page contained no shareable public records");
-   if(p.rows.length!==result.length)for(const r of result){r.extra.discoveryCoverage="partial";r.extra.discoveryNote="The provider returned additional non-public projects; withheld from this result.";}
+      const platform=platformName(q.platform);
+   const result=p.rows.filter(r=>publicModRow(r,gid)&&(!platform||liveFile(r,platform)!==null)).map(r=>asMod(r,gameKey));
+   if(p.rows.length&&!result.length)throw new ProviderError("unsupported","The mod.io page contained no shareable public records verified for the requested filters");
+   if(p.rows.length!==result.length)for(const r of result){r.extra.discoveryCoverage="partial";r.extra.discoveryNote="Some provider records were withheld because public visibility or the requested live platform build could not be verified.";}
    if(!q.providerSort && (!q.sort||q.sort==="relevance")&&query)result.sort((a,b)=>Number(norm(b.name)===norm(query))-Number(norm(a.name)===norm(query)));
    return result;
  };
@@ -107,7 +116,7 @@ export function makeModioApi(read:ModioRead, changes:VisibilityChanges={}) {
    const single=(data:unknown)=>({...base,data,coverage:"single-record",nextOffset:null});
    const multi=async(path:string,params:Record<string,Param>,fn:(r:Row)=>unknown,allow:((r:Row)=>boolean)=()=>true)=>{
      const p=await paged(path,{...params,_limit:limit,_offset:off},ctx,plat);const rows=p.rows.filter(allow);
-     return {...base,data:rows.map(fn),coverage:p.next!==null||off>0||rows.length!==p.rows.length?"partial":"complete-page",offset:off,limit:p.limit,providerTotal:p.total,nextOffset:p.next,withheld:p.rows.length-rows.length};
+     return {...base,data:rows.map(fn),coverage:p.next!==null||off>0||rows.length!==p.rows.length?"partial":"complete-page",offset:off,limit:p.limit,providerTotal:p.total,nextOffset:p.next,withheld:p.rows.length-rows.length,withheldNote:rows.length===p.rows.length?null:"Records on this page lacked verified visibility or the requested platform evidence."};
    };
    if(view==="games"||view==="topGames")return multi("/games",{_q:q,_sort:view==="topGames"?"-mods_count_total":undefined},gameSummary,checkGame);
    const gid=id(o.gameId), g=await getGame(gid,ctx),gp="/games/"+gid;
@@ -123,14 +132,15 @@ export function makeModioApi(read:ModioRead, changes:VisibilityChanges={}) {
      const sorting=view==="popular"?"-subscribers_total":sort(o.providerSort);
      const result=await multi(gp+"/mods",{_q:mode==="words"?q:undefined,name:mode==="exact"?q:undefined,"name-lk":mode==="contains"&&q?"*"+q+"*":undefined,
        "id-in":o.ids?.map(id).join(","),submitted_by:o.authorId===undefined?undefined:id(o.authorId),
-       "date_updated-min":o.updatedSince===undefined?undefined:bounded(o.updatedSince,0,0,253402300799),tags:o.tags?.join(","),_sort:sorting},presentation,r=>publicModRow(r,gid));
+       "date_updated-min":o.updatedSince===undefined?undefined:bounded(o.updatedSince,0,0,253402300799),tags:o.tags?.join(","),_sort:sorting},presentation,r=>publicModRow(r,gid)&&(!plat||liveFile(r,plat)!==null));
      return {...result,order:sorting??"provider-default"};
    }
    const mid=id(o.modId),mp=gp+"/mods/"+mid,project=await getProject(gid,mid,ctx,plat);
+   if(plat && !["file","files"].includes(view) && !liveFile(project,plat))throw new ProviderError("unsupported","No verified live mod.io file for the requested platform; compatibility is unknown.");
    if(view==="mod")return single(asMod(project,str(g.name_id)));
    if(view==="media")return single(media(project.media));
-   if(view==="file"){const fid=id(o.fileId),f=obj(await read(mp+"/files/"+fid,{},ctx,plat));if(id(f.id)!==fid||id(f.mod_id)!==mid)bad("file identity mismatch");return single(fileSummary(f));}
-   if(view==="files")return multi(mp+"/files",{_sort:"-date_added"},f=>{if(id(f.mod_id)!==mid)bad("file identity mismatch");return fileSummary(f);});
+   if(view==="file"){const fid=id(o.fileId),f=obj(await read(mp+"/files/"+fid,{},ctx,plat));if(id(f.id)!==fid||id(f.mod_id)!==mid)bad("file identity mismatch");if(!supportsFile(f,project,plat))throw new ProviderError("unsupported","No approved or live file evidence for this platform.");return single(fileSummary(f));}
+   if(view==="files")return multi(mp+"/files",{_sort:"-date_added"},f=>{if(id(f.mod_id)!==mid)bad("file identity mismatch");return fileSummary(f);},f=>supportsFile(f,project,plat));
    if(view==="stats"){const s=obj(await read(mp+"/stats",{},ctx,plat));if(id(s.mod_id)!==mid)bad("stats identity mismatch");return single(stats(s));}
    if(view==="dependencies")return multi(mp+"/dependencies",{recursive:"false"},r=>dependency(r,gid),r=>publicModRow(r,gid));
    const paths={comments:"comments",metadata:"metadatakvp",modTags:"tags",events:"events",team:"team",collections:"collections",dependants:"dependants"} as const;

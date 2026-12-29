@@ -183,3 +183,15 @@ test("provider adapter authenticates against mock, stores only a public summary,
    await assert.rejects(()=>modio.search({text:"Forest Light",limit:5},g,{}),/no matching public snapshot/i);
  }finally {globalThis.fetch=previous;keys.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i]});clearModioPublicHistory();}
 });
+
+test("platform filter is supported by the response, not merely the requested header",async()=>{
+ const android={...mod,id:89,platforms:[{platform:"android",modfile_live:123}]};
+ const {api}=example(async(path,p)=>path.endsWith("/mods")?env([mod,android,{...mod,id:87,platforms:[]}],Number(p._limit)):null);
+ const rows=await api.search({text:"",limit:10,platform:"android"},game,"bonelab",{});assert.deepEqual(rows.map(r=>r.id),["7/89"]);assert.equal(rows[0]?.extra.discoveryCoverage,"partial");
+ const page=await api.inspect({view:"mods",gameId:7,platform:"android"},{});assert.equal("withheld" in page && page.withheld,2);
+ const unknown=await api.inspect({view:"mods",gameId:7,platform:"oculus"},{});assert.equal(unknown.coverage,"partial");assert.deepEqual(unknown.data,[]);
+ await assert.rejects(()=>api.search({text:"",limit:10,platform:"oculus"},game,"bonelab",{}),/verified/);
+ await assert.rejects(()=>api.inspect({view:"mod",gameId:7,modId:55,platform:"oculus"},{}),/No verified live/);
+ await assert.rejects(()=>api.inspect({view:"file",gameId:7,modId:55,fileId:88,platform:"android"},{}),/No approved/);
+ const files=await api.inspect({view:"files",gameId:7,modId:55,platform:"android"},{});assert.deepEqual(files.data,[]);assert.equal(files.coverage,"partial");
+});
