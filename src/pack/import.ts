@@ -1,5 +1,6 @@
 import type { Pack } from "./model.ts";
 import { importMrpack, isMrpack } from "./mrpack.ts";
+import { profileImporter } from "./thunderstore-profile.ts";
 import { workshopImporter } from "./workshop.ts";
 
 export interface ImportOptions { signal?: AbortSignal; onProgress?: (note: string, done?: number, total?: number) => void }
@@ -11,7 +12,7 @@ export interface Importer {
   run(source: string, o: ImportOptions): Promise<Pack>;
 }
 /** Tried in order; the first one that accepts the source runs. */
-export const importers: Importer[] = [workshopImporter, { label: ".mrpack file", accepts: isMrpack, run: importMrpack }];
+export const importers: Importer[] = [workshopImporter, { label: ".mrpack file", accepts: isMrpack, run: importMrpack }, profileImporter];
 
 export async function importPack(source: string, o: ImportOptions = {}): Promise<Pack> {
   const s = source.trim();

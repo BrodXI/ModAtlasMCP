@@ -54,7 +54,9 @@ function r2modman(p: Pack): { data: Uint8Array; skipped: ExportResult["skipped"]
     return [{ name: e.uid.slice(e.uid.indexOf("/") + 1), version: { major: +v[1]!, minor: +v[2]!, patch: +v[3]! }, enabled: true }];
   });
   if (!mods.length) throw new Error("no Thunderstore mods in this pack");
-  return { data: zipSync({ "export.r2x": [strToU8(stringify({ profileName: p.name, mods })), { mtime: EPOCH }] }), skipped };
+  // Gale reads this, and so does importing the profile back.
+  const community = p.entries.find((e) => e.provider === "thunderstore")!.uid.slice("thunderstore:".length).split("/")[0];
+  return { data: zipSync({ "export.r2x": [strToU8(stringify({ profileName: p.name, ...(community ? { community } : {}), mods })), { mtime: EPOCH }] }), skipped };
 }
 const orderedMaps = (p: Pack): string[] => [...new Set(p.entries.flatMap((e) => e.maps ?? []))];
 function zomboid(p: Pack): { ini: string; skipped: ExportResult["skipped"]; notes: string[] } {
