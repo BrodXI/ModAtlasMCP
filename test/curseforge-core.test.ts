@@ -139,3 +139,8 @@ test("Generic version history follows additional pages with one policy read and 
   const v=await curseforge.versions("17",{});assert.equal(policies,1);assert.deepEqual(pages,[0,50,100,150]);assert.equal(v.length,200);
   assert.equal((v[199] as {historyNextPage?:number}).historyNextPage,5);
 });
+
+test("Latest file compatibility pairs do not claim a combination absent from every indexed release",async()=>{
+  setup(()=>json({data:[mod(17,{latestFilesIndexes:[{gameVersion:"1.21.1",modLoader:1},{gameVersion:"1.20.1",modLoader:4}]})]}));
+  const r=await cfSearch({gameId:432,query:"ice"},{});assert.deepEqual(r.items[0].extra.compatibilityPairs,[{gameVersion:"1.21.1",loader:"forge"},{gameVersion:"1.20.1",loader:"fabric"}]);
+});

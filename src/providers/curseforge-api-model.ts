@@ -39,6 +39,10 @@ export function modRecord(input: unknown, body: string | null, detail = false): 
   const categories=objList(m.categories), authors=objList(m.authors), index=objList(m.latestFilesIndexes);
   const ver=unique(index.map(f=>clean(f.gameVersion)).filter(Boolean)), loaders=unique(index.flatMap(f=>loaderNames[Number(f.modLoader)] ?? []));
   const cls=num(m.classId), summary=clean(m.summary,600);
+  // Keep the association from one file-index row; never cross-product project-level lists.
+  const pairs=new Map<string,{gameVersion:string;loader:string}>();
+  for(const f of index){const gameVersion=clean(f.gameVersion),loader=loaderNames[Number(f.modLoader)];if(gameVersion&&loader)pairs.set(JSON.stringify([gameVersion,loader]),{gameVersion,loader});}
+  const pairCap=detail?100:20;
   const kind=gameId===432 ? ({4471:"modpack",12:"resource",6552:"resource",17:"map"} as const)[cls as 4471] : undefined;
   return record({provider:"curseforge", id:String(id), game:gameId===432 ? "minecraft" : null, name, url, kind,
     author:clean(authors[0]?.name)||null, summary, body, sourceUrl:repoLink(secureUrl(links.sourceUrl)), tags:unique(categories.map(c=>clean(c.name)).filter(Boolean)),
@@ -46,6 +50,7 @@ export function modRecord(input: unknown, body: string | null, detail = false): 
     deprecated:saysDiscontinued(summary), gameVersions:ver, loaders,
     extra:{via:"curseforge-core", slug:clean(m.slug,180), gameId,classId:cls, isAvailable:flag(m.isAvailable), allowDistribution:flag(m.allowModDistribution),
       mainFileId:num(m.mainFileId), popularityRank:num(m.gamePopularityRank),
+      compatibilityPairs:[...pairs.values()].slice(0,pairCap),compatibilityPairCount:pairs.size,
       ...(detail ? {authors:authors.slice(0,50).map(a=>({id:num(a.id),name:clean(a.name),url:secureUrl(a.url)})), authorCount:authors.length,
         primaryCategoryId:num(m.primaryCategoryId), categories:categories.slice(0,100).map(c=>({id:num(c.id),name:clean(c.name)})),
         logo:m.logo ? asset(object(m.logo)) : null, screenshots:objList(m.screenshots).slice(0,25).map(asset),

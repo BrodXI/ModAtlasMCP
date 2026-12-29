@@ -60,9 +60,11 @@ export const curseforge: Provider = {
         sort:q.providerSort??(q.sort==="updated"?"lastUpdated":q.sort==="downloads"?"totalDownloads":"featured"),
         page:q.page??1,pageSize:Math.min(50,q.limit)},ctx);
       const localLoader=!q.gameVersion&&q.loader?q.loader.toLowerCase():null;
-      const items=localLoader?r.items.filter(m=>m.loaders.includes(localLoader)):r.items;
+      const tags=(q.tags??[]).map(t=>t.trim().toLowerCase()).filter(Boolean);
+      const items=r.items.filter(m=>(!localLoader||m.loaders.includes(localLoader))&&tags.every(t=>m.tags.some(label=>label.toLowerCase()===t)));
+      if(tags.length&&!items.length)throw new ProviderError("unsupported","No matching tags on this CurseForge candidate page. Use category or class filters for catalog-level filtering.");
       if(localLoader&&!items.length)throw new ProviderError("unsupported","No matching loader in this CurseForge result page. Supply a game version for catalog-level loader filtering.");
-      return items.map(m=>({...m,game:game.key,...(localLoader?{extra:{...m.extra,discoveryCoverage:"partial",discoveryNote:"Loader checked on latest files of this result page; add a game version to filter the full catalog."}}:{})}));
+      return items.map(m=>({...m,game:game.key,...((localLoader||tags.length)?{extra:{...m.extra,discoveryCoverage:"partial",discoveryNote:"Loader or tag checked on this result page only; use game version and official categories to filter the catalog."}}:{})}));
     }catch(e){return fallback(e,ctx,async reason=>{
       const rows=await searchCurseForgeKeyless(q,game,ctx);if(!rows.length)throw e;
       return rows.map(m=>fallbackMod(m,reason));});}
