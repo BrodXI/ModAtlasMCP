@@ -344,7 +344,24 @@ export function createServer(): McpServer {
           if (!args.locator) throw new Error("pass author id or username in locator");
           return providerReadText(a.provider, await getCurseForgeAuthorKeyless(args.locator, ctx, args.limit, args.offset));
         }
+        if (a.operation === "lookup") {
+          const locator = args.locator ?? (args.projectId ? String(args.projectId) : null);
+          if (!locator) throw new Error("pass project locator or projectId");
+          return providerReadText(a.provider, await PROVIDERS.curseforge.get(locator, ctx));
+        }
+        if (a.operation === "file_history") {
+          const locator = args.locator ?? (args.projectId ? String(args.projectId) : null);
+          if (!locator) throw new Error("pass project locator or projectId");
+          const rows = await PROVIDERS.curseforge.versions(locator, ctx);
+          const limit = args.limit ?? 20, offset = args.offset ?? 0;
+          return providerReadText(a.provider, { items: rows.slice(offset, offset + limit), observed: rows.length, next: offset + limit < rows.length ? offset + limit : null, coverage: rows.some(v=>v.unread) ? "partial; dependencies or files not fully known" : "observed records; provider may limit history" });
+        }
         return providerReadText(a.provider, await curseforgeRead(a.operation, args, ctx));
+      }
+      if (a.operation === "lookup") {
+        const locator = args.locator ?? (args.gameId && args.modId ? `${args.gameId}/${args.modId}` : null);
+        if (!locator) throw new Error("pass mod.io project URL or gameId and modId");
+        return providerReadText(a.provider, await PROVIDERS.modio.get(locator, ctx));
       }
       return providerReadText(a.provider, await modioInspect({ view: a.operation, ...args } as Parameters<typeof modioInspect>[0], ctx));
     }
