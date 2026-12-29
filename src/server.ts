@@ -327,31 +327,39 @@ export function createServer(): McpServer {
     if (a.action === "inspect" || a.action === "validate" || a.action === "remember_locator" || a.action === "forget_locator") {
       if (!a.provider) throw new Error("choose provider curseforge or modio");
       const ctx = { signal: AbortSignal.any([x.signal, AbortSignal.timeout(25000)]) };
-      const args = { ...(a.game ? {game: a.game} : {}), ...a.provider_args };
+      const args = { ...(a.game && a.provider === "curseforge" ? {game: a.game} : {}), ...a.provider_args };
+      const requireArgs = (...keys:string[]) => { if (Object.keys(args).some(k => !keys.includes(k))) throw new Error("Unsupported provider_args for this operation"); };
       if (a.action === "remember_locator" || a.action === "forget_locator") {
+        requireArgs("locator");
         if (a.provider !== "curseforge" || !args.locator) throw new Error("pass a CurseForge project locator");
         if (a.action === "forget_locator") return forgetCurseForgeLocator(args.locator) ? "Local locator removed." : "Locator was not saved.";
         const saved = rememberCurseForgeLocator(args.locator);
         return `User-supplied locator saved locally (${saved.count} bookmarks); no provider metadata cached.`;
       }
       if (a.action === "validate") {
+        requireArgs();
         if (a.provider === "curseforge") return providerReadText(a.provider, await validateCurseforgeCredential(ctx));
         const status = getModioAuthStatus();
         return providerReadText(a.provider, status.state === "configured" ? { ...status, validation: await validateConfiguredModio(ctx.signal) } : status);
       }
       if (!a.operation) throw new Error("choose operation; see docs/PROVIDER-UPGRADE-PARITY.md");
-      if (a.operation === "credential_status" && a.provider === "modio") return providerReadText(a.provider, getModioAuthStatus());
+      if (a.operation === "credential_status" && a.provider === "modio") { requireArgs(); return providerReadText(a.provider, getModioAuthStatus()); }
       if (a.provider === "curseforge") {
         if (a.operation === "author") {
+          requireArgs("locator","limit","offset");
           if (!args.locator) throw new Error("pass author id or username in locator");
           return providerReadText(a.provider, await getCurseForgeAuthorKeyless(args.locator, ctx, args.limit, args.offset));
         }
         if (a.operation === "lookup") {
+          requireArgs("locator","projectId");
+          if (args.locator && args.projectId) throw new Error("Use either locator or projectId");
           const locator = args.locator ?? (args.projectId ? String(args.projectId) : null);
           if (!locator) throw new Error("pass project locator or projectId");
           return providerReadText(a.provider, await PROVIDERS.curseforge.get(locator, ctx));
         }
         if (a.operation === "file_history") {
+          requireArgs("locator","projectId","limit","offset");
+          if (args.locator && args.projectId) throw new Error("Use either locator or projectId");
           const locator = args.locator ?? (args.projectId ? String(args.projectId) : null);
           if (!locator) throw new Error("pass project locator or projectId");
           const rows = await PROVIDERS.curseforge.versions(locator, ctx);
@@ -361,6 +369,8 @@ export function createServer(): McpServer {
         return providerReadText(a.provider, await curseforgeRead(a.operation, args, ctx));
       }
       if (a.operation === "lookup") {
+        requireArgs("locator","gameId","modId");
+        if (args.locator && (args.gameId || args.modId)) throw new Error("Use either locator or gameId and modId");
         const locator = args.locator ?? (args.gameId && args.modId ? `${args.gameId}/${args.modId}` : null);
         if (!locator) throw new Error("pass mod.io project URL or gameId and modId");
         return providerReadText(a.provider, await PROVIDERS.modio.get(locator, ctx));
