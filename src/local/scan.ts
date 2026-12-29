@@ -162,8 +162,11 @@ export async function scan(pathIn: string, o: { inspect?: boolean } = {}): Promi
     setup.kind = "vortex-deployment";
     const d = files(path).some((f) => /^vortex\.deployment/.test(f)) ? path : join(path, "Data");
     const f = files(d).find((x) => /^vortex\.deployment.*\.json$/.test(x))!;
-    const j = JSON.parse(readFileSync(join(d, f), "utf8")) as { files: { source: string }[] };
-    for (const s of new Set(j.files.map((x) => x.source))) { const id = /-(\d+)-[\d-]+-\d{9,}$/.exec(s)?.[1] ?? null; mods.push({ name: s, version: null, id, enabled: true, path: d, uid: null, artifact: null, source: "Vortex deployment manifest" }); }
+    const j = JSON.parse(readFileSync(join(d, f), "utf8")) as { gameId?: string; files: { source: string }[] };
+    // Vortex names games its own way; only the ids it shares with a known game are mapped to Nexus pages.
+    const vortex = j.gameId ? findGame({ skyrimse: "skyrim se", fallout4: "fallout 4", bladeandsorcery: "blade & sorcery" }[j.gameId] ?? j.gameId) : null;
+    if (vortex) setup.game ??= vortex.key;
+    for (const s of new Set(j.files.map((x) => x.source))) { const id = /-(\d+)-[\d-]+-\d{9,}$/.exec(s)?.[1] ?? null; mods.push({ name: s, version: null, id, enabled: true, path: d, uid: id && vortex?.ids.nexus ? `nexus:${vortex.ids.nexus}/${id}` : null, artifact: null, source: "Vortex deployment manifest" }); }
     return done();
   }
   // Project Zomboid: mod.info files, either loose or inside Workshop item folders (Build 42 nests them by version).
