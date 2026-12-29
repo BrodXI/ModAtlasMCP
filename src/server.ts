@@ -19,6 +19,11 @@ import { auditPack, buildPack, checkEntries, details, editPack, latestLoader, re
 import { exportPack } from "./pack/export.ts";
 import { listPacks, loadPack, savePack, type Pack } from "./pack/model.ts";
 import { PROVIDERS, usable } from "./providers/index.ts";
+import { curseforgeRead, validateCurseforgeCredential } from "./providers/curseforge.ts";
+import { getCurseForgeAuthorKeyless, rememberCurseForgeLocator } from "./providers/curseforge-keyless.ts";
+import { modioInspect } from "./providers/modio.ts";
+import { getModioAuthStatus, validateConfiguredModio } from "./providers/modio-auth.ts";
+import { providerReadArgs, providerReadText } from "./provider-read.ts";
 import { syncState } from "./providers/thunderstore.ts";
 import { research, type Section } from "./research.ts";
 import type { ModRecord } from "./types.ts";
@@ -36,8 +41,9 @@ const INSTRUCTIONS = `Mod Atlas finds, researches, compares and assembles game m
 type Extra = { signal: AbortSignal; _meta?: { progressToken?: string | number } | undefined; sendNotification: (n: never) => Promise<void> };
 const text = (t: string, isError = false): { content: { type: "text"; text: string }[]; isError?: boolean } => ({ content: [{ type: "text", text: t }], ...(isError ? { isError } : {}) });
 
-async function needGame(name: string | undefined, hint: string, signal?: AbortSignal): Promise<GameDef> {
-  const g = name ? await resolveGame(name, signal) : (gameInText(hint)?.game ?? null);
+async function needGame(name: string | undefined, hint: string, signal?: AbortSignal, only?: readonly string[]): Promise<GameDef> {
+  const known = gameInText(hint)?.game;
+  const g = name || known ? await resolveGame(name ?? known!.name, signal, only) : null;
   if (!g) throw new Error(name ? `No provider lists a game called "${name}". Check the spelling or use its full title.` : `Say which game, for example game: "Lethal Company". Built-in: ${GAMES.map((x) => x.name).join(", ")}; others are looked up.`);
   return g;
 }
@@ -50,7 +56,7 @@ async function cachedSearch(o: SearchOptions): Promise<SearchResult> {
   if (hit && Date.now() - hit.at < 600_000) return { ...hit.r, ms: 0 };
   const r = await searchMods(o);
   // A search that missed a provider is worth repeating, so it is not remembered.
-  if (r.providers.every((p) => p.status === "ok" || p.status === "skipped")) {
+  if (!r.providers.some((p) => p.provider === "curseforge" || p.provider === "modio") && r.providers.every((p) => p.status === "ok" || p.status === "skipped")) {
     recent.set(key, { at: Date.now(), r });
     if (recent.size > 20) recent.delete(recent.keys().next().value!);
   }
@@ -94,7 +100,7 @@ export function createServer(): McpServer {
       query: z.string().min(1).max(600).describe("A mod name, or the experience in plain words, including what to avoid"),
       game: gameArg, style: z.enum(["auto", "exact", "search", "niche"]).default("auto"),
       concepts: z.array(z.string().max(80)).max(20).optional().describe('Your own search concepts, e.g. ["voice mimicry","fake teammates"]. Strongly recommended for experiences.'),
-      game_version: gv, loader: ld, providers: z.array(z.enum(Object.keys(PROVIDERS) as [string, ...string[]])).optional().describe("Restrict to these; normally leave out"),
+      game_version: gv, loader: ld, tags: z.array(z.string().max(80)).max(12).optional(), category: z.string().max(80).optional(), class_id: z.string().max(20).optional(), platform: z.string().max(32).optional(), provider_sort: z.string().max(40).optional(), providers: z.array(z.enum(Object.keys(PROVIDERS) as [string, ...string[]])).optional().describe("Restrict to these; normally leave out"),
       kinds: z.array(z.enum(["mod", "modpack", "library", "cosmetic", "translation", "map", "tool", "resource"])).optional(),
       exclude: z.array(z.string()).max(100).optional().describe("Mod ids or words to leave out"),
       novelty: z.number().min(0).max(1).optional().describe("0 ignores popularity, 1 strongly prefers little-known mods"),
@@ -103,12 +109,13 @@ export function createServer(): McpServer {
       include_deprecated: z.boolean().default(false), limit: z.number().int().min(1).max(40).default(10), offset: z.number().int().min(0).default(0), detail: z.boolean().default(false).describe("Add factor scores, links and tags"),
     },
   }, guard(async (a, x) => {
-    const game = await needGame(a.game, a.query, x.signal);
+    const game = await needGame(a.game, a.query, x.signal, a.providers);
     const n = words(a.query).filter((w) => !isStop(w)).length;
     const base: SearchOptions = {
       query: a.query, game, mode: "niche", gameVersion: a.game_version ?? null, loader: a.loader ?? null, includeDeprecated: a.include_deprecated, signal: x.signal,
       ...(a.concepts ? { concepts: a.concepts } : {}), ...(a.providers ? { providers: a.providers } : {}), ...(a.kinds ? { kinds: a.kinds } : {}), ...(a.exclude ? { exclude: a.exclude } : {}), ...(a.novelty !== undefined ? { novelty: a.novelty } : {}), ...(a.weights ? { weights: a.weights as NonNullable<SearchOptions["weights"]> } : {}),
       enrich: { quick: 0, standard: 20, deep: 45 }[a.depth],
+      ...((a.tags || a.category || a.class_id || a.platform || a.provider_sort) ? { providerFilters: { ...(a.tags ? {tags: a.tags} : {}), ...(a.category ? {category: a.category} : {}), ...(a.class_id ? {classId: a.class_id} : {}), ...(a.platform ? {platform: a.platform} : {}), ...(a.provider_sort ? {providerSort: a.provider_sort} : {}) } } : {}),
     };
     if (a.style === "exact" || (a.style === "auto" && n <= 4 && !a.concepts?.length)) {
       const { enrich: _e, ...rest } = base;
@@ -312,9 +319,34 @@ export function createServer(): McpServer {
 
   s.registerTool("manage_providers", {
     title: "Providers and preferences", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Shows which providers work, what needs a credential, and index freshness ("status"); refreshes a game\'s local index ("sync"); or changes preferences ("set"): disabled providers, permanent exclusions, novelty, NSFW, extra scan folders. Credentials are never entered here: the user runs "mod-atlas setup".',
-    inputSchema: { action: z.enum(["status", "sync", "set"]).default("status"), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
+    description: 'Provider status, index sync, preferences, and bounded CurseForge/mod.io catalogue and metadata inspection (action "inspect", operation and provider_args; see docs). No credentials are entered here. Use "validate" for an existing credential or "remember_locator" for an explicit local CF bookmark.',
+    inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator"]).default("status"), provider: z.enum(["curseforge", "modio"]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
   }, guard(async (a, x) => {
+    if (a.action === "inspect" || a.action === "validate" || a.action === "remember_locator") {
+      if (!a.provider) throw new Error("choose provider curseforge or modio");
+      const ctx = { signal: AbortSignal.any([x.signal, AbortSignal.timeout(25000)]) };
+      const args = a.provider_args ?? {};
+      if (a.action === "remember_locator") {
+        if (a.provider !== "curseforge" || !args.locator) throw new Error("pass a CurseForge project locator");
+        rememberCurseForgeLocator(args.locator);
+        return "User-supplied locator saved locally; no provider metadata cached.";
+      }
+      if (a.action === "validate") {
+        if (a.provider === "curseforge") return providerReadText(a.provider, await validateCurseforgeCredential(ctx));
+        const status = getModioAuthStatus();
+        return providerReadText(a.provider, status.state === "configured" ? { ...status, validation: await validateConfiguredModio(ctx.signal) } : status);
+      }
+      if (!a.operation) throw new Error("choose operation; see docs/PROVIDER-UPGRADE-PARITY.md");
+      if (a.operation === "credential_status" && a.provider === "modio") return providerReadText(a.provider, getModioAuthStatus());
+      if (a.provider === "curseforge") {
+        if (a.operation === "author") {
+          if (!args.locator) throw new Error("pass author id or username in locator");
+          return providerReadText(a.provider, await getCurseForgeAuthorKeyless(args.locator, ctx, args.limit, args.offset));
+        }
+        return providerReadText(a.provider, await curseforgeRead(a.operation, args, ctx));
+      }
+      return providerReadText(a.provider, await modioInspect({ view: a.operation, ...args } as Parameters<typeof modioInspect>[0], ctx));
+    }
     if (a.action === "set") {
       const patch: Partial<Config> = {};
       if (a.disabled_providers) patch.disabledProviders = a.disabled_providers.filter((p) => p in PROVIDERS);
@@ -333,10 +365,10 @@ export function createServer(): McpServer {
       });
     }
     const off = new Set(loadConfig().disabledProviders);
-    const g = a.game ? await needGame(a.game, "", x.signal) : null;
-    return Object.values(PROVIDERS).filter((p) => !g || g.ids[p.id]).map((p) => {
+    const g = a.game ? await needGame(a.game, "", x.signal, a.provider ? [a.provider] : undefined) : null;
+    return Object.values(PROVIDERS).filter((p) => (!a.provider || a.provider === p.id) && (!g || g.ids[p.id])).map((p) => {
       const cred = p.credential ? credentialSource(p.credential) : null;
-      return `- ${p.label}: ${off.has(p.id) ? "disabled" : usable(p) ? "ready" : `needs a ${CREDENTIALS[p.credential!].label}`}${cred && cred !== "missing" ? ` (credential from ${cred === "stored" ? "secure storage" : "environment"})` : p.auth === "optional" ? " (works without a credential)" : ""}. ${p.coverage}`;
+      return `- ${p.label}: ${off.has(p.id) ? "disabled" : usable(p) ? "ready" : `needs a ${CREDENTIALS[p.credential!].label}`}${cred && cred !== "missing" ? ` (credential from ${cred === "stored" ? "secure storage" : "environment"})` : p.auth === "optional" ? " (credential missing; partial coverage, see limits)" : ""}. ${p.coverage}`;
     }).join("\n") + `\n\nLocal index: ${store().count()} mods.${g?.ids.thunderstore ? ` ${g.name} catalogue: ${(() => { const q = syncState(g.ids.thunderstore!); return q ? `${q.total} packages, synced ${new Date(q.at).toISOString().slice(0, 16)}` : "not synced yet"; })()}.` : ""}\nTo add a credential the user runs: mod-atlas setup`;
   }));
   return s;

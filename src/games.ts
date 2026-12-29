@@ -1,5 +1,6 @@
 import type { ProviderId } from "./types.ts";
 import { store } from "./db.ts";
+import { getCredential } from "./credentials.ts";
 import { getJson, qs } from "./util/http.ts";
 import { similarity, words } from "./util/text.ts";
 
@@ -86,14 +87,42 @@ export function gameInText(text: string): { game: GameDef; matched: string } | n
   return best;
 }
 /** Looks an unlisted game up on the providers that publish a game catalogue and remembers the result. */
-export async function resolveGame(name: string, signal?: AbortSignal): Promise<GameDef | null> {
+export async function resolveGame(name: string, signal?: AbortSignal, only?: readonly string[]): Promise<GameDef | null> {
   const known = findGame(name);
-  if (known) return known;
+  // The official catalogues can resolve games absent from Mod Atlas's curated list.
+  // Discover missing ids only for the explicitly requested providers or credentialed providers.
+  // CurseForge forbids caching catalogue data; these ids are returned for the current request only.
+  const wanted = only?.length ? new Set(only) : null;
+  const catalog = async (title: string): Promise<{ curseforge?: string; modio?: string }> => {
+    const ctx = { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(6500)]) : AbortSignal.timeout(6500) };
+    const out: { curseforge?: string; modio?: string } = {};
+    await Promise.allSettled([
+      (async () => {
+        if (known?.ids.curseforge || (wanted ? !wanted.has("curseforge") : !getCredential("curseforge"))) return;
+        const { discoverCurseforgeGame } = await import("./providers/curseforge.ts");
+        const m = await discoverCurseforgeGame(title, ctx);
+        if (m) out.curseforge = m.id;
+      })(),
+      (async () => {
+        if (known?.ids.modio || (wanted ? !wanted.has("modio") : !getCredential("modio"))) return;
+        const { discoverModioGame } = await import("./providers/modio.ts");
+        const m = await discoverModioGame(title, ctx);
+        if (m) out.modio = m.id;
+      })(),
+    ]);
+    if (signal?.aborted) throw signal.reason;
+    return out;
+  };
+  if (known) {
+    const discovered = await catalog(known.name);
+    return Object.keys(discovered).length ? { ...known, ids: { ...known.ids, ...discovered } } : known;
+  }
   const o = { ttl: 7 * 864e5, timeout: 6000, retries: 1, ...(signal ? { signal } : {}) };
   const pick = <T,>(a: T[], label: (t: T) => string): T | null => a.map((x) => ({ x, s: similarity(label(x), name) })).filter((x) => x.s >= 0.85).sort((p, q) => q.s - p.s)[0]?.x ?? null;
   const ids: GameDef["ids"] = {};
   let title = "";
   await Promise.allSettled([
+    (async () => { const found = await catalog(name); Object.assign(ids, found); if (Object.keys(found).length) title ||= name; })(),
     (async () => {
       const r = await getJson<{ data: { games: { nodes: { name: string; domainName: string }[] } } }>("https://api.nexusmods.com/v2/graphql", { ...o, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "query($n:String!){games(filter:{name:[{value:$n,op:WILDCARD}]},count:20){nodes{name domainName}}}", variables: { n: name } }) });
       const m = pick(r.data.games.nodes, (x) => x.name);
@@ -121,6 +150,9 @@ export async function resolveGame(name: string, signal?: AbortSignal): Promise<G
   if (!Object.keys(ids).length) return null;
   const key = squash(name);
   const def = g({ key, name: title, ids: { ...ids, github: title }, ...(ids.thunderstore ? { exports: ["r2modman", "universal"], engine: "unity" } : {}), notes: ["This game has no dedicated adapter: exports use the universal manifest unless Thunderstore hosts it."] });
-  store().setKv(`game:${key}`, def);
+  // Persist only the independently resolved non-CurseForge catalogue mapping.
+  // The CurseForge game id must be re-resolved on demand.
+  const cacheableIds = { ...def.ids }; delete cacheableIds.curseforge;
+  if (Object.keys(cacheableIds).some((id) => id !== "github")) store().setKv(`game:${key}`, { ...def, ids: cacheableIds });
   return def;
 }

@@ -85,6 +85,11 @@ export interface ProviderQuery {
   tags?: string[];
   sort?: "relevance" | "updated" | "downloads";
   page?: number;
+  /** Provider-specific class/category, platform and sort; never passed to unrelated providers. */
+  category?: string;
+  classId?: string;
+  platform?: string;
+  providerSort?: string;
 }
 
 export type ErrorKind = "auth" | "rate_limit" | "down" | "timeout" | "not_found" | "bad_response" | "unsupported" | "cancelled";

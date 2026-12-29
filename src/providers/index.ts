@@ -32,7 +32,11 @@ export function providersFor(game: GameDef, only?: readonly string[]): { run: Pr
   const off = new Set(loadConfig().disabledProviders);
   const run: Provider[] = [], skipped: { provider: ProviderId; reason: string }[] = [];
   for (const p of Object.values(PROVIDERS)) {
-    if (!game.ids[p.id] || (only?.length && !only.includes(p.id))) continue;
+    if (only?.length && !only.includes(p.id)) continue;
+    if (!game.ids[p.id]) {
+      if (only?.includes(p.id)) skipped.push({ provider: p.id, reason: "game not resolved on this provider; access may require a credential or a canonical game name" });
+      continue;
+    }
     if (off.has(p.id)) skipped.push({ provider: p.id, reason: "disabled in settings" });
     else if (!usable(p)) skipped.push({ provider: p.id, reason: `needs a credential (${p.credential})` });
     else run.push(p);
