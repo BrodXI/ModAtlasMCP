@@ -11,6 +11,8 @@ export interface GameDef {
   aliases: string[];
   /** The game's id on each provider; absent means that provider is skipped for it. */
   ids: Partial<Record<ProviderId, string>>;
+  /** Verified official CF path slug for this request; never serialized to the game catalogue. */
+  curseforgeSlug?: string;
   engine: "unity" | "java" | "creation" | "source" | "rage" | "zomboid" | "other";
   loaders: string[];
   defaultLoader: string | null;
@@ -93,6 +95,7 @@ export async function resolveGame(name: string, signal?: AbortSignal, only?: rea
   // Discover missing ids only for the explicitly requested providers or credentialed providers.
   // CurseForge forbids caching catalogue data; these ids are returned for the current request only.
   const wanted = only?.length ? new Set(only) : null;
+  let cfSlug: string | undefined;
   const catalog = async (title: string): Promise<{ curseforge?: string; modio?: string }> => {
     const ctx = { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(6500)]) : AbortSignal.timeout(6500) };
     const out: { curseforge?: string; modio?: string } = {};
@@ -101,7 +104,7 @@ export async function resolveGame(name: string, signal?: AbortSignal, only?: rea
         if (known?.ids.curseforge || (wanted ? !wanted.has("curseforge") : !getCredential("curseforge"))) return;
         const { discoverCurseforgeGame } = await import("./providers/curseforge.ts");
         const m = await discoverCurseforgeGame(title, ctx);
-        if (m) out.curseforge = m.id;
+        if (m) { out.curseforge = m.id; const slug = (m as {slug?:string}).slug; if (slug && /^[a-z0-9_-]{1,120}$/i.test(slug)) cfSlug = slug; }
       })(),
       (async () => {
         if (known?.ids.modio || (wanted ? !wanted.has("modio") : !getCredential("modio"))) return;
@@ -115,7 +118,7 @@ export async function resolveGame(name: string, signal?: AbortSignal, only?: rea
   };
   if (known) {
     const discovered = await catalog(known.name);
-    return Object.keys(discovered).length ? { ...known, ids: { ...known.ids, ...discovered } } : known;
+    return Object.keys(discovered).length ? { ...known, ids: { ...known.ids, ...discovered }, ...(cfSlug ? {curseforgeSlug:cfSlug} : {}) } : known;
   }
   const o = { ttl: 7 * 864e5, timeout: 6000, retries: 1, ...(signal ? { signal } : {}) };
   const pick = <T,>(a: T[], label: (t: T) => string): T | null => a.map((x) => ({ x, s: similarity(label(x), name) })).filter((x) => x.s >= 0.85).sort((p, q) => q.s - p.s)[0]?.x ?? null;
@@ -154,5 +157,5 @@ export async function resolveGame(name: string, signal?: AbortSignal, only?: rea
   // The CurseForge game id must be re-resolved on demand.
   const cacheableIds = { ...def.ids }; delete cacheableIds.curseforge;
   if (Object.keys(cacheableIds).some((id) => id !== "github")) store().setKv(`game:${key}`, { ...def, ids: cacheableIds });
-  return def;
+  return cfSlug ? {...def,curseforgeSlug:cfSlug} : def;
 }
