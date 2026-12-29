@@ -16,7 +16,7 @@ function api(t: import("node:test").TestContext, seen: { query: string; variable
     seen.push(body);
     if (body.query.includes("game(domainName:$d)")) return Response.json({ data: { game: { id: 1 } } });
     if (body.query.includes("modFiles(")) return Response.json({ data: { modFiles: [file(1, "OLD_VERSION", 10), file(2, "MAIN", 20), file(3, "REMOVED", 30), file(4, "OPTIONAL", 25), file(5, "ARCHIVED", 5)] } });
-    if (body.query.includes("modRequirements{nexusRequirements")) return Response.json({ data: { mod: { modRequirements: { nexusRequirements: { nodes: [{ modId: "7", modName: "Lib", notes: "", externalRequirement: false, url: "https://www.nexusmods.com/g/mods/7" }] }, dlcRequirements: [{ notes: null, gameExpansion: { name: "Far Harbor" } }] } } } });
+    if (body.query.includes("modRequirements{nexusRequirements")) return Response.json({ data: { mod: { modRequirements: { nexusRequirements: { nodes: [{ modId: "7", modName: "Lib", notes: "", externalRequirement: false, url: "https://www.nexusmods.com/fixturegame/mods/7" }] }, dlcRequirements: [{ notes: null, gameExpansion: { name: "Far Harbor" } }] } } } });
     return Response.json({ data: { a: { nodes: [] }, b: { nodes: [] } } });
   });
   return seen;
