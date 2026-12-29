@@ -1,6 +1,7 @@
 import type { GameDef } from "../games.ts";
 import { PROVIDERS, parseUid } from "../providers/index.ts";
 import { modrinthProjects } from "../providers/modrinth.ts";
+import { flattenCollections, workshopLookup } from "../providers/steam.ts";
 import { store } from "../db.ts";
 import type { ModRecord, VersionRecord } from "../types.ts";
 import { analyse, drawn, verdict, type Finding, type Item } from "../analysis/compat.ts";
@@ -125,6 +126,8 @@ export async function details(uids: string[], signal?: AbortSignal): Promise<Map
   for (const u of uids) { const m = store().getMod(u); if (m) out.set(u, m); else miss.push(u); }
   const mr = miss.filter((u) => u.startsWith("modrinth:"));
   if (mr.length) for (const m of await modrinthProjects(mr.map((u) => u.slice(9)), signal ? { signal } : {}).catch(() => [])) { out.set(m.uid, m); store().putMods([m]); }
+  const ws = miss.filter((u) => u.startsWith("steam:"));
+  if (ws.length > 1) for (const m of (await workshopLookup(ws.map((u) => u.slice(6)), signal ? { signal } : {}).catch(() => null))?.items.values() ?? []) { out.set(m.uid, m); store().putMods([m]); }
   await mapPool(miss.filter((u) => !out.has(u)), 6, async (u) => {
     const { provider, id } = parseUid(u);
     const m = await provider.get(id, signal ? { signal } : {}).catch(() => null);
@@ -135,13 +138,19 @@ export async function details(uids: string[], signal?: AbortSignal): Promise<Map
 
 export interface Resolved { entries: PackEntry[]; dropped: { uid: string; reason: string }[]; external: Pack["external"]; versions: Map<string, VersionRecord>; mods: Map<string, ModRecord> }
 /** Picks versions, pulls in dependencies and orders the result. */
-export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; category: string | null; ranked?: Ranked })[], o: Pick<BuildOptions, "game" | "gameVersion" | "loader" | "signal">): Promise<Resolved> {
+export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; category: string | null; ranked?: Ranked })[], o: Pick<BuildOptions, "game" | "gameVersion" | "loader" | "signal" | "onProgress">): Promise<Resolved> {
   const newest = new Map<string, string>();
+  const asked = new Set(roots.map((r) => r.uid));
+  let read = 0;
   const sol = await solve(roots, {
+    // A large imported set is a deliberate selection, not a runaway catalogue.
+    maxProjects: Math.max(512, roots.length * 2),
     ...(o.signal ? { signal: o.signal } : {}),
     async candidates(uid) {
       const all = await versionsOf(uid, o.signal);
       if (all[0]) newest.set(uid, all[0].id);
+      asked.add(uid);
+      o.onProgress?.("reading requirements", ++read, asked.size);
       return usableVersions(all, o.gameVersion ?? null, o.loader ?? null);
     },
   });
@@ -232,8 +241,9 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
     return { cat: c, pool: pool.slice(0, Math.max(40, Math.ceil(o.size * 1.5))).map((x): Candidate => ({ ...x, category: c.name })) };
   }, o.signal);
 
-  const includeMods = await details(o.include ?? [], o.signal);
-  for (const u of o.include ?? []) if (!includeMods.has(u)) changes.push(`${u} was requested but could not be found`);
+  const include = await flattenCollections(o.include ?? [], o.signal);
+  const includeMods = await details(include, o.signal);
+  for (const u of include) if (!includeMods.has(u)) changes.push(`${u} was requested but could not be found`);
   const base = o.game.basePackages.map((uid): Root & { role: "base"; category: null } => ({ uid, fixed: true, role: "base", category: null }));
   const forced: { uid: string; role: PackEntry["role"]; category: string | null }[] = [...includeMods.values()].map((m) => ({ uid: m.uid, role: "pick", category: "requested" }));
 
@@ -372,6 +382,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   return savePack(pack);
 }
 
+/** Providers that only ever serve the current revision. Pinning an older one would drop the mod as soon as its author updates it. */
+const CURRENT_ONLY: ReadonlySet<string> = new Set(["steam"]);
 /** Re-resolves a saved pack after edits, keeping every version that still fits. */
 export async function editPack(p: Pack, game: GameDef, e: { add?: string[]; remove?: string[]; update?: boolean; verify?: boolean; signal?: AbortSignal; onProgress?: BuildOptions["onProgress"] }): Promise<Pack> {
   if (e.add?.some((id) => id.startsWith("curseforge:")) || p.entries.some((entry) => entry.provider === "curseforge"))
@@ -379,12 +391,13 @@ export async function editPack(p: Pack, game: GameDef, e: { add?: string[]; remo
   const remove = new Set(e.remove ?? []);
   const deps = p.entries.filter((x) => remove.has(x.uid) && x.requiredBy.some((q) => !remove.has(q)));
   if (deps.length) throw new Error(`${deps.map((d) => `${d.name} is required by ${d.requiredBy.map((q) => p.entries.find((x) => x.uid === q)?.name ?? q).join(", ")}`).join("; ")}. Remove those first.`);
-  const added = await details(e.add ?? [], e.signal);
-  const missing = (e.add ?? []).filter((u) => !added.has(u));
+  const add = await flattenCollections(e.add ?? [], e.signal);
+  const added = await details(add, e.signal);
+  const missing = add.filter((u) => !added.has(u));
   if (missing.length) throw new Error(`not found: ${missing.join(", ")}`);
   const loader = game.key === "minecraft" ? p.loader : null;
   const keep = p.entries.filter((x) => x.role !== "dependency" && !remove.has(x.uid));
-  const roots = [...keep.map((x) => ({ uid: x.uid, role: x.role, category: x.category, fixed: x.role === "base", ...(e.update ? {} : { pin: x.version.id }) })), ...[...added.keys()].filter((u) => !keep.some((k) => k.uid === u)).map((uid) => ({ uid, role: "pick" as const, category: "requested" }))];
+  const roots = [...keep.map((x) => ({ uid: x.uid, role: x.role, category: x.category, fixed: x.role === "base", ...(e.update || CURRENT_ONLY.has(x.provider) ? {} : { pin: x.version.id }) })), ...[...added.keys()].filter((u) => !keep.some((k) => k.uid === u)).map((uid) => ({ uid, role: "pick" as const, category: "requested" }))];
   const o = { game, gameVersion: p.gameVersion, loader, ...(e.signal ? { signal: e.signal } : {}) };
   const r = await resolveEntries(roots, o);
   const old = new Map(p.entries.map((x) => [x.uid, x]));
@@ -405,7 +418,7 @@ export async function auditPack(p: Pack, game: GameDef, o: { signal?: AbortSigna
   o.onProgress?.("reading mod pages");
   for (const m of await enrich([...mods.values()], o.signal, 60_000)) mods.set(m.uid, m);
   const versions = new Map<string, VersionRecord>();
-  await mapPool(p.entries, 8, async (e) => { const v = (await versionsOf(e.uid, o.signal).catch(() => [])).find((x) => x.id === e.version.id); if (v) versions.set(e.uid, v); }, o.signal);
+  await mapPool(p.entries, 8, async (e) => { const all = await versionsOf(e.uid, o.signal).catch(() => []), v = CURRENT_ONLY.has(e.provider) ? all[0] : all.find((x) => x.id === e.version.id); if (v) versions.set(e.uid, v); }, o.signal);
   const c = await checkEntries({ entries: p.entries, versions, mods }, { game, gameVersion: p.gameVersion, loader: game.key === "minecraft" ? p.loader : null, loaderVersion: p.loaderVersion, ...o });
   for (const e of p.entries) if (!versions.has(e.uid)) c.findings.push({ level: "unknown", type: "version-gone", mods: [e.uid], detail: `${e.name} ${e.version.version} is no longer listed by ${e.provider}`, evidence: "version list" });
   return savePack({ ...p, findings: c.findings, verdict: verdict(c.items, c.findings) });
