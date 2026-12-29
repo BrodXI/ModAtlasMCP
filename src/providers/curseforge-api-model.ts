@@ -34,6 +34,8 @@ const asset = (x: Obj) => ({ id:num(x.id), title:clean(x.title,180), url:secureU
 export function modRecord(input: unknown, body: string | null, detail = false): ModRecord {
   const m=object(input), id=idNumber(m.id), gameId=idNumber(m.gameId), name=clean(m.name,300) || fail("CurseForge project has no name");
   const links=object(m.links), url=secureUrl(links.websiteUrl) ?? fail("CurseForge returned no valid project URL");
+  const host=new URL(url).hostname;
+  if(!/(^|\.)curseforge\.com$/i.test(host)&&!["dev.bukkit.org","www.wowace.com","wowace.com"].includes(host))return fail("CurseForge returned an unrelated project website");
   const categories=objList(m.categories), authors=objList(m.authors), index=objList(m.latestFilesIndexes);
   const ver=unique(index.map(f=>clean(f.gameVersion)).filter(Boolean)), loaders=unique(index.flatMap(f=>loaderNames[Number(f.modLoader)] ?? []));
   const cls=num(m.classId), summary=clean(m.summary,600);

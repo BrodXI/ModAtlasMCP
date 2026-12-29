@@ -17,6 +17,21 @@ async function gameId(g:GameDef,ctx:Ctx){
 type CFQuery=ProviderQuery & {classId?:string;category?:string;providerSort?:string};
 async function projectId(id:string,ctx:Ctx){
   if(/^\d+$/.test(id))return id;
+  // Resolve qualified slugs with the official catalog; no Widget dependency for a keyed project URL.
+  let path=id;
+  if(/^https?:\/\//i.test(id)){
+    const u=new URL(id);if(!["curseforge.com","www.curseforge.com"].includes(u.hostname)||u.port||u.username||u.password||/[\\%]/.test(id.split(/[?#]/)[0]!)||/(?:^|\/)\.{1,2}(?:\/|$)/.test(id))throw new ProviderError("bad_response","Invalid CurseForge project URL");
+    path=u.pathname;
+  }
+  const parts=path.replace(/^\/|\/$/g,"").toLowerCase().split("/");
+  if(parts.length===3&&parts.every(p=>/^[a-z0-9][a-z0-9_-]{0,119}$/.test(p))){
+    const [g,c,slug]=parts;
+    const game=g==="minecraft"?{id:"432"}:await discoverCurseforgeGame(g,ctx);
+    if(!game)throw new ProviderError("not_found","CurseForge game not found");
+    const rows=await cfSearch({gameId:game.id,classId:c,slug,match:"exact",pageSize:2},ctx);
+    if(rows.items.length!==1)throw new ProviderError("not_found","CurseForge project slug did not identify one project within the requested class.");
+    return rows.items[0].id;
+  }
   return (await getCurseForgeKeyless(id,ctx)).id;
 }
 async function fallback<T>(e:unknown,ctx:Ctx,readPublic:(reason:string)=>Promise<T>):Promise<T>{
@@ -59,7 +74,16 @@ export const curseforge: Provider = {
   },
   async versions(id,ctx){
     if(!getCredential("curseforge"))return versionsCurseForgeKeyless(id,ctx);
-    try{const r=await cfFiles({projectId:await projectId(id,ctx),pageSize:50},ctx);return r.items.map(f=>f.version);}
+    try{
+      const pid=await projectId(id,ctx),parent=await cfProject(pid,ctx,false),history:VersionRecord[]=[];
+      for(let page=1;page<=4;page++){
+        const r=await cfFiles({projectId:pid,page,pageSize:50},ctx,parent);history.push(...r.items.map(f=>f.version));
+        if(!r.pagination.nextPage)return history;
+        if(page===4)return history.map(v=>({...v,historyCoverage:"partial",historyNextPage:r.pagination.nextPage,
+          historyNote:"First 200 release records; use the files operation with pageSize 50 and the indicated next page."}));
+      }
+      return history;
+    }
     catch(e){return fallback(e,ctx,async reason=>{const rows=await versionsCurseForgeKeyless(id,ctx);if(!rows.length)throw e;return rows.map(v=>fallbackVersion(v,reason));});}
   },
   async changelog(id,ctx){

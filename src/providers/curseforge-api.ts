@@ -52,7 +52,7 @@ function game(x:unknown){const g=object(x);return {id:String(idNumber(g.id)),nam
 async function games(a:Obj,ctx:Ctx){
   const p=paging(a,50),r=await call("/games?"+qs(p),ctx),items=list(r.data).map(game);return {items,pagination:next(r,p,items.length)};
 }
-export async function discoverCurseforgeGame(name:string,ctx:Ctx):Promise<{id:string;name:string}|null>{
+export async function discoverCurseforgeGame(name:string,ctx:Ctx):Promise<{id:string;name:string;slug?:string}|null>{
   if(!getCredential("curseforge")||!name.trim())return null;
   if(/^\d+$/.test(name)){
     try{return game((await call("/games/"+idNumber(name),ctx)).data);}catch(e){if(e instanceof ProviderError&&e.kind==="not_found")return null;throw e;}
@@ -60,7 +60,7 @@ export async function discoverCurseforgeGame(name:string,ctx:Ctx):Promise<{id:st
   const target=exactName(name);
   for(let page=1;page<=200;page++){
     const r=await games({page,pageSize:50},ctx);const found=r.items.find(g=>exactName(g.slug)===target||exactName(g.name)===target);
-    if(found)return {id:found.id,name:found.name};
+    if(found)return {id:found.id,name:found.name,slug:found.slug};
     if(!r.pagination.nextPage){if(r.pagination.truncatedAtProviderLimit)throw new ProviderError("unsupported","Game not found inside CurseForge's 10,000-result window; use its numeric ID.");return null;}
   }
   return null;
@@ -106,6 +106,7 @@ export async function cfSearch(a:Obj,ctx:Ctx){
     r=await read(prefix);rows=list(r.data);broadened=true;
   }
   const meta=next(r,p,rows.length);let items=rows.map(raw=>modRecord(raw,null));
+  if(items.some(m=>m.extra.gameId!==gid || (cls!=null && m.extra.classId!=null && m.extra.classId!==cls) || (slug!=null && String(m.extra.slug).toLowerCase()!==slug.toLowerCase())))return fail("CurseForge returned an unrelated game, class or slug");
   const wanted=exactName(text??slug??"");
   if(match!=="partial"&&!wanted)return fail("Exact/fuzzy CurseForge query needs letters or numbers");
   if(match==="exact")items=items.filter(m=>exactName(m.name)===wanted||exactName(String(m.extra.slug))===wanted);
@@ -124,9 +125,9 @@ export async function cfProject(projectId:unknown,ctx:Ctx,description=true):Prom
   return m;
 }
 function distribution(m:ModRecord):boolean|null{return typeof m.extra.allowDistribution==="boolean"?m.extra.allowDistribution:null;}
-export async function cfFiles(a:Obj,ctx:Ctx){
+export async function cfFiles(a:Obj,ctx:Ctx,parent?:ModRecord){
   const id=idNumber(a.projectId,"projectId"),p=paging(a,50);
-  const [r,m]=await Promise.all([call("/mods/"+id+"/files?"+qs({...p,gameVersion:arg(a.gameVersion,"gameVersion"),modLoaderType:loaderId(a.loader),gameVersionTypeId:optionalId(a.gameVersionTypeId,"gameVersionTypeId")}),ctx),cfProject(id,ctx,false)]);
+  const [r,m]=await Promise.all([call("/mods/"+id+"/files?"+qs({...p,gameVersion:arg(a.gameVersion,"gameVersion"),modLoaderType:loaderId(a.loader),gameVersionTypeId:optionalId(a.gameVersionTypeId,"gameVersionTypeId")}),ctx),parent??cfProject(id,ctx,false)]);
   const items=list(r.data).map(v=>fileView(v,distribution(m)));
   if(items.some(v=>v.modId!==id))return fail("CurseForge returned a file from a different project");
   return {items,pagination:next(r,p,items.length)};
@@ -156,7 +157,8 @@ export async function curseforgeRead(operation:string,a:Obj,ctx:Ctx={}):Promise<
       const gid=await gameId(a,ctx),limit=idNumber(a.pageSize??5,"pageSize");if(limit>20)return fail("Featured groups are limited to 20 each");
       const body={gameId:gid,excludedModIds:a.ids==null?[]:ids(a.ids,"ids"),gameVersionTypeId:optionalId(a.gameVersionTypeId,"gameVersionTypeId")};
       const r=object((await call("/mods/featured",ctx,body)).data);
-      return Object.fromEntries(["featured","popular","recentlyUpdated"].map(k=>[k,{total:list(r[k]).length,items:list(r[k]).slice(0,limit).map(v=>modRecord(v,null))}]));
+      return Object.fromEntries(["featured","popular","recentlyUpdated"].map(k=>{const rows=list(r[k]),items=rows.slice(0,limit).map(v=>modRecord(v,null));
+        if(items.some(m=>m.extra.gameId!==gid))return fail("CurseForge featured returned a different game");return [k,{total:rows.length,items}];}));
     }
     case "categories":{
       const gid=await gameId(a,ctx),p=paging(a,50),cls=await catId(a.classId,gid,undefined,true,ctx);

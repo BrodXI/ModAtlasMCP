@@ -27,16 +27,16 @@ test("Core only reports an uncached verified key for this credential and never e
 test("Core traverses the key-visible catalog including later pages, and bounds invalid pages",async()=>{
   const pages:number[]=[];
   setup(u=>{const offset=Number(u.searchParams.get("index"));pages.push(offset);const gs=Array.from({length:offset===0?50:1},(_,n)=>({id:offset+n+1,name:offset?"Other Game":"Example "+n,slug:offset?"other-game":"example-"+n}));return json({data:gs,pagination:{index:offset,resultCount:gs.length,totalCount:51}});});
-  assert.deepEqual(await discoverCurseforgeGame("Other Game",{}),{id:"51",name:"Other Game"});assert.deepEqual(pages,[0,50]);
+  assert.deepEqual(await discoverCurseforgeGame("Other Game",{}),{id:"51",name:"Other Game",slug:"other-game"});assert.deepEqual(pages,[0,50]);
   await assert.rejects(()=>read("games",{page:1000,pageSize:50}),/10000/);await assert.rejects(()=>read("games",{pageSize:51}),/1\.\.50/);
 });
 test("Core resolves dynamic category/class names and sends correct version, loader, author and sort filters",async()=>{
   let sent="";
-  setup(u=>{if(u.pathname.endsWith("/categories"))return json({data:u.searchParams.get("classesOnly")==="true"?[{id:20,name:"Craft",slug:"craft",isClass:true}]:[{id:27,name:"Stone",slug:"stone",classId:20}]});
+  setup(u=>{if(u.pathname.endsWith("/categories"))return json({data:u.searchParams.get("classesOnly")==="true"?[{id:4471,name:"Craft",slug:"craft",isClass:true}]:[{id:27,name:"Stone",slug:"stone",classId:20}]});
     sent=u.search;return json({data:[mod(1,{classId:4471}),mod(2,{name:"Other"})],pagination:{index:0,resultCount:2,totalCount:2}});});
   const r=await cfSearch({gameId:432,classId:"Craft",category:"Stone",query:"Ice Bearing",match:"exact",sort:"lastUpdated",sortOrder:"asc",authorId:3,loader:"NeoForge",gameVersion:"1.21",pageSize:4},{});
   const q=new URLSearchParams(sent);
-  assert.equal(q.get("classId"),"20");assert.equal(q.get("categoryId"),"27");assert.equal(q.get("modLoaderType"),"6");assert.equal(q.get("sortField"),"3");assert.equal(q.get("authorId"),"3");assert.equal(q.get("gameVersion"),"1.21");
+  assert.equal(q.get("classId"),"4471");assert.equal(q.get("categoryId"),"27");assert.equal(q.get("modLoaderType"),"6");assert.equal(q.get("sortField"),"3");assert.equal(q.get("authorId"),"3");assert.equal(q.get("gameVersion"),"1.21");
   // Slugs and display names can both match exactly; this fixture has a duplicate slug.
   assert.equal(r.items.length,2);assert.equal(r.items[0].kind,"modpack");
   await assert.rejects(()=>cfSearch({gameId:432,loader:"Fabric"},{}),/gameVersion/);
@@ -87,7 +87,7 @@ test("Explicit changelog, invalid upstream envelope, invalid numeric path and pr
 
 test("Numeric game suffixes survive normalization; top-level class parent 0 is valid",async()=>{
   setup(u=>u.pathname.endsWith("/games")?json({data:[{id:1,slug:"world-1",name:"World 1"},{id:2,slug:"world-2",name:"World 2"}]}):json({data:[{id:6,name:"Mods",isClass:true,parentCategoryId:0,classId:0}]}));
-  assert.deepEqual(await discoverCurseforgeGame("World 2",{}),{id:"2",name:"World 2"});
+  assert.deepEqual(await discoverCurseforgeGame("World 2",{}),{id:"2",name:"World 2",slug:"world-2"});
   const cats=await read("categories",{gameId:432,classesOnly:true}) as {items:{classId:number|null}[]};assert.equal(cats.items[0].classId,null);
 });
 test("Explicit per-project denial is not bypassed via a public mirror",async()=>{
@@ -119,4 +119,23 @@ test("Per-game v2 versions, version types and featured discovery project only bo
   assert.deepEqual((await read("game_versions",{gameId:432,gameVersionTypeId:4}) as {items:unknown[]}).items,[{type:4,id:17,name:"Custom Version",slug:"custom"}]);
   assert.deepEqual((await read("version_types",{gameId:432}) as {items:unknown[]}).items,[{id:4,name:"Release",slug:"release",status:1}]);
   const r=await read("featured",{gameId:432,pageSize:1}) as {featured:{total:number;items:unknown[]}};assert.equal(r.featured.total,2);assert.equal(r.featured.items.length,1);
+});
+
+test("Wrong-game search payload and wrong-site project URL never contaminate verified game identity",async()=>{
+  setup(()=>json({data:[mod(17,{gameId:2})]}));await assert.rejects(()=>cfSearch({gameId:432,query:"ice"},{}),/unrelated game/);
+  setup(()=>json({data:mod(17,{links:{websiteUrl:"https://unrelated.example/pretend"}})}));await assert.rejects(()=>read("project",{projectId:17}),/unrelated project website/);
+});
+test("Official project URL lookup uses authorized catalog and slug, independently of CFWidget",async()=>{
+  const {curseforge}=await import("../src/providers/curseforge.ts");
+  const paths:string[]=[];setup(u=>{paths.push(u.pathname);if(u.pathname.endsWith("categories"))return json({data:[{id:6,name:"Mods",slug:"mc-mods",isClass:true}]});
+    if(u.pathname.endsWith("search")){assert.equal(u.searchParams.get("slug"),"ice-bearing");return json({data:[mod()]});}
+    return json({data:u.pathname.endsWith("/description")?"description":mod()});});
+  const m=await curseforge.get("https://www.curseforge.com/minecraft/mc-mods/ice-bearing",{});assert.equal(m.id,"17");assert.deepEqual(paths,["/v1/categories","/v1/mods/search","/v1/mods/17","/v1/mods/17/description"]);
+});
+test("Generic version history follows additional pages with one policy read and discloses its 200-release cap",async()=>{
+  const {curseforge}=await import("../src/providers/curseforge.ts");const pages:number[]=[];let policies=0;
+  setup(u=>{if(!u.pathname.endsWith("/files")){policies++;return json({data:mod()});}const index=Number(u.searchParams.get("index"));pages.push(index);
+    return json({data:Array.from({length:50},(_,i)=>file(index+i+1)),pagination:{index,resultCount:50,totalCount:208}});});
+  const v=await curseforge.versions("17",{});assert.equal(policies,1);assert.deepEqual(pages,[0,50,100,150]);assert.equal(v.length,200);
+  assert.equal((v[199] as {historyNextPage?:number}).historyNextPage,5);
 });
