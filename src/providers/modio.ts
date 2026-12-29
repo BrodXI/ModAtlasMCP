@@ -1,72 +1,82 @@
-import type { ModRecord, VersionRecord } from "../types.ts";
-import { ProviderError } from "../types.ts";
-import { getCredential } from "../credentials.ts";
+import { ProviderError, type ModRecord } from "../types.ts";
 import type { GameDef } from "../games.ts";
-import { GAMES } from "../games.ts";
-import { store } from "../db.ts";
 import { getJson, qs } from "../util/http.ts";
-import { plain } from "../util/text.ts";
-import { isoFromUnix, record, repoLink, saysDiscontinued, type Ctx, type Provider } from "./base.ts";
+import type { Ctx, Provider } from "./base.ts";
+import { makeModioApi, fallbackCause, globalModioDenied, ModioCatalogDenied, type ModioOptions } from "./modio-api.ts";
+import { asMod, id, str } from "./modio-api-shapes.ts";
+import { authScope, getModioAuth, modioApiOrigin } from "./modio-auth.ts";
+import { keylessModioGet, keylessModioSearch, keylessModioVersions, rememberPublicModio, forgetPublicModio } from "./modio-keyless.ts";
 
-const API = "https://api.mod.io/v1";
-interface MFile { id: number; version: string | null; filename: string; filesize: number; date_added: number; changelog: string | null; filehash?: { md5: string }; download?: { binary_url: string }; platforms?: { platform: string; status: number }[] }
-interface MMod { id: number; game_id: number; name: string; name_id: string; summary: string; description_plaintext: string | null; profile_url: string; homepage_url: string | null; date_added: number; date_updated: number; date_live: number; maturity_option: number; submitted_by: { username: string }; tags: { name: string }[]; stats: { downloads_total: number; ratings_positive: number; ratings_negative: number; ratings_weighted_aggregate: number; subscribers_total: number }; modfile?: MFile; platforms?: { platform: string }[]; dependencies?: boolean }
-
-function call<T>(path: string, params: Record<string, string | number | null | undefined>, ttl: number, ctx: Ctx): Promise<T> {
-  const key = getCredential("modio");
-  if (!key) return Promise.reject(new ProviderError("auth", "mod.io needs an API key or read token (mod.io/me/access)"));
-  // Short hex strings are API keys and go in the query; anything longer is an OAuth token.
-  const isKey = /^[0-9a-f]{32}$/i.test(key);
-  return getJson<T>(`${API}${path}?${qs({ ...params, ...(isKey ? { api_key: key } : {}) })}`, { ...(isKey ? {} : { headers: { authorization: `Bearer ${key}` } }), vary: "key", ttl: isKey ? 0 : ttl, ...ctx });
+type Auth=NonNullable<ReturnType<typeof getModioAuth>>;
+const apiFor=(auth:Auth)=>makeModioApi(async (path,params,ctx,platform)=>{
+  const headers:Record<string,string>={};
+  if(auth.kind==="bearer")headers.authorization="Bearer "+auth.value;
+  if(platform)headers["X-Modio-Platform"]=platform;
+  const url=modioApiOrigin()+"/v1"+path+"?"+qs({...params,...(auth.kind==="apiKey"?{api_key:auth.value}:{})});
+  try {
+    // Transport separately scopes private in-memory entries and rejects cross-origin redirects.
+    return await getJson<unknown>(url,{headers,vary:authScope(auth)+"|"+(platform??"default"),private:true,ttl:60_000,
+      retries:1,timeout:7_000,maxBytes:3_000_000,...ctx});
+  } catch(e) {
+    if(e instanceof ProviderError)throw new (globalModioDenied(e.status,path)?ModioCatalogDenied:ProviderError)(e.kind,"mod.io "+e.kind+(e.status?" (HTTP "+e.status+")":""),e.status);
+    throw new ProviderError("down","mod.io request did not complete");
+  }
+});
+function split(idOrUid:string):[number,number] {
+  const m=/^(?:modio:)?([1-9]\d*)\/([1-9]\d*)$/.exec(idOrUid);
+  if(!m)throw new ProviderError("not_found","Expected mod.io game/mod numeric IDs");
+  return [id(Number(m[1])),id(Number(m[2]))];
 }
-async function gameId(game: GameDef, ctx: Ctx): Promise<string> {
-  const k = `modio-game:${game.key}`;
-  const c = store().kv<string>(k);
-  if (c) return c;
-  const r = await call<{ data: { id: number }[] }>("/games", { name_id: game.ids.modio }, 7 * 864e5, ctx);
-  if (!r.data[0]) throw new ProviderError("not_found", `mod.io does not list ${game.name}`);
-  store().setKv(k, String(r.data[0].id));
-  store().setKv(`modio-key:${r.data[0].id}`, game.key);
-  return String(r.data[0].id);
+async function gameRow(api:ReturnType<typeof apiFor>,g:GameDef,ctx:Ctx) {
+  const key=g.ids.modio;
+  if(!key)throw new ProviderError("unsupported","Game has no mod.io identifier");
+  const game=await api.resolve(key,ctx);
+  if(!game)throw new ProviderError("not_found","No public mod.io game matched that identifier");
+  return game;
 }
-function toRecord(m: MMod): ModRecord {
-  const s = m.stats;
-  const votes = s.ratings_positive + s.ratings_negative;
-  const body = plain(m.description_plaintext ?? "", 40_000);
-  return record({
-    provider: "modio", id: `${m.game_id}/${m.id}`, game: store().kv<string>(`modio-key:${m.game_id}`) ?? GAMES.find((g) => m.profile_url.includes(`/g/${g.ids.modio}/`))?.key ?? null, name: m.name, author: m.submitted_by.username, summary: m.summary, body: body || null,
-    url: m.profile_url, sourceUrl: repoLink(m.homepage_url) ?? repoLink(m.description_plaintext), tags: m.tags.map((t) => t.name), downloads: s.downloads_total, likes: s.ratings_positive, rating: votes >= 5 ? s.ratings_positive / votes : null,
-    createdAt: isoFromUnix(m.date_live || m.date_added), updatedAt: isoFromUnix(m.modfile?.date_added ?? m.date_updated), latestVersion: m.modfile?.version ?? null, nsfw: (m.maturity_option & 8) !== 0, size: m.modfile?.filesize ?? null,
-    deprecated: saysDiscontinued(`${m.name} ${m.summary}`), extra: { platforms: (m.platforms ?? []).map((p) => p.platform) },
-  });
+function remember(records:ModRecord[]){rememberPublicModio(records.map(r=>({...r,extra:{...r.extra,modioPublic:true}})));}
+function annotate(rs:ModRecord[],issue:string):ModRecord[]{return rs.map(r=>({...r,extra:{...r.extra,discoveryCoverage:"stale",discoveryNote:issue+"; "+(r.extra.discoveryNote??"Only locally indexed public projects are searched.")}}))}
+const unavailable=()=>new ProviderError("auth","mod.io live discovery needs a read API key or access token; configure the official app origin with the credential.");
+const active=(ctx:Ctx)=>{if(ctx.signal?.aborted)throw new ProviderError("cancelled","mod.io request cancelled");};
+export async function discoverModioGame(name:string,ctx:Ctx):Promise<{id:string;name:string}|null>{
+  active(ctx);const auth=getModioAuth();if(!auth)return null;
+  const g=await apiFor(auth).resolve(name,ctx);
+  return g?{id:String(id(g.id)),name:str(g.name)}:null;
 }
-const split = (id: string): [string, string] => {
-  const m = /^(\d+)\/(\d+)$/.exec(id);
-  if (!m) throw new ProviderError("not_found", `"${id}" is not a mod.io id; expected game/mod`);
-  return [m[1]!, m[2]!];
-};
-export const modio: Provider = {
-  id: "modio", label: "mod.io", auth: "required", credential: "modio",
-  coverage: "Every read needs a free key or token; nothing is available anonymously. Platform tags (PCVR vs Quest) are reported when authors set them.",
-  async search(q, game, ctx) {
-    const gid = await gameId(game, ctx);
-    const r = await call<{ data: MMod[] }>(`/games/${gid}/mods`, { _q: q.text, _limit: Math.min(q.limit, 100), _offset: ((q.page ?? 1) - 1) * q.limit, ...(q.sort === "updated" ? { _sort: "-date_updated" } : q.sort === "downloads" ? { _sort: "-downloads" } : {}) }, 1800_000, ctx);
-    return r.data.map(toRecord);
+export async function modioInspect(options:ModioOptions,ctx:Ctx){
+  active(ctx);const auth=getModioAuth();if(!auth)throw unavailable();
+  return apiFor(auth).inspect(options,ctx);
+}
+export const modio:Provider={
+  id:"modio",label:"mod.io",auth:"optional",credential:"modio",
+  coverage:"Live catalog and game-specific reads require authorized mod.io access. Without it, only previously indexed public projects are searchable; file and compatibility claims need provider evidence.",
+  async search(q,game,ctx){active(ctx);
+    try{const auth=getModioAuth();if(!auth)throw unavailable();const api=apiFor(auth),g=await gameRow(api,game,ctx);const records=await api.search(q,g,game.key,ctx);
+      if(auth.kind==="apiKey")remember(records);return records;
+    }catch(e){const why=fallbackCause(e,ctx);if(!why)throw e;try{const rows=keylessModioSearch(q,game);if(rows.length)return annotate(rows,why)}catch(f){if(f instanceof ProviderError && f.kind==="unsupported")throw f;}throw new ProviderError((e as ProviderError).kind,why+"; no matching public snapshot. Catalog not searched.",(e as ProviderError).status);}
   },
-  async get(id, ctx) {
-    const [g, m] = split(id);
-    return toRecord(await call<MMod>(`/games/${g}/mods/${m}`, {}, 3600_000, ctx));
+  async get(key,ctx){active(ctx);
+    try {
+      const auth=getModioAuth();if(!auth)throw unavailable();const api=apiFor(auth);
+      if(/^https:\/\//.test(key)){
+        let u:URL;try{u=new URL(key)}catch{throw new ProviderError("not_found","Invalid mod.io profile URL")}
+        const m=/^\/g\/([a-z0-9_-]+)\/m\/([a-z0-9_-]+)\/?$/i.exec(u.pathname);
+        if(u.origin!=="https://mod.io"||!m||u.username||u.password||u.hash||u.search)throw new ProviderError("not_found","Expected a public mod.io project URL");
+        const g=await api.resolve(m[1]!,ctx);if(!g)throw new ProviderError("not_found","Public game slug not found");
+        const r=await api.lookupSlug(id(g.id),m[2]!,ctx);
+        if(!r)throw new ProviderError("not_found","Public mod slug not found");
+        const mod=asMod(r,str(g.name_id));if(auth.kind==="apiKey")remember([mod]);return mod;
+      }
+      const [gid,mid]=split(key),g=await api.getGame(gid,ctx),m=await api.getProject(gid,mid,ctx);
+      const mod=asMod(m,str(g.name_id));if(auth.kind==="apiKey")remember([mod]);return mod;
+    }catch(e){if(e instanceof ProviderError && (e.status===404 || e.status===410 || e.kind==="not_found"))forgetPublicModio(key);const why=fallbackCause(e,ctx);if(!why)throw e;try{return annotate([keylessModioGet(key)],why)[0]!}catch{throw new ProviderError((e as ProviderError).kind,why+"; no matching public snapshot.",(e as ProviderError).status)};}
   },
-  async versions(id, ctx) {
-    const [g, m] = split(id);
-    const files = await call<{ data: MFile[] }>(`/games/${g}/mods/${m}/files`, { _limit: 50, _sort: "-date_added" }, 3600_000, ctx);
-    const deps = await call<{ data: { mod_id: number; name: string }[] }>(`/games/${g}/mods/${m}/dependencies`, {}, 3600_000, ctx);
-    return files.data.map((f): VersionRecord => ({
-      id: String(f.id), version: f.version ?? String(f.id), publishedAt: isoFromUnix(f.date_added), channel: "release", gameVersions: [], loaders: (f.platforms ?? []).map((p) => p.platform), downloads: null, changelog: f.changelog ? plain(f.changelog, 4000) : null,
-      dependencies: deps.data.map((d) => ({ uid: `modio:${g}/${d.mod_id}`, name: d.name, kind: "required", range: null })), files: [{ filename: f.filename, url: null, size: f.filesize, hashes: f.filehash ? { md5: f.filehash.md5 } : {}, primary: true }],
-    }));
+  async versions(key,ctx){active(ctx);const auth=getModioAuth();if(!auth)return keylessModioVersions(key);
+    const [gid,mid]=split(key);return apiFor(auth).versions(gid,mid,ctx);
   },
-  async changelog(id, ctx) {
-    return (await this.versions(id, ctx)).filter((v) => v.changelog).slice(0, 10).map((v) => `## ${v.version}\n${v.changelog}`).join("\n\n") || null;
-  },
+  async changelog(key,ctx){active(ctx);const auth=getModioAuth();if(!auth)throw unavailable();
+    const [gid,mid]=split(key);
+    const r=await apiFor(auth).inspect({view:"files",gameId:gid,modId:mid,limit:10},ctx);
+    return Array.isArray(r.data)?r.data.map(v=>{const f=v as {version:string|null,id:number,changelog:string|null};return f.changelog?"## "+(f.version??f.id)+"\n"+f.changelog:null}).filter(Boolean).join("\n\n")||null:null;
+  }
 };
