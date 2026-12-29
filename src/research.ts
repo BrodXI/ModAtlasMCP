@@ -41,7 +41,9 @@ export async function research(uid: string, want: ReadonlySet<Section>, signal?:
     attempt("versions", want.has("versions") || want.has("dependencies") || want.has("source"), () => provider.versions(id, ctx)),
     attempt("changelog", want.has("changelog"), () => (provider.changelog ? provider.changelog(id, ctx) : Promise.reject(new ProviderError("unsupported", `${provider.label} publishes no changelogs`)))),
   ]);
-  const old = store().getMod(uid);
+  // These providers implement their own policy-approved fallback. Never resurrect a private,
+  // removed or restricted project from a generic legacy database record.
+  const old = provider.id === "curseforge" || provider.id === "modio" ? null : store().getMod(uid);
   if (!fresh && !old) throw new ProviderError("not_found", errors.details ?? "mod not found");
   const mod: ModRecord = fresh ? { ...fresh, game: fresh.game ?? old?.game ?? null, author: fresh.author ?? old?.author ?? null } : old!;
   if (fresh) store().putMods([mod]);
