@@ -2,6 +2,7 @@ import type { ModRecord } from "../types.ts";
 import { getCredential } from "../credentials.ts";
 import { getJson, getText, qs } from "../util/http.ts";
 import { plain, stemmed } from "../util/text.ts";
+import { pickAsset } from "./assets.ts";
 import { iso, record, saysDiscontinued, type Ctx, type Provider } from "./base.ts";
 
 const API = "https://gitlab.com/api/v4";
@@ -27,8 +28,13 @@ export const gitlab: Provider = {
     return toRecord(p, null, md && !/^\s*<!doctype/i.test(md.text) ? plain(md.text, 60_000) : null);
   },
   async versions(id, ctx) {
-    const r = await gl<{ tag_name: string; released_at: string; description: string | null; assets: { links: { name: string; direct_asset_url: string }[] } }[]>(`/projects/${encodeURIComponent(id)}/releases?per_page=20`, 3600_000, ctx);
-    return r.map((v) => ({ id: v.tag_name, version: v.tag_name, publishedAt: iso(v.released_at), channel: "release" as const, gameVersions: [], loaders: [], dependencies: [], downloads: null, changelog: plain(v.description, 4000) || null, files: v.assets.links.map((l, i) => ({ filename: l.name, url: l.direct_asset_url, size: null, hashes: {}, primary: i === 0 })) }));
+    const r = await gl<{ tag_name: string; released_at: string; upcoming_release?: boolean; description: string | null; assets: { links: { name: string; direct_asset_url: string }[] } }[]>(`/projects/${encodeURIComponent(id)}/releases?per_page=20`, 3600_000, ctx);
+    if (!r.length) {
+      // Many projects only tag. A tag names a version but publishes nothing to install, so no file is claimed.
+      const tags = await gl<{ name: string; message: string | null; commit: { committed_date: string } }[]>(`/projects/${encodeURIComponent(id)}/repository/tags?per_page=20`, 3600_000, ctx);
+      return tags.map((v) => ({ id: v.name, version: v.name, publishedAt: iso(v.commit?.committed_date), channel: "unknown" as const, gameVersions: [], loaders: [], dependencies: [], downloads: null, changelog: plain(v.message, 4000) || null, files: [] }));
+    }
+    return r.map((v) => { const main = pickAsset(v.assets.links.map((l) => l.name)); return ({ id: v.tag_name, version: v.tag_name, publishedAt: iso(v.released_at), channel: v.upcoming_release ? ("unknown" as const) : ("release" as const), gameVersions: [], loaders: [], dependencies: [], downloads: null, changelog: plain(v.description, 4000) || null, files: v.assets.links.map((l, i) => ({ filename: l.name, url: l.direct_asset_url, size: null, hashes: {}, primary: i === main })) }); });
   },
   async changelog(id, ctx) {
     return (await this.versions(id, ctx)).slice(0, 10).map((v) => `## ${v.version}\n${v.changelog ?? "(no text)"}`).join("\n\n") || null;

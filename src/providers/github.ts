@@ -3,6 +3,7 @@ import { ProviderError } from "../types.ts";
 import { getCredential } from "../credentials.ts";
 import { getJson, getText, qs } from "../util/http.ts";
 import { plain } from "../util/text.ts";
+import { pickAsset } from "./assets.ts";
 import { iso, record, saysDiscontinued, type Ctx, type Provider } from "./base.ts";
 
 const API = "https://api.github.com";
@@ -38,7 +39,7 @@ export const github: Provider = {
   },
   async versions(id, ctx) {
     const r = await gh<{ id: number; tag_name: string; published_at: string; prerelease: boolean; body: string | null; assets: { name: string; browser_download_url: string; size: number; download_count: number; digest?: string | null }[] }[]>(`/repos/${ok(id)}/releases?per_page=20`, 3600_000, ctx);
-    return r.map((v) => ({ id: String(v.id), version: v.tag_name, publishedAt: iso(v.published_at), channel: v.prerelease ? ("beta" as const) : ("release" as const), gameVersions: [], loaders: [], dependencies: [], downloads: v.assets.reduce((n, a) => n + a.download_count, 0), changelog: plain(v.body, 4000) || null, files: v.assets.map((a, i) => ({ filename: a.name, url: a.browser_download_url, size: a.size, hashes: (a.digest?.startsWith("sha256:") ? { sha256: a.digest.slice(7) } : {}) as Record<string, string>, primary: i === 0 })) }));
+    return r.map((v) => { const main = pickAsset(v.assets.map((a) => a.name)); return ({ id: String(v.id), version: v.tag_name, publishedAt: iso(v.published_at), channel: v.prerelease ? ("beta" as const) : ("release" as const), gameVersions: [], loaders: [], dependencies: [], downloads: v.assets.reduce((n, a) => n + a.download_count, 0), changelog: plain(v.body, 4000) || null, files: v.assets.map((a, i) => ({ filename: a.name, url: a.browser_download_url, size: a.size, hashes: (a.digest?.startsWith("sha256:") ? { sha256: a.digest.slice(7) } : {}) as Record<string, string>, primary: i === main })) }); });
   },
   async changelog(id, ctx) {
     return (await this.versions(id, ctx)).slice(0, 10).map((v) => `## ${v.version} (${v.publishedAt?.slice(0, 10)})\n${v.changelog ?? "(no text)"}`).join("\n\n") || null;

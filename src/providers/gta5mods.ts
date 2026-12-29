@@ -1,9 +1,10 @@
 import type { ModRecord } from "../types.ts";
 import { ProviderError } from "../types.ts";
 import { getText } from "../util/http.ts";
-import { plain } from "../util/text.ts";
+import { normName, plain } from "../util/text.ts";
 import { mapPool } from "../util/pool.ts";
 import { store } from "../db.ts";
+import type { Dependency } from "../types.ts";
 import { iso, record, repoLink, saysDiscontinued, type Ctx, type Provider } from "./base.ts";
 
 /** No API. robots.txt disallows /search/ and downloads but allows category listings, which are indexed locally. */
@@ -11,6 +12,19 @@ const BASE = "https://www.gta5-mods.com";
 const CATS = ["scripts", "vehicles", "weapons", "maps", "player", "misc", "tools", "paintjobs"];
 const FRESH = 72 * 3600_000;
 const int = (s: string | undefined): number | null => (s ? Number(s.replace(/[^\d]/g, "")) : null);
+/** GTA V ships as two games since 2025; a mod built for one often does not load in the other. Only what the listing says. */
+export function editions(text: string): string[] {
+  return [/\benhanced\s*(?:edition|version|&|\+|and legacy|compatible|\)|\])|[\[(]\s*enhanced|\bgen ?9\b|legacy\s*(?:&|\+|and|\/)\s*enhanced/i.test(text) && "Enhanced", /\blegacy\s*(?:edition|version|&|\+|only|\)|\])|[\[(]\s*legacy|enhanced\s*(?:&|\+|and|\/)\s*legacy/i.test(text) && "Legacy"].filter((x): x is string => !!x);
+}
+const FRAMEWORKS: [string, RegExp, string | null][] = [
+  ["Script Hook V", /script ?hook ?v\b(?!\s*(?:\.net|dot ?net))/i, "gta5mods:tools/script-hook-v"], ["Script Hook V .NET", /script ?hook ?v ?(?:\.net|dot ?net)|SHVDN/i, "gta5mods:tools/scripthookv-net"],
+  ["OpenIV", /\bopen ?iv\b/i, null], ["LSPD First Response", /\bLSPDFR\b|lspd first response/i, null], ["RAGE Plugin Hook", /rage ?plugin ?hook/i, null], ["NativeUI", /\bnativeui\b/i, null], ["LemonUI", /\blemonui\b/i, null],
+];
+/** Frameworks named in a requirement sentence or list. The site has no dependency field, so these are read from prose. */
+export function frameworks(body: string, self: string): Dependency[] {
+  const near = [...body.matchAll(/(?:requirements?|requires?|required|you(?:'ll| will)? need|prerequisites?|dependenc(?:y|ies))\b[\s\S]{0,240}/gi)].map((m) => m[0]).join(" ");
+  return FRAMEWORKS.filter(([, re, uid]) => uid !== `gta5mods:${self}` && re.test(near)).map(([name, , uid]) => ({ uid, name, kind: "required", range: null, note: "read from the description; check the page" }));
+}
 export function parseListing(html: string): ModRecord[] {
   return html.split(/<div class="file-list-obj">/).slice(1).flatMap((b) => {
     const m = /<a href="\/((?:scripts|vehicles|weapons|maps|player|misc|tools|paintjobs)\/[^"/]+)" title="([^"]*)"/.exec(b);
@@ -18,7 +32,7 @@ export function parseListing(html: string): ModRecord[] {
     const tags = [...(/<ul class="categories">([\s\S]*?)<\/ul>/.exec(b)?.[1] ?? "").matchAll(/<li>([^<]+)<\/li>/g)].map((t) => plain(t[1]!));
     const stars = Number(/title="([\d.]+) star rating"/.exec(b)?.[1] ?? NaN);
     const cat = m[1]!.split("/")[0]!;
-    return [record({ provider: "gta5mods", id: m[1]!, game: "gta-v", name: m[2]!, author: plain(/<a href="\/users\/[^"]+" title="([^"]*)"/.exec(b)?.[1] ?? "") || null, summary: `${cat}: ${tags.join(", ")}`, url: `${BASE}/${m[1]}`, tags: [cat, ...tags], downloads: int(/title="([\d,]+) Downloads?"/.exec(b)?.[1]), likes: int(/title="([\d,]+) Likes?"/.exec(b)?.[1]), rating: Number.isFinite(stars) ? stars / 5 : null, latestVersion: plain(/<div class="version"[^>]*>([^<]*)</.exec(b)?.[1] ?? "") || null, deprecated: /\b(outdated|discontinued|redirect to new)\b/i.test(b.slice(0, 6000)) && saysDiscontinued(m[2]!) })];
+    return [record({ provider: "gta5mods", id: m[1]!, game: "gta-v", name: m[2]!, author: plain(/<a href="\/users\/[^"]+" title="([^"]*)"/.exec(b)?.[1] ?? "") || null, summary: `${cat}: ${tags.join(", ")}`, url: `${BASE}/${m[1]}`, tags: [cat, ...tags], gameVersions: editions(`${m[2]} ${tags.join(" ")}`), downloads: int(/title="([\d,]+) Downloads?"/.exec(b)?.[1]), likes: int(/title="([\d,]+) Likes?"/.exec(b)?.[1]), rating: Number.isFinite(stars) ? stars / 5 : null, latestVersion: plain(/<div class="version"[^>]*>([^<]*)</.exec(b)?.[1] ?? "") || null, deprecated: /\b(outdated|discontinued|redirect to new)\b/i.test(b.slice(0, 6000)) && saysDiscontinued(m[2]!) })];
   });
 }
 const page = async (path: string, ctx: Ctx, ttl = FRESH): Promise<string> => (await getText(`${BASE}/${path}`, { ttl, ...ctx })).text;
@@ -28,7 +42,9 @@ export const gta5mods: Provider = {
   async sync(game, ctx) {
     const st = store().kv<{ at: number; total: number }>("gta5-sync");
     if (!ctx.force && st && Date.now() - st.at < FRESH) return { added: 0, total: st.total, skipped: true };
-    const paths = CATS.flatMap((c) => ["most-downloaded", "highest-rated", "latest-uploads"].flatMap((s) => (c === "scripts" || c === "misc" ? [1, 2, 3, 4, 5] : [1, 2]).map((n) => `${c}/${s}/${n}`)));
+    // Every category's most-downloaded first page comes first, so the well-known mods are there within seconds.
+    const paths = CATS.flatMap((c) => ["most-downloaded", "highest-rated", "latest-uploads"].flatMap((s) => (c === "scripts" || c === "misc" ? [1, 2, 3, 4, 5] : [1, 2]).map((n) => `${c}/${s}/${n}`)))
+      .sort((a, b) => Number(!a.endsWith("most-downloaded/1")) - Number(!b.endsWith("most-downloaded/1")));
     let done = 0, added = 0, failed = 0;
     let last: unknown;
     const ids = new Set<string>();
@@ -50,10 +66,18 @@ export const gta5mods: Provider = {
     const st = store().kv<{ at: number }>("gta5-sync");
     const p = Date.now() - (st?.at ?? 0) > FRESH ? this.sync!(game, {}) : null;
     if (p && !st) {
-      // First use: the crawl takes over a minute, so answer from whatever has arrived when the caller's time is up.
-      await Promise.race([p, new Promise<void>((r) => { ctx.signal ? ctx.signal.addEventListener("abort", () => r(), { once: true }) : setTimeout(r, 4000); })]);
+      // First use: the crawl takes over a minute, so answer from what has arrived, leaving time to look the name up directly.
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([p, new Promise<void>((r) => { ctx.signal?.addEventListener("abort", () => r(), { once: true }); timer = setTimeout(r, ctx.signal ? 8000 : 4000); })]).finally(() => clearTimeout(timer));
     }
     p?.catch(() => undefined);
+    // A named mod may not be crawled yet; its address is usually its name, and mod pages are allowed.
+    const slug = (_q.text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-");
+    if (!slug || slug.length > 60 || slug.split("-").length > 5 || store().searchName(_q.text, { game: game.key, limit: 3 }).some((m) => m.provider === "gta5mods" && normName(m.name) === normName(_q.text))) return [];
+    for (const cat of ["tools", "scripts"]) {
+      const hit = await this.get(`${cat}/${slug}`, ctx).catch(() => null);
+      if (hit) return [hit];
+    }
     return [];
   },
   async get(id, ctx) {
@@ -65,14 +89,16 @@ export const gta5mods: Provider = {
     const body = plain(/<span class="description-body[^"]*"[^>]*>([\s\S]*?)<\/span>\s*(?:<\/div>|<a|<button)/.exec(h)?.[1] ?? "", 40_000);
     const old = store().getMod(`gta5mods:${id}`);
     const stat = (n: string): number | null => int(new RegExp(`class="num-${n}">([\\d,]+)<`).exec(h)?.[1]);
-    return record({ provider: "gta5mods", id, game: "gta-v", name: plain(j.name), author: j.author ?? null, summary: plain(/property="og:description" content="([^"]*)"/.exec(h)?.[1] ?? "").replace(/^Description\s+/, ""), body: body || null, url: `${BASE}/${id}`, sourceUrl: repoLink(body), tags: old?.tags ?? [id.split("/")[0]!], downloads: stat("downloads"), likes: stat("likes"), rating: j.aggregateRating ? Number(j.aggregateRating.ratingValue) / 5 : null, createdAt: iso(j.datePublished), updatedAt: iso(j.dateModified), latestVersion: plain(/<h1>[\s\S]*?<span class="version">([^<]*)/.exec(h)?.[1] ?? "") || null, deprecated: saysDiscontinued(j.name + " " + body.slice(0, 600)) });
+    return record({ provider: "gta5mods", id, game: "gta-v", name: plain(j.name), author: j.author ?? null, summary: plain(/property="og:description" content="([^"]*)"/.exec(h)?.[1] ?? "").replace(/^Description\s+/, ""), body: body || null, url: `${BASE}/${id}`, sourceUrl: repoLink(body), tags: old?.tags ?? [id.split("/")[0]!], gameVersions: editions(`${plain(j.name)} ${old?.tags.join(" ") ?? ""} ${body.slice(0, 600)}`), downloads: stat("downloads"), likes: stat("likes"), rating: j.aggregateRating ? Number(j.aggregateRating.ratingValue) / 5 : null, createdAt: iso(j.datePublished), updatedAt: iso(j.dateModified), latestVersion: plain(/<h1>[\s\S]*?<span class="version">([^<]*)/.exec(h)?.[1] ?? "") || null, deprecated: saysDiscontinued(j.name + " " + body.slice(0, 600)) });
   },
   async versions(id, ctx) {
     const h = await page(id, ctx);
-    const list = [...h.matchAll(/<i class="fa fa-file"><\/i>&nbsp;([^<]*?)\s*(?:<span>\(current\)<\/span>)?\s*<p>\s*<span class="num-downloads">([\d,]+) downloads[\s\S]*?<span class="num-downloads">([^<]+)<\/span>/g)].map((m, i) => ({ id: `${id}#${i}`, version: plain(m[1]!) || "?", publishedAt: iso(`${m[3]} UTC`), channel: "release" as const, gameVersions: [], loaders: [], dependencies: [], downloads: int(m[2]), changelog: null, files: [{ filename: id.split("/")[1]!, url: `${BASE}/${id}`, size: null, hashes: {}, primary: i === 0 }] })).filter((v, i, a) => a.findIndex((x) => x.version === v.version && x.publishedAt === v.publishedAt) === i);
+    const about = plain(/<span class="description-body[^"]*"[^>]*>([\s\S]*?)<\/span>\s*(?:<\/div>|<a|<button)/.exec(h)?.[1] ?? "", 40_000);
+    const dependencies = frameworks(about, id), gameVersions = editions(`${plain(/<h1>([\s\S]*?)<\/h1>/.exec(h)?.[1] ?? "")} ${about.slice(0, 600)}`);
+    const list = [...h.matchAll(/<i class="fa fa-file"><\/i>&nbsp;([^<]*?)\s*(?:<span>\(current\)<\/span>)?\s*<p>\s*<span class="num-downloads">([\d,]+) downloads[\s\S]*?<span class="num-downloads">([^<]+)<\/span>/g)].map((m, i) => ({ id: `${id}#${i}`, version: plain(m[1]!) || "?", publishedAt: iso(`${m[3]} UTC`), channel: "release" as const, gameVersions, loaders: [], dependencies, downloads: int(m[2]), changelog: null, files: [{ filename: id.split("/")[1]!, url: `${BASE}/${id}`, size: null, hashes: {}, primary: i === 0 }] })).filter((v, i, a) => a.findIndex((x) => x.version === v.version && x.publishedAt === v.publishedAt) === i);
     if (list.length) return list;
     // A page whose files were taken down still names a version in its heading.
     const v = plain(/<h1>[\s\S]*?<span class="version">([^<]*)/.exec(h)?.[1] ?? "");
-    return v ? [{ id: `${id}#0`, version: v, publishedAt: null, channel: "unknown", gameVersions: [], loaders: [], dependencies: [], downloads: null, changelog: null, files: [] }] : [];
+    return v ? [{ id: `${id}#0`, version: v, publishedAt: null, channel: "unknown", gameVersions, loaders: [], dependencies, downloads: null, changelog: null, files: [] }] : [];
   },
 };
