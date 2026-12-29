@@ -30,12 +30,13 @@ if (process.argv.includes("--live")) {
     const u=new URL(String(input)); fetches++; await delay(4);
     if (modio) {
       if (!(u.hostname==="api.mod.io" || u.hostname.endsWith(".modapi.io"))) throw new Error("Unexpected fixture host");
-      const game={id:42,name:"BONELAB",name_id:"bonelab",status:1};
+      const game={id:42,name:"BONELAB",name_id:"bonelab",status:1,visible:1,api_access_options:1};
       const q=u.searchParams.get("_q")??u.searchParams.get("name-lk")??"";
       const i=topics.findIndex(w=>q.toLowerCase().includes(w.toLowerCase()));
       const row=(n:number)=>({id:1000+n,game_id:42,name:topics[n]+" Survival",name_id:"qa-"+n,profile_url:"https://mod.io/g/bonelab/m/qa-"+n,summary:"A survival mod",description_plaintext:"A survival mod",description:"A survival mod",status:1,visible:1,submitted_by:{id:3,username:"QA Author"},tags:[{name:"Survival"}],date_added:1710000000,date_updated:1760000000,date_live:1710000000,dependencies:false,maturity_option:0,platforms:[{platform:"windows"}],stats:{downloads_total:100,ratings_positive:6,ratings_negative:0,subscribers_total:25,ratings_weighted_aggregate:99}});
       const page=(data:unknown[])=>Response.json({data,result_count:data.length,result_total:data.length,result_offset:0,result_limit:50});
       if(u.pathname.endsWith("/games"))return page([game]);
+      if(u.pathname.endsWith("/games/42"))return Response.json(game);
       if(u.pathname.endsWith("/mods"))return page(i<0?[]:[row(i)]);
       if(u.pathname.match(/\/mods\/\d+$/))return Response.json(row(Number(u.pathname.split("/").at(-1))-1000));
       throw new Error("Unexpected fixture route "+u.pathname);
@@ -51,6 +52,7 @@ if (process.argv.includes("--live")) {
   const c=new Client({name:"qa-bench",version:"1"}), s=createServer(), [ca,sa]=InMemoryTransport.createLinkedPair();
   await Promise.all([s.connect(sa),c.connect(ca)]);
   const cpu0=process.cpuUsage(), start=performance.now(), rss0=process.memoryUsage().rss; let peak=rss0;
+  let totalCorrect=0;
   for(const tier of ["cold","warm"]){
     const times:number[]=[], bytes:number[]=[]; let correct=0,noFetch=0;const initial=fetches;
     for(const [i,name] of topics.entries()){
@@ -63,9 +65,11 @@ if (process.argv.includes("--live")) {
       if(before===fetches)noFetch++;
       peak=Math.max(peak,process.memoryUsage().rss);
     }
+    totalCorrect+=correct;
     console.log(JSON.stringify({provider,tier,trials:topics.length,p50ms:p(times,.5),p95ms:p(times,.95),network:fetches-initial,zeroNetworkTrials:noFetch,exactTop1:correct,p50McpBytes:p(bytes,.5)}));
   }
   const cpu=process.cpuUsage(cpu0);
   console.log(JSON.stringify({provider,processCpuMs:fmt((cpu.user+cpu.system)/1000),wallMs:fmt(performance.now()-start),rssStartMiB:fmt(rss0/1048576),peakSampledRssMiB:fmt(peak/1048576),method:"12 distinct synthetic queries per tier; 4 ms fetch, no WAN. RSS sampled after each request."}));
   await c.close(); await s.close();
+  if(totalCorrect!==topics.length*2) throw new Error("Benchmark result validation failed; timings are not comparable. Inspect the synthetic fixtures and provider responses.");
 }
