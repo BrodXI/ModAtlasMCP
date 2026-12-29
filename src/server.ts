@@ -10,7 +10,7 @@ import { WEIGHTS } from "./discovery/rank.ts";
 import { enrich, searchMods, type SearchOptions, type SearchResult } from "./discovery/search.ts";
 import { bestText, dossierText, findingsText, packText, searchText } from "./format.ts";
 import { gameInText, GAMES, resolveGame, type GameDef } from "./games.ts";
-import { allJobs, getJob, startJob, waitJob, type Job, type Progress } from "./jobs.ts";
+import { allJobs, collectJob, getJob, startJob, waitJob, type Job, type Progress } from "./jobs.ts";
 import { auditInstalled, checkUpdates } from "./local/check.ts";
 import { diagnose } from "./local/crash.ts";
 import { bisect, failure, installPack, packClosure, rollback, testPack } from "./local/runtime.ts";
@@ -73,14 +73,15 @@ export function createServer(): McpServer {
   };
   /** Runs long work as a job; answers directly if it finishes within the wait, otherwise hands back the job id. */
   const asJob = async (kind: string, x: Extra, waitS: number, fn: (signal: AbortSignal, say: Progress) => Promise<string>): Promise<string> => {
-    const l = startJob(kind, fn);
+    const l = startJob(kind, fn, kind === "compatibility check");
     const cancel = (): void => l.abort.abort();
     x.signal.addEventListener("abort", cancel, { once: true });
     const token = x._meta?.progressToken;
     let n = 0;
     const notify = (j: Job): void => { if (token !== undefined) void x.sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message: `${j.note}${j.total ? ` (${j.done}/${j.total})` : ""}` } } as never).catch(() => undefined); };
     l.listeners.add(notify);
-    const j = await waitJob(l, waitS * 1000);
+    await waitJob(l, waitS * 1000);
+    const j = collectJob(l);
     l.listeners.delete(notify);
     x.signal.removeEventListener("abort", cancel);
     if (j.state === "done") return j.result as string;
@@ -312,7 +313,8 @@ export function createServer(): McpServer {
     const l = getJob(a.job_id);
     if (!l) throw new Error(`no job ${a.job_id}; jobs do not survive a restart`);
     if (a.action === "cancel") { l.abort.abort(); await waitJob(l, 3000); return jobText(l.job); }
-    const j = await waitJob(l, a.wait_seconds * 1000);
+    await waitJob(l, a.wait_seconds * 1000);
+    const j = collectJob(l);
     if (j.state === "failed") throw new Error(j.error ?? "failed");
     return j.state === "done" ? (j.result as string) : jobText(j);
   }));
