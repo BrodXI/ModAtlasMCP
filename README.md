@@ -58,3 +58,22 @@ Other games are looked up on the sites when you name them. `manage_providers` wi
     node scripts/live/providers.ts    # every provider
 
 MIT licensed. Sources of ideas: [NOTICE.md](NOTICE.md). Comparison with other projects: [docs/RESEARCH.md](docs/RESEARCH.md).
+
+## CurseForge and mod.io provider upgrade (development candidate)
+
+Use the existing `manage_providers` tool for direct, bounded provider operations. There is still one MCP server and no additional tool or background process. Examples:
+
+```json
+{"action":"inspect","provider":"curseforge","operation":"lookup","provider_args":{"locator":"https://www.curseforge.com/minecraft/mc-mods/journeymap"}}
+{"action":"inspect","provider":"curseforge","operation":"author","provider_args":{"locator":"MysticDrew","limit":10}}
+{"action":"inspect","provider":"curseforge","operation":"search","provider_args":{"gameId":432,"query":"temperature","gameVersion":"1.21.1","loader":"fabric","pageSize":20}}
+{"action":"inspect","provider":"modio","operation":"topGames","provider_args":{"limit":10}}
+{"action":"inspect","provider":"modio","operation":"mods","provider_args":{"gameId":3809,"query":"forest","platform":"windows","limit":20}}
+{"action":"validate","provider":"modio"}
+```
+
+Use an exact provider game ID discovered by the `games` view (the example numerical ID is illustrative; verify before relying on it). `search_mods` also accepts optional `tags`, `category`, `class_id`, `platform`, and `provider_sort` with filters supported by the selected provider. `provider_args` only supports documented, bounded read parameters; it never accepts credentials, arbitrary URLs/endpoints, or write requests. Use local credential setup with a legitimate API key/token; do not paste secrets in chat. For mod.io the configured official game/user-specific API origin may be needed. Credential validation distinguishes missing, invalid, expired and network-blocked states.
+
+Without a key, CurseForge public project/author lookups are available through CFWidget when it responds. Use `remember_locator`/`forget_locator` for explicitly chosen local project locators and bounded fuzzy lookup; this is not a full anonymous catalogue. mod.io has limited previously verified public-history discovery; on a fresh profile no general anonymous search is available. Origin restrictions, blocked requests, partial metadata and missing dependency evidence are explicit. CurseForge API/CFWidget payloads are not cached or persisted; saved packs cannot embed restricted CF data under default terms, but interactive research/compatibility remain available. Existing data is not deleted. mod.io API benchmarking and bulk crawling are not performed; benchmark fixtures are simulated and live credentialed QA needs appropriately authorized access.
+
+Read the [baseline feature comparison](docs/PROVIDER-UPGRADE-PARITY.md), [CurseForge Core operations](docs/atlas-cf-core.md), [keyless CurseForge scope](docs/atlas-cf-keyless.md), and [mod.io authentication](docs/atlas-modio-auth.md). Provider content is untrusted and compatibility (e.g. BONELAB Fusion, Quest, patch versions) is only confirmed when evidence supports it. No account publishing or automated install is added.
