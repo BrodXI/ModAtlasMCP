@@ -5,7 +5,7 @@ import type { Ctx, Provider } from "./base.ts";
 import { makeModioApi, fallbackCause, globalModioDenied, ModioCatalogDenied, type ModioOptions } from "./modio-api.ts";
 import { asMod, id, str } from "./modio-api-shapes.ts";
 import { authScope, getModioAuth, modioApiOrigin } from "./modio-auth.ts";
-import { keylessModioGet, keylessModioSearch, keylessModioVersions, rememberPublicModio, forgetPublicModio } from "./modio-keyless.ts";
+import { keylessModioGet, keylessModioSearch, keylessModioVersions, rememberPublicModio, forgetPublicModio, forgetPublicModioGame, parseModioProjectUrl } from "./modio-keyless.ts";
 
 type Auth=NonNullable<ReturnType<typeof getModioAuth>>;
 const apiFor=(auth:Auth)=>makeModioApi(async (path,params,ctx,platform)=>{
@@ -15,13 +15,13 @@ const apiFor=(auth:Auth)=>makeModioApi(async (path,params,ctx,platform)=>{
   const url=modioApiOrigin()+"/v1"+path+"?"+qs({...params,...(auth.kind==="apiKey"?{api_key:auth.value}:{})});
   try {
     // Transport separately scopes private in-memory entries and rejects cross-origin redirects.
-    return await getJson<unknown>(url,{headers,vary:authScope(auth)+"|"+(platform??"default"),private:true,ttl:60_000,
+    return await getJson<unknown>(url,{headers,vary:authScope(auth)+"|"+(platform??"default"),ttl:60_000,
       retries:1,timeout:7_000,maxBytes:3_000_000,...ctx});
   } catch(e) {
     if(e instanceof ProviderError)throw new (globalModioDenied(e.status,path)?ModioCatalogDenied:ProviderError)(e.kind,"mod.io "+e.kind+(e.status?" (HTTP "+e.status+")":""),e.status);
     throw new ProviderError("down","mod.io request did not complete");
   }
-});
+},{game:gid=>forgetPublicModioGame(gid),project:forgetPublicModio});
 function split(idOrUid:string):[number,number] {
   const m=/^(?:modio:)?([1-9]\d*)\/([1-9]\d*)$/.exec(idOrUid);
   if(!m)throw new ProviderError("not_found","Expected mod.io game/mod numeric IDs");
@@ -35,7 +35,7 @@ async function gameRow(api:ReturnType<typeof apiFor>,g:GameDef,ctx:Ctx) {
   return game;
 }
 function remember(records:ModRecord[]){rememberPublicModio(records.map(r=>({...r,extra:{...r.extra,modioPublic:true}})));}
-function annotate(rs:ModRecord[],issue:string):ModRecord[]{return rs.map(r=>({...r,extra:{...r.extra,discoveryCoverage:"stale",discoveryNote:issue+"; "+(r.extra.discoveryNote??"Only locally indexed public projects are searched.")}}))}
+function annotate(rs:ModRecord[],issue:string):ModRecord[]{return rs.map(r=>({...r,extra:{...r.extra,discoveryNote:issue+"; "+(r.extra.discoveryNote??"Only locally indexed public projects are searched.")}}))}
 const unavailable=()=>new ProviderError("auth","mod.io live discovery needs a read API key or access token; configure the official app origin with the credential.");
 const active=(ctx:Ctx)=>{if(ctx.signal?.aborted)throw new ProviderError("cancelled","mod.io request cancelled");};
 export async function discoverModioGame(name:string,ctx:Ctx):Promise<{id:string;name:string}|null>{
@@ -59,11 +59,8 @@ export const modio:Provider={
     try {
       const auth=getModioAuth();if(!auth)throw unavailable();const api=apiFor(auth);
       if(/^https:\/\//.test(key)){
-        let u:URL;try{u=new URL(key)}catch{throw new ProviderError("not_found","Invalid mod.io profile URL")}
-        const m=/^\/g\/([a-z0-9_-]+)\/m\/([a-z0-9_-]+)\/?$/i.exec(u.pathname);
-        if(u.origin!=="https://mod.io"||!m||u.username||u.password||u.hash||u.search)throw new ProviderError("not_found","Expected a public mod.io project URL");
-        const g=await api.resolve(m[1]!,ctx);if(!g)throw new ProviderError("not_found","Public game slug not found");
-        const r=await api.lookupSlug(id(g.id),m[2]!,ctx);
+        const link=parseModioProjectUrl(key);if(!link)throw new ProviderError("not_found","Expected a public mod.io project URL");const g=await api.resolve(link.gameSlug,ctx);if(!g)throw new ProviderError("not_found","Public game slug not found");
+        const r=await api.lookupSlug(id(g.id),link.modSlug,ctx);
         if(!r)throw new ProviderError("not_found","Public mod slug not found");
         const mod=asMod(r,str(g.name_id));if(auth.kind==="apiKey")remember([mod]);return mod;
       }

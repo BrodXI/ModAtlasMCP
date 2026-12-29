@@ -130,3 +130,21 @@ test("provider mode, advanced filtering and update boundary use documented REST 
  const p=calls.at(-1)!.params;assert.equal(p["name-lk"],"*Forest*");assert.equal(p._q,undefined);assert.equal(p.tags,"Map");assert.equal(p.submitted_by,42);assert.equal(p["date_updated-min"],125);assert.equal(p._sort,"-downloads_today");
  await api.inspect({view:"mods",gameId:7,query:"Forest",match:"exact"},{});assert.equal(calls.at(-1)?.params.name,"Forest");
 });
+
+test("a newly hidden game/project removes its previously observed metadata, even on mixed pages",async()=>{
+ const games:number[]=[],projects:string[]=[];
+ let access=3;
+ const api=makeModioApi(async(path,p)=>{
+    if(path==="/games/7")return {...game,api_access_options:access};
+    if(path==="/games/7/mods")return env([{...mod,id:99,visible:0},mod],Number(p._limit));
+    throw new ProviderError("auth","forbidden",403);
+ },{game:x=>games.push(x),project:x=>projects.push(x)});
+ const rows=await api.search({text:"test",limit:10},game,"bonelab",{});assert.equal(rows[0]?.extra.discoveryCoverage,"partial");assert.deepEqual(projects,["7/99"]);
+ await assert.rejects(()=>api.getProject(7,55,{}),/forbidden/);assert.ok(projects.includes("7/55"));access=0;
+ await assert.rejects(()=>api.getGame(7,{}),/third-party/);assert.deepEqual(games,[7]);
+});
+test("unsupported universal compatibility filters cannot quietly return unfiltered projects",async()=>{
+ const {api,calls}=example();
+ for(const q of [{loader:"melonloader"},{gameVersion:"6"}])await assert.rejects(()=>api.search({text:"test",limit:5,...q},game,"bonelab",{}),/no universal/);
+ assert.equal(calls.length,0);for(const p of ["switch2","windowsserver","linuxserver"])assert.equal(platformName(p),p);
+});

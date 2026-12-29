@@ -63,4 +63,3 @@ Clean implementation against public schemas. No reference code, binaries, game s
 | [modio-rs](https://github.com/nickelc/modio-rs/tree/55283878947123e8e916d7d3b646233da7e895c8), MIT or Apache-2.0 | Maintained typed REST client/filter abstractions, Cargo deps and native networking stack | Additional independent reference, not a Node runtime dependency |
 
 Verification: contract fixtures cover both correct and malformed pagination, routing, wrong IDs, public-only gates, platform approvals, explicit negatives, sort/filter parameters, canceled and unavailable requests. No authenticated production verification or paid/live performance benchmarking claimed. The anonymous legacy API returned HTTP 401 during discovery. See the PR testing evidence for the integrated run.
-

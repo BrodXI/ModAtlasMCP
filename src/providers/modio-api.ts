@@ -8,7 +8,7 @@ export type ModioView = "games"|"game"|"topGames"|"mods"|"mod"|"popular"|"files"
 export interface ModioOptions {view:ModioView;gameId?:number;modId?:number;fileId?:number;limit?:number;offset?:number;query?:string;platform?:string;providerSort?:string;ids?:number[];authorId?:number;updatedSince?:number;match?:"words"|"exact"|"contains";tags?:string[]}
 const bounded=(v:unknown,def:number,min:number,max:number): number => v===undefined?def:Number.isSafeInteger(v)&&Number(v)>=min&&Number(v)<=max?Number(v):bad("invalid pagination or identifier");
 const norm=(s:string)=>s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^\p{L}\p{N}]/gu,"");
-const known = new Set(["source","windows","mac","linux","android","ios","xboxone","xboxseriesx","ps4","ps5","switch","oculus"]);
+const known = new Set(["source","windows","mac","linux","android","ios","xboxone","xboxseriesx","ps4","ps5","switch","switch2","oculus","windowsserver","linuxserver"]);
 export function platformName(p:string|undefined):string|undefined {
   if(!p)return undefined;
   const s=p.trim().toLowerCase();
@@ -28,23 +28,32 @@ function page(x:unknown, offset:number, limit:number):ModioPage {
   if(rows.length===0 && offset<total)bad("non-advancing result page");
   return {rows,offset,limit:actualLimit,total,next:rows.length && offset+rows.length<total?offset+rows.length:null};
 }
-function publicModRow(v:Row,gid:number) {if(id(v.game_id)!==gid)bad("project game mismatch");return publicMod(v);}
-function checkMod(v:Row,gid:number,mid:number){if(id(v.id)!==mid || !publicModRow(v,gid))throw new ProviderError("not_found","mod.io project not public or does not match request");return v;}
-export function makeModioApi(read:ModioRead) {
+
+
+export interface VisibilityChanges {game?(gameId:number):void;project?(id:string):void}
+export function makeModioApi(read:ModioRead, changes:VisibilityChanges={}) {
+ const checkGame=(g:Row)=>{const gid=id(g.id);if(publicGame(g))return true;changes.game?.(gid);return false;};
+ const publicModRow=(v:Row,gid:number)=>{if(id(v.game_id)!==gid)bad("project game mismatch");if(publicMod(v))return true;changes.project?.(gid+"/"+id(v.id));return false;};
+ const revoked=(e:unknown)=>e instanceof ProviderError && [403,404,410].includes(e.status??0);
  const paged=async(path:string,p:Record<string,Param>,ctx:Ctx,platform?:string)=>page(await read(path,p,ctx,platform),Number(p._offset??0),Number(p._limit??25));
- const getGame=async(gid:number,ctx:Ctx)=>{gid=id(gid);const g=obj(await read("/games/"+gid,{},ctx));if(id(g.id)!==gid||!publicGame(g))throw new ProviderError("unsupported","mod.io game is not public or has not enabled third-party API access");return g;};
+ const getGame=async(gid:number,ctx:Ctx)=>{gid=id(gid);const g=obj(await read("/games/"+gid,{},ctx).catch(e=>{if(revoked(e))changes.game?.(gid);throw e}));if(id(g.id)!==gid)bad("game identity mismatch");if(!checkGame(g))throw new ProviderError("unsupported","mod.io game is not public or has not enabled third-party API access");return g;};
  const resolve=async(name:string,ctx:Ctx):Promise<Row|null>=>{
    const term=textFilter(name);if(!term)return null;
    if(/^\d+$/.test(term)){try{return await getGame(id(Number(term)),ctx)}catch(e){if(e instanceof ProviderError&&e.kind==="not_found")return null;throw e}}
    const slug=term.toLowerCase().replace(/\s+/g,"-");
    const exact=await paged("/games",{name_id:slug,_limit:2},ctx);
-   const bySlug=exact.rows.filter(g=>publicGame(g)&&str(g.name_id).toLowerCase()===slug);
+   const bySlug=exact.rows.filter(g=>checkGame(g)&&str(g.name_id).toLowerCase()===slug);
    if(bySlug.length===1)return bySlug[0]!;
    const broad=await paged("/games",{_q:term,_limit:20},ctx);
-   const byName=broad.rows.filter(g=>publicGame(g)&&(norm(str(g.name))===norm(term)||norm(str(g.name_id))===norm(term)));
+   const byName=broad.rows.filter(g=>checkGame(g)&&(norm(str(g.name))===norm(term)||norm(str(g.name_id))===norm(term)));
    return byName.length===1?byName[0]!:null;
  };
- const getProject=async(gid:number,mid:number,ctx:Ctx,platform?:string)=>checkMod(obj(await read("/games/"+id(gid)+"/mods/"+id(mid),{},ctx,platform)),gid,mid);
+  const getProject=async(gid:number,mid:number,ctx:Ctx,platform?:string)=>{
+   const row=obj(await read("/games/"+id(gid)+"/mods/"+id(mid),{},ctx,platform).catch(e=>{if(revoked(e))changes.project?.(gid+"/"+mid);throw e}));
+   if(id(row.id)!==mid)bad("project identity mismatch");
+   if(!publicModRow(row,gid))throw new ProviderError("not_found","mod.io project not public");
+   return row;
+ };
  const direct=async(path:string,gid:number,ctx:Ctx)=>{
    let offset=0;const deps:ReturnType<typeof dependency>[]=[];const seen=new Set<string>();
    for(let n=0;n<3;n++){const p=await paged(path+"/dependencies",{recursive:"false",_limit:50,_offset:offset},ctx);
@@ -68,6 +77,7 @@ export function makeModioApi(read:ModioRead) {
    return rows.map(r=>asVersion(r,dep.deps,dep.unread));
  };
  const search=async(q:ProviderQuery & {platform?:string;providerSort?:string;category?:string},g:Row,gameKey:string,ctx:Ctx):Promise<ModRecord[]>=>{
+   if(q.loader||q.gameVersion)throw new ProviderError("unsupported","mod.io has no universal loader or game-version field. Inspect official tags and author declarations without assuming compatibility.");
    const gid=id(g.id),limit=bounded(q.limit,20,1,100),offset=(bounded(q.page,1,1,10000)-1)*limit;
    const terms=[...new Set([...(q.tags??[]),...(q.category?[q.category]:[])])].map(t=>textFilter(t,80)!);
    if(terms.length>12||terms.some(t=>!t||t.includes(",")))bad("invalid tag filters");
@@ -75,6 +85,7 @@ export function makeModioApi(read:ModioRead) {
    const p=await paged("/games/"+gid+"/mods",{_q:query,_limit:limit,_offset:offset,_sort:sort(q.providerSort??q.sort),tags:terms.length?terms.join(","):undefined},ctx,platformName(q.platform));
    const result=p.rows.filter(r=>publicModRow(r,gid)).map(r=>asMod(r,gameKey));
    if(p.rows.length&&!result.length)throw new ProviderError("unsupported","The mod.io page contained no shareable public records");
+   if(p.rows.length!==result.length)for(const r of result){r.extra.discoveryCoverage="partial";r.extra.discoveryNote="The provider returned additional non-public projects; withheld from this result.";}
    if(!q.providerSort && (!q.sort||q.sort==="relevance")&&query)result.sort((a,b)=>Number(norm(b.name)===norm(query))-Number(norm(a.name)===norm(query)));
    return result;
  };
@@ -86,7 +97,7 @@ export function makeModioApi(read:ModioRead) {
      const p=await paged(path,{...params,_limit:limit,_offset:off},ctx,plat);const rows=p.rows.filter(allow);
      return {...base,data:rows.map(fn),coverage:p.next!==null||off>0||rows.length!==p.rows.length?"partial":"complete-page",offset:off,limit:p.limit,providerTotal:p.total,nextOffset:p.next,withheld:p.rows.length-rows.length};
    };
-   if(view==="games"||view==="topGames")return multi("/games",{_q:q,_sort:view==="topGames"?"-mods_count_total":undefined},gameSummary,publicGame);
+   if(view==="games"||view==="topGames")return multi("/games",{_q:q,_sort:view==="topGames"?"-mods_count_total":undefined},gameSummary,checkGame);
    const gid=id(o.gameId), g=await getGame(gid,ctx),gp="/games/"+gid;
    if(view==="game")return single(gameSummary(g));
    if(view==="tags")return multi(gp+"/tags",{},r=>facet(view,r),r=>r.hidden!==true);
