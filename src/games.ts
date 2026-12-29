@@ -127,21 +127,25 @@ export async function resolveGame(name: string, signal?: AbortSignal, only?: rea
   await Promise.allSettled([
     (async () => { const found = await catalog(name); Object.assign(ids, found); if (Object.keys(found).length) title ||= name; })(),
     (async () => {
+      if (wanted && !wanted.has("nexus")) return;
       const r = await getJson<{ data: { games: { nodes: { name: string; domainName: string }[] } } }>("https://api.nexusmods.com/v2/graphql", { ...o, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "query($n:String!){games(filter:{name:[{value:$n,op:WILDCARD}]},count:20){nodes{name domainName}}}", variables: { n: name } }) });
       const m = pick(r.data.games.nodes, (x) => x.name);
       if (m) { ids.nexus = m.domainName; title ||= m.name; }
     })(),
     (async () => {
+      if (wanted && !wanted.has("gamebanana")) return;
       const r = await getJson<{ _aRecords: { _idRow: number; _sName: string }[] }>(`https://gamebanana.com/apiv11/Util/Game/NameMatch?${qs({ _sName: name })}`, o);
       const m = pick(r._aRecords, (x) => x._sName);
       if (m) { ids.gamebanana = String(m._idRow); title ||= m._sName; }
     })(),
     (async () => {
+      if (wanted && !wanted.has("modworkshop")) return;
       const r = await getJson<{ data: { id: number; name: string; mod_count: number }[] }>(`https://api.modworkshop.net/games?${qs({ query: name, limit: 20 })}`, o);
       const m = pick(r.data.filter((x) => x.mod_count > 0), (x) => x.name);
       if (m) { ids.modworkshop = String(m.id); title ||= m.name; }
     })(),
     (async () => {
+      if (wanted && !wanted.has("thunderstore")) return;
       for (let url: string | null = "https://thunderstore.io/api/experimental/community/", i = 0; url && i < 10; i++) {
         const r: { results: { identifier: string; name: string }[]; pagination: { next_link: string | null } } = await getJson(url, o);
         const m = pick(r.results, (x) => x.name);
