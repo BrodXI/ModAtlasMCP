@@ -17,7 +17,7 @@ const slug = (s: string): string => s.replace(/[^\w.-]+/g, "-").replace(/^[-.]+|
 const safeFile = (s: string): string => s.split(/[\\/]/).pop()!.replace(/[<>:"|?*\u0000-\u001f]/g, "_").replace(/^\.+/, "");
 
 /** The only download hosts the .mrpack specification allows. */
-const MRPACK_HOSTS = new Set(["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"]);
+export const MRPACK_HOSTS = new Set(["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"]);
 
 function mrpack(p: Pack): { data: Uint8Array; skipped: ExportResult["skipped"] } {
   const skipped: ExportResult["skipped"] = [];
@@ -30,7 +30,7 @@ function mrpack(p: Pack): { data: Uint8Array; skipped: ExportResult["skipped"] }
     // An entry unsupported on both sides would never install; treat contradictory metadata as "required".
     const env = { client: side(e.clientSide), server: side(e.serverSide) };
     if (env.client === "unsupported" && env.server === "unsupported") env.client = env.server = "required";
-    return [{ path: `mods/${safeFile(f.filename)}`, hashes: { sha1: f.hashes.sha1, sha512: f.hashes.sha512 }, env, downloads: [f.url], fileSize: f.size }];
+    return [{ path: `${e.folder ?? "mods"}/${safeFile(f.filename)}`, hashes: { sha1: f.hashes.sha1, sha512: f.hashes.sha512 }, env, downloads: [f.url], fileSize: f.size }];
   }).sort((a, b) => a.path.localeCompare(b.path));
   const key = { fabric: "fabric-loader", quilt: "quilt-loader", forge: "forge", neoforge: "neoforge" }[p.loader ?? ""];
   if (key && !p.loaderVersion) throw new Error(`the ${p.loader} version could not be looked up; pass loader_version`);
@@ -91,7 +91,7 @@ export function validateExport(format: Format, data: Uint8Array, p: Pack): Expor
       t("modrinth.index.json present", !!z["modrinth.index.json"]);
       const j = JSON.parse(text("modrinth.index.json")) as { formatVersion: number; dependencies: Record<string, string>; files: { path: string; hashes: { sha1: string; sha512: string }; downloads: string[]; fileSize: number; env: object }[] };
       t("format version 1 with Minecraft and loader versions", j.formatVersion === 1 && !!j.dependencies.minecraft && Object.keys(j.dependencies).length === (p.loader ? 2 : 1));
-      t("every path is unique and stays inside mods/", new Set(j.files.map((f) => f.path.toLowerCase())).size === j.files.length && j.files.every((f) => /^mods\/[^/\\]+\.(jar|zip)$/i.test(f.path) && !f.path.includes("..")));
+      t("every path is unique and stays inside mods/, resourcepacks/ or shaderpacks/", new Set(j.files.map((f) => f.path.toLowerCase())).size === j.files.length && j.files.every((f) => /^(?:mods|resourcepacks|shaderpacks)\/[^/\\]+\.(jar|zip)$/i.test(f.path) && !f.path.includes("..")));
       t("every file has sha1, sha512, size and an https link", j.files.every((f) => /^[0-9a-f]{40}$/.test(f.hashes.sha1) && /^[0-9a-f]{128}$/.test(f.hashes.sha512) && f.fileSize > 0 && f.downloads.every((d) => d.startsWith("https://"))));
       t("all links use hosts the .mrpack specification allows", j.files.every((f) => f.downloads.every((d) => MRPACK_HOSTS.has(new URL(d).hostname))));
     } else if (format === "r2modman") {

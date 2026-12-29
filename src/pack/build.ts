@@ -3,7 +3,7 @@ import { PROVIDERS, parseUid } from "../providers/index.ts";
 import { modrinthProjects } from "../providers/modrinth.ts";
 import { store } from "../db.ts";
 import type { ModRecord, VersionRecord } from "../types.ts";
-import { analyse, verdict, type Finding, type Item } from "../analysis/compat.ts";
+import { analyse, drawn, verdict, type Finding, type Item } from "../analysis/compat.ts";
 import { inspectUrl } from "../analysis/inspect.ts";
 import { allowedDownload } from "../analysis/zip.ts";
 import { parseRequest } from "../discovery/concepts.ts";
@@ -63,10 +63,12 @@ const CONTENT = /^(adventure|mobs|magic|technology|equipment|worldgen|food|minig
 const systems = (m: ModRecord): string[] => COMPANION.test(m.name) ? [] : EXCLUSIVE.filter(([, re]) => re.test(`${m.name}. ${m.summary}`)).map(([n]) => n);
 const sig = (m: ModRecord): Set<string> => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
 
+/** The instance folder a release belongs in when it is not a mod. */
+export const contentFolder = (v: VersionRecord): "resourcepacks" | "shaderpacks" | null => (!drawn(v.loaders) ? null : v.loaders.includes("minecraft") ? "resourcepacks" : "shaderpacks");
 /** Versions usable for the target, best first: stable releases beat newer betas, then newest wins. */
 export function usableVersions(v: readonly VersionRecord[], gameVersion: string | null, loader: string | null): VersionRecord[] {
   const chan = { release: 0, unknown: 0, beta: 1, alpha: 2 };
-  return v.filter((x) => (!gameVersion || !x.gameVersions.length || declares(x.gameVersions, gameVersion)) && (!loader || !x.loaders.length || x.loaders.includes(loader) || (loader === "quilt" && x.loaders.includes("fabric"))))
+  return v.filter((x) => (!gameVersion || !x.gameVersions.length || declares(x.gameVersions, gameVersion)) && (!loader || !x.loaders.length || drawn(x.loaders) || x.loaders.includes(loader) || (loader === "quilt" && x.loaders.includes("fabric"))))
     .map((x, i) => ({ x, i })).sort((a, b) => chan[a.x.channel] - chan[b.x.channel] || (loader === "quilt" ? Number(b.x.loaders.includes("quilt")) - Number(a.x.loaders.includes("quilt")) : 0) || a.i - b.i).map((e) => e.x);
 }
 const versionsOf = async (uid: string, signal?: AbortSignal): Promise<VersionRecord[]> => {
@@ -154,7 +156,7 @@ export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; c
     return {
       uid, name: m?.name ?? uid, author: m?.author ?? null, provider: parseUid(uid).provider.id, url: m?.url ?? "", kind: m?.kind ?? "mod", role: r?.role ?? "dependency", category: r?.category ?? null,
       version: { id: v.id, version: v.version, publishedAt: v.publishedAt, file: v.files.find((f) => f.primary) ?? v.files[0] ?? null, latest: newest.get(uid) === v.id }, dependsOn: deps(uid), requiredBy: [...(sol.requiredBy.get(uid) ?? [])],
-      clientSide: m?.clientSide ?? null, serverSide: m?.serverSide ?? null, score: r?.ranked?.score.total ?? null, confidence: r?.ranked?.score.confidence ?? null, reasons: [...(r?.ranked?.score.reasons ?? []), ...sol.diagnostics.filter((d) => d.uid === uid).map((d) => d.kind + ": " + d.detail)], ...(modIds ? { modIds } : {}), ...(maps ? { maps } : {}),
+      clientSide: m?.clientSide ?? null, serverSide: m?.serverSide ?? null, score: r?.ranked?.score.total ?? null, confidence: r?.ranked?.score.confidence ?? null, reasons: [...(r?.ranked?.score.reasons ?? []), ...sol.diagnostics.filter((d) => d.uid === uid).map((d) => d.kind + ": " + d.detail)], ...(modIds ? { modIds } : {}), ...(maps ? { maps } : {}), ...(contentFolder(v) ? { folder: contentFolder(v)! } : {}),
     };
   });
   return { entries, dropped: sol.dropped, external: sol.external, versions: sol.chosen, mods };
@@ -222,7 +224,7 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   const lists = await mapPool(cats, 3, async (c) => {
     const r = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8000, providers: from, ...(o.signal ? { signal: o.signal } : {}) });
     say(`searched "${c.name}"`, ++searched, cats.length);
-    const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf && !(multiplayer && NO_MULTIPLAYER.test(`${x.mod.name}. ${x.mod.summary}. ${x.mod.body ?? ""}`))
+    const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf && /^(mod|undefined)$/.test(String(x.mod.extra.projectType)) && !(multiplayer && NO_MULTIPLAYER.test(`${x.mod.name}. ${x.mod.summary}. ${x.mod.body ?? ""}`))
       && (wants(NOISE) || !NOISE.test(`${x.mod.name}. ${x.mod.summary}`)) && (x.mod.downloads === null || x.mod.downloads >= minDl));
     // A mod that serves several parts of the experience is worth more to the pack than one that echoes a single word.
     if (!FOUNDATION.test(c.name)) for (const x of pool) x.score.total = Math.round((x.score.total + Math.min(3, Math.max(0, fits(x.mod).matched.filter((g) => !GENERIC.has(g) && g !== CONDITION).length - 1)) * 4) * 10) / 10;

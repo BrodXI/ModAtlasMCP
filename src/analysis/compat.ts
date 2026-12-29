@@ -18,6 +18,9 @@ const LOADER_IDS: Record<string, string[]> = { fabric: ["fabricloader", "fabric-
 
 export interface CompatOptions { game: GameDef; gameVersion?: string | null; loader?: string | null; loaderVersion?: string | null; names?: (uid: string) => string }
 
+/** Resource packs and shaders name the program that draws them, not a mod loader, so a mod loader never rules them out. */
+const DRAWN_BY = new Set(["minecraft", "vanilla", "iris", "optifine", "canvas"]);
+export const drawn = (loaders: readonly string[]): boolean => loaders.length > 0 && loaders.every((l) => DRAWN_BY.has(l));
 export function analyse(items: readonly Item[], o: CompatOptions): Finding[] {
   const out: Finding[] = [];
   const name = (u: string): string => items.find((i) => i.uid === u)?.mod.name ?? o.names?.(u) ?? u;
@@ -35,7 +38,7 @@ export function analyse(items: readonly Item[], o: CompatOptions): Finding[] {
     const v = i.version;
     const gv = v?.gameVersions.length ? v.gameVersions : i.mod.gameVersions, ld = v?.loaders.length ? v.loaders : i.mod.loaders;
     if (o.gameVersion && gv.length && !declares(gv, o.gameVersion)) add("likely", "game-version", [i.uid], `${i.mod.name} does not declare ${o.game.name} ${o.gameVersion} (declares ${gv.slice(-4).join(", ")})`, "version metadata");
-    if (o.loader && ld.length && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric"))) add("confirmed", "loader", [i.uid], `${i.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata");
+    if (o.loader && ld.length && !drawn(ld) && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric"))) add("confirmed", "loader", [i.uid], `${i.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata");
     if (i.version?.unread) add("unknown", "dependencies-unread", [i.uid], `${i.mod.name}: its requirements could not be read this time. Check its page, or audit the pack later`, i.mod.url);
     if (i.mod.deprecated) add("unknown", "deprecated", [i.uid], `${i.mod.name} is marked deprecated or discontinued by its author, so nobody is likely to fix future breakage`, i.mod.url);
   }
