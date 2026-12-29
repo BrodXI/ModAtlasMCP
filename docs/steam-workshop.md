@@ -36,3 +36,5 @@ Baseline is main at 3b3f84d.
 | Required items when a collection is imported | no import | read until Steam refuses (20 pages per window) |
 
 Timings are single runs before the page pace was lowered from 1 to 0.3 a second, so large reads are now slower. Neither of the two test collections is returned by the keyless collection API, so both depend on their public pages and cannot be opened while Steam is refusing page reads. The final bundle smoke test ran during such a refusal: it listed 12 tools and imported "ArcCW Official Collection" (15 items, requirements unread), and both page-only collections returned a rate limit error.
+
+Retest on the combined bundle at 20:13 UTC, once the limit had cleared: both collections (3704649846 and 3850430107) opened through `inspect collection`.

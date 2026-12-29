@@ -17,7 +17,15 @@ Live results depend on the sites and the network on the day. All runs used no cr
 The p95 rows are the first GTA5-Mods search while its index is still being crawled. Its warm p95 is worse: the wait was lengthened to 8 s so that a named mod can be looked up directly. Raw: `results/upgrade/`.
 
 ### Search engine
-@ENGINE@
+22 questions over MCP (`node scripts/bench/engine-live.ts [--root <checkout>]`), cold.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Right first answer | 18/22 | 22/22 |
+| Latency p50 / p95 (ms) | 722 / 13542 | 220 / 5095 |
+| Response size p50 / total (bytes) | 1608 / 30550 | 1608 / 33465 |
+
+Latency varies with site response; single runs. The larger total is mostly authors that Steam results now carry. Raw: `results/upgrade/search-*.json`.
 
 ### Thunderstore sync (recorded catalogues, network excluded)
 | Game, scenario | Time before → after (ms) | Peak memory (MB) | Downloaded (MB) |
