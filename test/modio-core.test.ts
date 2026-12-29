@@ -155,3 +155,31 @@ test("shared MCP options cannot turn unsupported caller constraints into false-p
    await assert.rejects(()=>api.inspect(opts as Parameters<typeof api.inspect>[0],{}),/Unsupported filter/);
  }assert.equal(calls.length,0);
 });
+
+test("provider adapter authenticates against mock, stores only a public summary, supports offline lookup, evicts a freshly denied resource",async()=>{
+ const {modio}=await import("../src/providers/modio.ts");const {GAMES}=await import("../src/games.ts");const {clearModioPublicHistory}=await import("../src/providers/modio-keyless.ts");
+ const g=GAMES.find(x=>x.key==="bonelab")!, previous=globalThis.fetch, keys=["MODIO_API_KEY","MODIO_ACCESS_TOKEN","MODIO_API_ORIGIN"] as const;
+ const saved=keys.map(k=>process.env[k]);const captured:string[]=[];let state:"public"|"blocked"="public";
+ try{
+   clearModioPublicHistory();delete process.env.MODIO_ACCESS_TOKEN;process.env.MODIO_API_KEY="f".repeat(32);process.env.MODIO_API_ORIGIN="https://u-1234.modapi.io";
+   globalThis.fetch=async(input,init)=>{
+     const u=new URL(String(input)),h=new Headers(init?.headers);assert.equal(u.origin,"https://u-1234.modapi.io");
+     assert.equal(init?.method??"GET","GET");assert.ok(u.searchParams.has("api_key")||h.has("authorization"));
+     captured.push(u.pathname);const payload=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});
+     if(u.pathname==="/v1/games")return payload(env([game],Number(u.searchParams.get("_limit"))));
+     if(u.pathname==="/v1/games/7")return payload(game);
+     if(u.pathname==="/v1/games/7/mods/55" && state==="blocked")return payload({error:{message:"fixture omitted"}},403);
+     if(u.pathname==="/v1/games/7/mods")return payload(env([{...mod,description_plaintext:"Uncached detail body."}],Number(u.searchParams.get("_limit"))));
+     throw Error("unexpected mock route");
+   };
+   const live=await modio.search({text:"Forest Light",limit:5},g,{});assert.equal(live[0]?.uid,"modio:7/55");assert.equal(live[0]?.body,"Uncached detail body.");
+   const count=captured.length;assert.equal(count,2);delete process.env.MODIO_API_KEY;
+   const offline=await modio.search({text:"Forest Light",limit:5},g,{});assert.equal(offline[0]?.extra.discoveryCoverage,"partial");assert.equal(offline[0]?.body,null);
+   const detail=await modio.get("https://mod.io/g/bonelab/m/forest-light?portal=steam",{});assert.equal(detail.id,"7/55");assert.equal(detail.extra.discoverySource,"modio-local-public");
+   await assert.rejects(()=>modio.versions("7/55",{}),/summaries only|versions|live/i);assert.equal(captured.length,count,"offline paths must be genuinely offline");
+   process.env.MODIO_ACCESS_TOKEN="fixture-only-read-token";state="blocked";
+   await assert.rejects(()=>modio.get("7/55",{}),(e:unknown)=>e instanceof ProviderError && e.status===403);
+   delete process.env.MODIO_ACCESS_TOKEN;await assert.rejects(()=>modio.get("7/55",{}),/no matching public snapshot/i);
+   await assert.rejects(()=>modio.search({text:"Forest Light",limit:5},g,{}),/no matching public snapshot/i);
+ }finally {globalThis.fetch=previous;keys.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i]});clearModioPublicHistory();}
+});
