@@ -136,3 +136,12 @@ test("an empty answer says whether providers were actually searched", async () =
       assert.match(t, /does not show the mod is missing/);
     });
 });
+
+test("a request naming two subjects keeps listings covering one, labelled, when none covers both", async () => {
+  await withProvider("thunderstore", async () => [mod("thunderstore", "bonelab", "a/b", "Torch Pack", { summary: "A flashlight for BONELAB" }), mod("thunderstore", "bonelab", "a/c", "Fusion Lobby", { summary: "Multiplayer tools" })], async () => {
+    const r = await find("bonelab", "thunderstore", "dark forest map with a flashlight", "search");
+    assert.deepEqual(r.results.map((x) => x.mod.name), ["Torch Pack"]);
+    assert.match(r.results[0]!.score.warnings[0]!, /dark forest/);
+    assert.match(r.notes.join(), /only some of it/);
+  });
+});

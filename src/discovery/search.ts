@@ -352,7 +352,19 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   let ranked = rank(entries);
   // A popular multiplayer framework cannot answer a request for a flashlight. Keep partial
   // evidence (clearly labelled), but never present unrelated topic-only results as a match.
-  if (ctx.focus?.length) ranked = ranked.filter((r) => ctx.focus!.every((f) => matchFocus(r.mod,f) > 0));
+  if (ctx.focus?.length) {
+    const all = ranked;
+    ranked = all.filter((r) => ctx.focus!.every((f) => matchFocus(r.mod,f) > 0));
+    // A request naming several subjects may have no single answer. Listings covering some of them
+    // are still evidence, as long as each one says what it lacks.
+    if (!ranked.length && ctx.focus.length > 1) {
+      ranked = all.flatMap((r) => {
+        const missing = ctx.focus!.filter((f) => matchFocus(r.mod,f) === 0).map((f) => f.label);
+        return missing.length < ctx.focus!.length ? [{ ...r, score: { ...r.score, warnings: [`nothing in the listing about: ${missing.join(", ")}`, ...r.score.warnings] } }] : [];
+      });
+      if (ranked.length) notes.push("No single listing covers every part of the request; these cover only some of it.");
+    }
+  }
   if (!ranked.length && ctx.focus?.length) notes.push("No candidates describe the requested subject in the available listings.");
   const n = o.enrich ?? 0;
   if (n > 0 && ranked.length) {
