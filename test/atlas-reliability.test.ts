@@ -162,3 +162,16 @@ test("conditional public response revalidation touches an ETag but expiry plus n
   await delay(5);assert.equal((await getText(url,{ttl:1,retries:0})).text,"v2");
   await assert.rejects(getText(url,{ttl:1,retries:0}),error("down",503));
 });
+
+test("generic mod.io rows/versions cannot outlive or override the provider's own permission-checked history",()=>{
+  const db=store();
+  const mod=record({provider:"modio",id:"42/666",game:"bonelab",name:"RetiredNomadFixture",url:"https://mod.io/g/bonelab/m/former"});
+  assert.equal(db.putMods([mod]),0); db.putVersions(mod.uid,[]);assert.equal(db.getVersions(mod.uid),null);
+  const old=record({provider:"modrinth",id:"old-hidden",game:"bonelab",name:mod.name,url:"https://example.invalid"});
+  assert.equal(db.putMods([old]),1);db.q("UPDATE mods SET uid=?,provider=? WHERE uid=?").run(mod.uid,mod.provider,old.uid);
+  assert.equal(db.getMod(mod.uid),null);
+  assert.equal(db.count("modio"),0);assert.equal(db.searchName(mod.name,{}).length,0);
+  assert.equal(db.searchText([mod.name],{providers:["modio"]}).length,0);assert.equal(db.sameName(mod.name,mod.game).length,0);
+  assert.equal(db.prune("modio","bonelab",Infinity),0);
+  assert.ok(db.q("SELECT 1 FROM mods WHERE uid=?").get(mod.uid),"user legacy record is preserved");
+});
