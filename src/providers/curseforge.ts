@@ -1,75 +1,71 @@
-import type { Dependency, ModRecord, VersionRecord } from "../types.ts";
+import type { ProviderQuery, ModRecord, VersionRecord } from "../types.ts";
 import { ProviderError } from "../types.ts";
 import { getCredential } from "../credentials.ts";
 import type { GameDef } from "../games.ts";
-import { getJson, qs } from "../util/http.ts";
-import { plain } from "../util/text.ts";
-import { iso, record, repoLink, saysDiscontinued, type Ctx, type Provider } from "./base.ts";
+import type { Ctx, Provider } from "./base.ts";
+import { cfChangelog, cfFiles, cfProject, cfSearch, discoverCurseforgeGame, validateCurseforgeCredential } from "./curseforge-api.ts";
+import { getCurseForgeKeyless, searchCurseForgeKeyless, versionsCurseForgeKeyless } from "./curseforge-keyless.ts";
+export { curseforgeRead, discoverCurseforgeGame, validateCurseforgeCredential } from "./curseforge-api.ts";
 
-const API = "https://api.curseforge.com/v1";
-const LOADER_IDS: Record<string, number> = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 };
-const REL: Record<number, Dependency["kind"]> = { 1: "embedded", 2: "optional", 3: "required", 4: "optional", 5: "incompatible", 6: "embedded" };
-interface CfFile { id: number; displayName: string; fileName: string; fileDate: string; releaseType: number; gameVersions: string[]; downloadCount: number; fileLength: number; downloadUrl: string | null; hashes: { value: string; algo: number }[]; dependencies: { modId: number; relationType: number }[] }
-interface CfMod { id: number; gameId: number; name: string; slug: string; summary: string; links: { websiteUrl: string; sourceUrl: string | null }; downloadCount: number; thumbsUpCount?: number; categories: { name: string }[]; authors: { name: string }[]; dateCreated: string; dateModified: string; dateReleased: string; isAvailable: boolean; allowModDistribution: boolean | null; latestFilesIndexes: { gameVersion: string; modLoader?: number }[] }
-
-function call<T>(path: string, ttl: number, ctx: Ctx): Promise<T> {
-  const key = getCredential("curseforge");
-  if (!key) return Promise.reject(new ProviderError("auth", "CurseForge needs a free API key (console.curseforge.com)"));
-  return getJson<T>(`${API}${path}`, { headers: { "x-api-key": key }, vary: "key", ttl, ...ctx });
+async function gameId(g:GameDef,ctx:Ctx){
+  if(g.key==="minecraft")return 432;
+  const id=g.ids.curseforge;if(id&&/^\d+$/.test(id))return Number(id);
+  const match=await discoverCurseforgeGame(id||g.name,ctx);
+  if(!match)throw new ProviderError("not_found","CurseForge does not list this game for the configured API key.");
+  return Number(match.id);
 }
-async function gameIdOf(game: GameDef, ctx: Ctx): Promise<number> {
-  if (game.key === "minecraft") return 432;
-  const r = await call<{ data: { id: number; slug: string }[] }>("/games?pageSize=50", 7 * 864e5, ctx);
-  const m = r.data.find((x) => x.slug === game.ids.curseforge);
-  if (!m) throw new ProviderError("not_found", `CurseForge does not list ${game.name}`);
-  return m.id;
+type CFQuery=ProviderQuery & {classId?:string;category?:string;providerSort?:string};
+async function projectId(id:string,ctx:Ctx){
+  if(/^\d+$/.test(id))return id;
+  return (await getCurseForgeKeyless(id,ctx)).id;
 }
-const names = Object.fromEntries(Object.entries(LOADER_IDS).map(([k, v]) => [v, k]));
-const toRecord = (m: CfMod, body: string | null): ModRecord =>
-  record({
-    provider: "curseforge", id: String(m.id), game: m.gameId === 432 ? "minecraft" : null, name: m.name, author: m.authors[0]?.name ?? null, summary: m.summary, body, url: m.links.websiteUrl, sourceUrl: repoLink(m.links.sourceUrl),
-    tags: m.categories.map((c) => c.name), downloads: m.downloadCount, likes: m.thumbsUpCount ?? null, createdAt: iso(m.dateCreated), updatedAt: iso(m.dateReleased ?? m.dateModified),
-    gameVersions: [...new Set(m.latestFilesIndexes.map((f) => f.gameVersion))], loaders: [...new Set(m.latestFilesIndexes.flatMap((f) => names[f.modLoader ?? 0] ?? []))],
-    deprecated: !m.isAvailable || saysDiscontinued(m.summary), extra: { slug: m.slug, allowDistribution: m.allowModDistribution },
-  });
-const HASH: Record<number, string> = { 1: "sha1", 2: "md5" };
-const toVersion = (f: CfFile): VersionRecord => ({
-  id: String(f.id), version: f.displayName, publishedAt: iso(f.fileDate), channel: ({ 1: "release", 2: "beta", 3: "alpha" } as const)[f.releaseType as 1] ?? "unknown",
-  gameVersions: f.gameVersions.filter((v) => /^\d/.test(v)), loaders: f.gameVersions.map((v) => v.toLowerCase()).filter((v) => v in LOADER_IDS),
-  dependencies: f.dependencies.map((d) => ({ uid: `curseforge:${d.modId}`, name: String(d.modId), kind: REL[d.relationType] ?? "optional", range: null })),
-  files: [{ filename: f.fileName, url: f.downloadUrl, size: f.fileLength, hashes: Object.fromEntries(f.hashes.flatMap((h) => (HASH[h.algo] ? [[HASH[h.algo]!, h.value]] : []))), primary: true }], downloads: f.downloadCount, changelog: null,
-});
-interface Widget { id: number; title: string; summary: string; description: string; game: string; type: string; urls: { curseforge: string; project: string; }; created_at: string; downloads: { total: number }; categories: string[]; members: { username: string }[]; files: { id: number; display: string; name: string; type: string; versions: string[]; filesize: number; downloads: number; uploaded_at: string }[] }
-/** CFWidget mirrors public project pages without a key; it can look projects up but cannot search. */
-const widget = (id: string, ctx: Ctx): Promise<Widget> => getJson<Widget>(`https://api.cfwidget.com/${encodeURIComponent(id)}`, { ttl: 6 * 3600_000, ...ctx });
-
+async function fallback<T>(e:unknown,ctx:Ctx,readPublic:(reason:string)=>Promise<T>):Promise<T>{
+  if(!(e instanceof ProviderError)||ctx.signal?.aborted)throw e;
+  if(e.kind==="auth"){
+    // Never evade an individual project's refusal. Only switch to the public route on globally rejected credentials.
+    let rejected=false;try{rejected=(await validateCurseforgeCredential(ctx)).status==="rejected";}catch{ctx.signal?.throwIfAborted();}
+    if(!rejected)throw e;
+  }else if(!["down","timeout","rate_limit"].includes(e.kind))throw e;
+  try{return await readPublic(e.kind);}catch{ctx.signal?.throwIfAborted();throw e;}
+}
+function fallbackMod(m:ModRecord,reason:string):ModRecord{
+  return {...m,extra:{...m.extra,discoveryCoverage:m.extra.discoveryCoverage==="stale"?"stale":"partial",
+    discoveryNote:"Official CurseForge Core "+reason+"; using limited public metadata. "+String(m.extra.discoveryNote??"")}};
+}
+function fallbackVersion(v:VersionRecord,reason:string){return {...v,unread:true,discoveryCoverage:"partial",discoveryNote:"Official CurseForge Core "+reason+"; public file list only, dependencies unknown."};}
 export const curseforge: Provider = {
-  id: "curseforge", label: "CurseForge", auth: "required", credential: "curseforge",
-  coverage: "Search and dependencies need a free API key. Without one, single projects can still be looked up by numeric id through CFWidget.",
-  async search(q, game, ctx) {
-    const gid = await gameIdOf(game, ctx);
-    const r = await call<{ data: CfMod[] }>(`/mods/search?${qs({ gameId: gid, ...(gid === 432 ? { classId: 6 } : {}), searchFilter: q.text, gameVersion: q.gameVersion, modLoaderType: q.loader ? LOADER_IDS[q.loader] : null, sortField: q.sort === "updated" ? 3 : q.sort === "downloads" ? 6 : 1, sortOrder: "desc", pageSize: Math.min(q.limit, 50), index: ((q.page ?? 1) - 1) * q.limit })}`, 1800_000, ctx);
-    return r.data.map((m) => ({ ...toRecord(m, null), game: game.key }));
+  id:"curseforge",label:"CurseForge",auth:"optional",credential:"curseforge",
+  coverage:"Official catalog and file relationships need an approved key. Keyless lookup and limited discovery use public sources and report coverage.",
+  async search(q:CFQuery,game,ctx){
+    if(!getCredential("curseforge"))return searchCurseForgeKeyless(q,game,ctx);
+    try{
+      const gid=await gameId(game,ctx);
+      const r=await cfSearch({gameId:gid,query:q.text,gameVersion:q.gameVersion,loader:q.gameVersion?q.loader:undefined,
+        classId:q.classId??(gid===432&&!q.category?6:undefined),category:q.category,
+        sort:q.providerSort??(q.sort==="updated"?"lastUpdated":q.sort==="downloads"?"totalDownloads":"featured"),
+        page:q.page??1,pageSize:Math.min(50,q.limit)},ctx);
+      const localLoader=!q.gameVersion&&q.loader?q.loader.toLowerCase():null;
+      const items=localLoader?r.items.filter(m=>m.loaders.includes(localLoader)):r.items;
+      if(localLoader&&!items.length)throw new ProviderError("unsupported","No matching loader in this CurseForge result page. Supply a game version for catalog-level loader filtering.");
+      return items.map(m=>({...m,game:game.key,...(localLoader?{extra:{...m.extra,discoveryCoverage:"partial",discoveryNote:"Loader checked on latest files of this result page; add a game version to filter the full catalog."}}:{})}));
+    }catch(e){return fallback(e,ctx,async reason=>{
+      const rows=await searchCurseForgeKeyless(q,game,ctx);if(!rows.length)throw e;
+      return rows.map(m=>fallbackMod(m,reason));});}
   },
-  async get(id, ctx) {
-    if (!getCredential("curseforge")) {
-      const w = await widget(id, ctx);
-      return record({ provider: "curseforge", id: String(w.id), game: w.game === "minecraft" ? "minecraft" : null, name: w.title, author: w.members?.[0]?.username ?? null, summary: w.summary, body: plain(w.description, 60_000), url: w.urls.curseforge, sourceUrl: repoLink(w.description), tags: w.categories ?? [], downloads: w.downloads?.total ?? null, createdAt: iso(w.created_at), updatedAt: iso(w.files?.[0]?.uploaded_at), extra: { via: "cfwidget" } });
-    }
-    const [m, d] = await Promise.all([call<{ data: CfMod }>(`/mods/${id}`, 6 * 3600_000, ctx), call<{ data: string }>(`/mods/${id}/description`, 6 * 3600_000, ctx).catch(() => null)]);
-    return toRecord(m.data, plain(d?.data ?? "", 60_000) || null);
+  async get(id,ctx){
+    if(!getCredential("curseforge"))return getCurseForgeKeyless(id,ctx);
+    try{return await cfProject(await projectId(id,ctx),ctx);}
+    catch(e){return fallback(e,ctx,async reason=>fallbackMod(await getCurseForgeKeyless(id,ctx),reason));}
   },
-  async versions(id, ctx) {
-    if (!getCredential("curseforge")) {
-      const w = await widget(id, ctx);
-      return [...w.files].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)).map((f) => ({ id: String(f.id), version: f.display, publishedAt: iso(f.uploaded_at), channel: (["release", "beta", "alpha"].includes(f.type) ? f.type : "unknown") as VersionRecord["channel"], gameVersions: f.versions.filter((v) => /^\d/.test(v)), loaders: f.versions.map((v) => v.toLowerCase()).filter((v) => v in LOADER_IDS), dependencies: [], unread: true, files: [{ filename: f.name, url: null, size: f.filesize, hashes: {}, primary: true }], downloads: f.downloads, changelog: null }));
-    }
-    const r = await call<{ data: CfFile[] }>(`/mods/${id}/files?pageSize=50`, 3600_000, ctx);
-    return r.data.map(toVersion);
+  async versions(id,ctx){
+    if(!getCredential("curseforge"))return versionsCurseForgeKeyless(id,ctx);
+    try{const r=await cfFiles({projectId:await projectId(id,ctx),pageSize:50},ctx);return r.items.map(f=>f.version);}
+    catch(e){return fallback(e,ctx,async reason=>{const rows=await versionsCurseForgeKeyless(id,ctx);if(!rows.length)throw e;return rows.map(v=>fallbackVersion(v,reason));});}
   },
-  async changelog(id, ctx) {
-    const v = (await this.versions(id, ctx))[0];
-    if (!v) return null;
-    return plain((await call<{ data: string }>(`/mods/${id}/files/${v.id}/changelog`, 864e5, ctx)).data, 8000) || null;
+  async changelog(id,ctx){
+    if(!getCredential("curseforge"))throw new ProviderError("auth","CurseForge changelogs require the official API key.");
+    const m=await cfProject(await projectId(id,ctx),ctx,false);
+    if(typeof m.extra.mainFileId==="number"&&m.extra.mainFileId>0)return cfChangelog(m.id,m.extra.mainFileId,ctx);
+    const f=(await cfFiles({projectId:m.id,pageSize:1},ctx)).items[0];return f?cfChangelog(m.id,f.version.id,ctx):null;
   },
 };
