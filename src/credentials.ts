@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { subDir } from "./util/paths.ts";
 
@@ -31,10 +32,30 @@ const PROTECT = "Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64
 const UNPROTECT = PROTECT.replace("::Protect(", "::Unprotect(");
 
 const cache = new Map<string, string | null>();
+let modioStamp = "";
+function stamp(): string {
+  // Detect replacement/removal by a separate CLI without invoking a keychain for each search.
+  for (const ext of ["dpapi", "ref"]) {
+    const file = path("modio", ext), st = statSync(file, { throwIfNoEntry: false, bigint: true });
+    if (st) return file + st.ino + ":" + st.mtimeNs;
+  }
+  return path("modio", "absent");
+}
+function writePrivate(file: string, value: string): void {
+  const tmp = file + "." + randomUUID();
+  try {
+    writeFileSync(tmp, value, { flag: "wx", mode: 0o600 });
+    renameSync(tmp, file);
+  } finally { rmSync(tmp, { force: true }); }
+}
+function environment(id: CredentialId): string | undefined {
+  return (id === "modio" ? process.env.MODIO_ACCESS_TOKEN?.trim() : undefined) || process.env[CREDENTIALS[id].env]?.trim();
+}
 
 export function getCredential(id: CredentialId): string | null {
-  const env = process.env[CREDENTIALS[id].env];
+  const env = environment(id);
   if (env) return env.trim();
+  if (id === "modio") { const mark = stamp(); if (mark !== modioStamp) { cache.delete(id); modioStamp = mark; } }
   if (cache.has(id)) return cache.get(id)!;
   const v = read(id);
   cache.set(id, v);
@@ -43,7 +64,7 @@ export function getCredential(id: CredentialId): string | null {
 function read(id: string): string | null {
   try {
     if (existsSync(path(id, "dpapi"))) return Buffer.from(run("powershell.exe", [...PS, UNPROTECT], readFileSync(path(id, "dpapi"), "utf8")).trim(), "base64").toString("utf8");
-    if (existsSync(path(id, "plain"))) return readFileSync(path(id, "plain"), "utf8").trim() || null;
+    if (id !== "modio" && existsSync(path(id, "plain"))) return readFileSync(path(id, "plain"), "utf8").trim() || null;
     // The marker file avoids asking the OS keychain about keys that were never stored.
     if (!existsSync(path(id, "ref"))) return null;
     if (process.platform === "darwin") return run("security", ["find-generic-password", "-s", "mod-atlas", "-a", id, "-w"]).trim() || null;
@@ -56,19 +77,28 @@ function read(id: string): string | null {
 export function setCredential(id: CredentialId, value: string): string {
   const v = value.trim();
   if (!v || /[\r\n\0]/.test(v)) throw new Error("empty or malformed credential");
-  removeCredential(id);
+  // Do not discard a working mod.io secret before a replacement is securely stored.
+  if (id !== "modio") removeCredential(id);
   cache.delete(id);
   if (process.platform === "win32") {
-    writeFileSync(path(id, "dpapi"), run("powershell.exe", [...PS, PROTECT], Buffer.from(v, "utf8").toString("base64")).trim());
+    writePrivate(path(id, "dpapi"), run("powershell.exe", [...PS, PROTECT], Buffer.from(v, "utf8").toString("base64")).trim());
+    rmSync(path(id, "plain"), { force: true });
     return "Windows DPAPI (current user)";
   }
   try {
     if (process.platform === "darwin") run("security", ["-i"], `add-generic-password -U -s mod-atlas -a ${id} -w "${v.replace(/["\\]/g, "\\$&")}"\n`);
     else run("secret-tool", ["store", "--label=Mod Atlas", "service", "mod-atlas", "account", id], v);
-    writeFileSync(path(id, "ref"), "");
-    if (read(id) === v) return process.platform === "darwin" ? "macOS Keychain" : "Secret Service";
+    writePrivate(path(id, "ref"), randomUUID());
+    if (read(id) === v) {
+      rmSync(path(id, "plain"), { force: true });
+      return process.platform === "darwin" ? "macOS Keychain" : "Secret Service";
+    }
+    if (id === "modio") throw new Error("OS credential store did not confirm save");
     rmSync(path(id, "ref"), { force: true });
-  } catch { /* no usable keychain; fall through */ }
+  } catch {
+    if (id === "modio") throw new Error("mod.io requires an available OS credential store; use an environment variable for an ephemeral session");
+    // Other providers preserve their legacy fallback.
+  }
   rmSync(path(id, "ref"), { force: true });
   writeFileSync(path(id, "plain"), v, { mode: 0o600 });
   chmodSync(path(id, "plain"), 0o600);
@@ -79,12 +109,14 @@ export function removeCredential(id: CredentialId): void {
     try {
       if (process.platform === "darwin") run("security", ["delete-generic-password", "-s", "mod-atlas", "-a", id]);
       else run("secret-tool", ["clear", "service", "mod-atlas", "account", id]);
-    } catch { /* already gone */ }
+    } catch {
+      if (id === "modio") throw new Error("OS credential store could not confirm mod.io credential removal");
+    }
   }
   for (const e of ["dpapi", "plain", "ref"]) rmSync(path(id, e), { force: true });
   cache.delete(id);
 }
 export function credentialSource(id: CredentialId): "environment" | "stored" | "missing" {
-  if (process.env[CREDENTIALS[id].env]) return "environment";
+  if (environment(id)) return "environment";
   return getCredential(id) ? "stored" : "missing";
 }
