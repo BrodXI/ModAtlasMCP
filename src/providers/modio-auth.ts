@@ -119,7 +119,11 @@ export async function requestModioEmailCode(opts: {gameId: number; apiKey: strin
   const origin = gameOrigin(opts.gameId), key = opts.apiKey, email = opts.email;
   function endpoint(step: "emailrequest" | "emailexchange") { const u = new URL("/v1/oauth/" + step, origin); u.searchParams.set("api_key", key); return u; }
   const sent = await exchange(endpoint("emailrequest"), new URLSearchParams({ email }), signal);
-  if (sent.code !== 200 || sent.success !== true) throw new ProviderError("bad_response", "mod.io did not confirm the email request.");
+  // REST's documented Message Object is HTTP 200 with {code:201,message:...}; newer
+  // envelopes can also carry success:true. Never return provider text: it may echo the email.
+  if (![200, 201].includes(Number(sent.code)) || sent.success === false ||
+    !(sent.success === true || (typeof sent.message === "string" && sent.message.trim().length > 0)))
+    throw new ProviderError("bad_response", "mod.io did not confirm the email request.");
   const started = now(); let used = false;
   return { async exchange(code: string, signal?: AbortSignal): Promise<{stored: true; expiresAt: number}> {
     if (used || now()-started >= 600) throw authError("This local sign-in session ended. Request a new code.");

@@ -143,3 +143,12 @@ test("an authoritative restriction drops only that game's public history", () =>
   forgetPublicModioGame(23); assert.throws(()=>keylessModioGet(a.id)); assert.equal(keylessModioGet(b.id).id,"231/8");
   forgetPublicModioGame("other"); assert.throws(()=>keylessModioGet(b.id));
 });
+
+test("email request accepts the official code:201 Message Object without exposing its email, and rejects explicit failure", async()=>{
+  const opts={gameId:23,apiKey:key,email:"fixture@example.invalid",consent:true as const};
+  globalThis.fetch=async()=>respond({code:201,message:"Enter the code delivered to "+opts.email});
+  const handle=await requestModioEmailCode(opts);
+  assert.equal(typeof handle.exchange,"function"); assert(!JSON.stringify(handle).includes(opts.email));
+  globalThis.fetch=async()=>respond({code:201,success:false,message:opts.email});
+  await assert.rejects(()=>requestModioEmailCode(opts),(e:Error)=>e.message.includes("not confirm")&&!e.message.includes(opts.email));
+});
