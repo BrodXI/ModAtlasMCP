@@ -20,7 +20,7 @@ import { exportPack } from "./pack/export.ts";
 import { listPacks, loadPack, savePack, type Pack } from "./pack/model.ts";
 import { PROVIDERS, usable } from "./providers/index.ts";
 import { curseforgeRead, validateCurseforgeCredential } from "./providers/curseforge.ts";
-import { getCurseForgeAuthorKeyless, rememberCurseForgeLocator } from "./providers/curseforge-keyless.ts";
+import { getCurseForgeAuthorKeyless, rememberCurseForgeLocator, forgetCurseForgeLocator } from "./providers/curseforge-keyless.ts";
 import { modioInspect } from "./providers/modio.ts";
 import { getModioAuthStatus, validateConfiguredModio } from "./providers/modio-auth.ts";
 import { providerReadArgs, providerReadText } from "./provider-read.ts";
@@ -320,16 +320,17 @@ export function createServer(): McpServer {
   s.registerTool("manage_providers", {
     title: "Providers and preferences", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     description: 'Provider status, index sync, preferences, and bounded CurseForge/mod.io catalogue and metadata inspection (action "inspect", operation and provider_args; see docs). No credentials are entered here. Use "validate" for an existing credential or "remember_locator" for an explicit local CF bookmark.',
-    inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator"]).default("status"), provider: z.enum(["curseforge", "modio"]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
+    inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator", "forget_locator"]).default("status"), provider: z.enum(["curseforge", "modio"]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
   }, guard(async (a, x) => {
-    if (a.action === "inspect" || a.action === "validate" || a.action === "remember_locator") {
+    if (a.action === "inspect" || a.action === "validate" || (a.action === "remember_locator" || a.action === "forget_locator")) {
       if (!a.provider) throw new Error("choose provider curseforge or modio");
       const ctx = { signal: AbortSignal.any([x.signal, AbortSignal.timeout(25000)]) };
       const args = a.provider_args ?? {};
-      if (a.action === "remember_locator") {
+      if (a.action === "remember_locator" || a.action === "forget_locator") {
         if (a.provider !== "curseforge" || !args.locator) throw new Error("pass a CurseForge project locator");
-        rememberCurseForgeLocator(args.locator);
-        return "User-supplied locator saved locally; no provider metadata cached.";
+        if (a.action === "forget_locator") return forgetCurseForgeLocator(args.locator) ? "Local locator removed." : "Locator was not saved.";
+        const saved = rememberCurseForgeLocator(args.locator);
+        return `User-supplied locator saved locally (${saved.count} bookmarks); no provider metadata cached.`;
       }
       if (a.action === "validate") {
         if (a.provider === "curseforge") return providerReadText(a.provider, await validateCurseforgeCredential(ctx));
