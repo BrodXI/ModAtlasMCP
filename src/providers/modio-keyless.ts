@@ -60,6 +60,12 @@ export function forgetPublicModio(idOrUrl: string): void {
   const link = parseModioProjectUrl(idOrUrl);
   if (link) db().q("DELETE FROM modio_public_history_v1 WHERE game_slug=? AND mod_slug=?").run(link.gameSlug, link.modSlug);
 }
+/** Forget a previously observed game when an authoritative provider response indicates it is now restricted. */
+export function forgetPublicModioGame(gameIdOrSlug: number | string): void {
+  const k = String(gameIdOrSlug).toLowerCase();
+  if (/^[1-9]\d{0,15}$/.test(k)) db().q("DELETE FROM modio_public_history_v1 WHERE id LIKE ?").run(k + "/%");
+  else if (/^[a-z0-9_-]{1,128}$/.test(k)) db().q("DELETE FROM modio_public_history_v1 WHERE game_slug=?").run(k);
+}
 export function clearModioPublicHistory(): void { db().q("DELETE FROM modio_public_history_v1").run(); }
 
 interface Row { seen: number; data: string }
@@ -76,7 +82,7 @@ export function keylessModioGet(idOrUrl: string): ModRecord {
   const s=db(), cutoff=Date.now()-RETAIN;
   const u=parseModioProjectUrl(idOrUrl);
   const rows = u ? s.q("SELECT seen,data FROM modio_public_history_v1 WHERE game_slug=? AND mod_slug=? AND seen>=? ORDER BY seen DESC LIMIT 2").all(u.gameSlug,u.modSlug,cutoff) :
-    numericId.test(idOrUrl) ? s.q("SELECT seen,data FROM modio_public_history_v1 WHERE id=? AND seen>=?").all(idOrUrl,cutoff) : [];
+    numericId.test(idOrUrl.replace(/^modio:/,"")) ? s.q("SELECT seen,data FROM modio_public_history_v1 WHERE id=? AND seen>=?").all(idOrUrl.replace(/^modio:/,""),cutoff) : [];
   if (rows.length !== 1) incomplete(); // a reassigned slug must not silently resolve to an older project
   return partial(rows[0] as unknown as Row);
 }

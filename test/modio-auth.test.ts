@@ -8,7 +8,7 @@ import { Store, useStore } from "../src/db.ts";
 import { record } from "../src/providers/base.ts";
 import { getModioAuth, getModioAuthStatus, modioApiOrigin, authScope, saveModioCredential, removeModioCredential,
   validateConfiguredModio, requestModioEmailCode, beginModioOAuth } from "../src/providers/modio-auth.ts";
-import { parseModioProjectUrl, rememberPublicModio, keylessModioGet, keylessModioSearch, keylessModioVersions, clearModioPublicHistory, forgetPublicModio } from "../src/providers/modio-keyless.ts";
+import { parseModioProjectUrl, rememberPublicModio, keylessModioGet, keylessModioSearch, keylessModioVersions, clearModioPublicHistory, forgetPublicModio, forgetPublicModioGame } from "../src/providers/modio-keyless.ts";
 import { resetHosts } from "../src/util/http.ts";
 import type { GameDef } from "../src/games.ts";
 const realFetch = globalThis.fetch, token = "fixtureOpaqueToken-notReal", key = "f".repeat(32);
@@ -135,4 +135,11 @@ test("no local search silently drops an unknown filter; explicit URL revocation 
   assert.throws(()=>keylessModioSearch({text:"flashlight",limit:1,...{platform:"android"}},game),/cannot be verified/);
   assert.throws(()=>keylessModioSearch({text:"flashlight",limit:1,...{category:"map"}},game),/cannot be verified/);
   forgetPublicModio(x.url);assert.throws(()=>keylessModioGet(x.id),/live catalogue/);
+});
+
+test("an authoritative restriction drops only that game's public history", () => {
+  const a=item(), b={...item(8),id:"231/8",game:"other",url:"https://mod.io/g/other/m/forest-flashlight"};
+  rememberPublicModio([a,b]); assert.equal(keylessModioGet("modio:23/1").id,"23/1");
+  forgetPublicModioGame(23); assert.throws(()=>keylessModioGet(a.id)); assert.equal(keylessModioGet(b.id).id,"231/8");
+  forgetPublicModioGame("other"); assert.throws(()=>keylessModioGet(b.id));
 });
