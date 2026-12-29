@@ -17,6 +17,7 @@ import { bisect, failure, installPack, packClosure, rollback, testPack } from ".
 import { discover, scan } from "./local/scan.ts";
 import { auditPack, buildPack, checkEntries, details, editPack, latestLoader, resolveEntries } from "./pack/build.ts";
 import { exportPack } from "./pack/export.ts";
+import { importPack } from "./pack/import.ts";
 import { listPacks, loadPack, savePack, type Pack } from "./pack/model.ts";
 import { PROVIDERS, usable } from "./providers/index.ts";
 import { curseforgeRead, validateCurseforgeCredential } from "./providers/curseforge.ts";
@@ -24,6 +25,7 @@ import { getCurseForgeAuthorKeyless, rememberCurseForgeLocator, forgetCurseForge
 import { modioInspect } from "./providers/modio.ts";
 import { getModioAuthStatus, validateConfiguredModio } from "./providers/modio-auth.ts";
 import { providerReadArgs, providerReadText } from "./provider-read.ts";
+import { flattenCollections } from "./providers/steam.ts";
 import { syncState } from "./providers/thunderstore.ts";
 import { research, type Section } from "./research.ts";
 import type { ModRecord, ProviderId } from "./types.ts";
@@ -170,6 +172,7 @@ export function createServer(): McpServer {
     description: "Checks a set of mods together: resolves dependencies, then compares what their files declare and patch. Separates confirmed conflicts, likely conflicts, harmless overlap and unknowns. Nothing is executed.",
     inputSchema: { mods: z.array(uid).min(1).max(150), game_version: gv, loader: ld, include_dependencies: z.boolean().default(true), wait_seconds: wait },
   }, guard((a, x) => asJob("compatibility check", x, a.wait_seconds, async (signal, say) => {
+    a.mods = await flattenCollections(a.mods, signal);
     const mods = await details(a.mods, signal);
     const miss = a.mods.filter((m) => !mods.has(m));
     if (miss.length) throw new Error(`not found: ${miss.join(", ")}`);
@@ -212,10 +215,14 @@ export function createServer(): McpServer {
 
   s.registerTool("modpack", {
     title: "View and edit saved modpacks", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Work with saved packs. "list"; "view" (section summary, review [each chosen mod with its description, for judging fit], mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
-    inputSchema: { action: z.enum(["list", "view", "add", "remove", "update", "audit", "optimize"]), pack_id: z.string().optional(), mods: z.array(uid).max(200).optional(), section: z.enum(["summary", "review", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(200).default(40), wait_seconds: wait },
+    description: 'Work with saved packs. "import" makes one from source, with nested collections and requirements; "list"; "view" (section summary, review [each chosen mod with its description, for judging fit], mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
+    inputSchema: { action: z.enum(["list", "view", "import", "add", "remove", "update", "audit", "optimize"]), source: z.string().max(2000).optional().describe("Workshop collection URL or ID, .mrpack file, or r2modman/Gale profile file or code"), pack_id: z.string().optional(), mods: z.array(uid).max(200).optional(), section: z.enum(["summary", "review", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(200).default(40), wait_seconds: wait },
   }, guard(async (a, x) => {
     if (a.action === "list") return listPacks().map((p) => `- ${p.name} \`${p.id}\` · ${p.game} · ${p.mods} mods · ${p.updated.slice(0, 16)}`).join("\n") || "No saved packs.";
+    if (a.action === "import") {
+      if (!a.source) throw new Error("source is required");
+      return asJob("modpack import", x, a.wait_seconds, async (signal, say) => packText(await importPack(a.source!, { signal, onProgress: say }), "summary"));
+    }
     if (!a.pack_id) throw new Error("pack_id is required");
     const p = loadPack(a.pack_id);
     if (a.action === "view") return packText(p, a.section, a.offset, a.limit);

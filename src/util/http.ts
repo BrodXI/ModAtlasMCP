@@ -82,6 +82,8 @@ export interface ReqOptions {
   retries?: number;
   signal?: AbortSignal;
   maxBytes?: number;
+  /** A status this site uses as an ordinary answer. Its body is returned uncached and is not treated as an outage. */
+  answerStatus?: number;
   /** Extra cache-key text, for example whether a credential was attached. Never put a secret here. */
   vary?: string;
 }
@@ -138,7 +140,7 @@ export async function rawFetch(url: string, o: ReqOptions = {}): Promise<Respons
         await res.body?.cancel().catch(() => {});
         res = await fetch((at = next.href), init);
       }
-      if (res.ok || res.status === 304) { h.fails = 0; h.limited = 0; return res; }
+      if (res.ok || res.status === 304 || res.status === o.answerStatus) { h.fails = 0; h.limited = 0; return res; }
       if (confidential && res.status >= 300 && res.status < 400) {
         await res.body?.cancel().catch(() => {});
         throw new ProviderError("bad_response", "authenticated request refused redirect", res.status);
@@ -232,7 +234,7 @@ function request(url: string, o: ReqOptions, json: boolean): Promise<ParsedResul
   const maxBytes = o.maxBytes ?? 12e6;
   if (hit && Buffer.byteLength(hit.body) > maxBytes) return Promise.reject(new ProviderError("bad_response", "response exceeds caller size limit"));
   if (hit && hit.expires > Date.now()) return Promise.resolve({ text: hit.body, fromCache: true, stale: false, fetchedAt: hit.fetched });
-  const frame = JSON.stringify([key, ttl, maxBytes, o.timeout, o.retries]);
+  const frame = JSON.stringify([key, ttl, maxBytes, o.timeout, o.retries, o.answerStatus]);
   const previous = !o.private && inflight.get(frame);
   if (previous && !previous.stop.signal.aborted) return subscribe(previous, o.signal);
   const stop = new AbortController();
@@ -258,7 +260,7 @@ function request(url: string, o: ReqOptions, json: boolean): Promise<ParsedResul
         if (confidential) { if (transient.delete(key)) transientBytes -= Buffer.byteLength(hit.body); }
         else db?.cacheDelete(key);
       }
-      if (ttl > 0 && !forbidStore) {
+      if (ttl > 0 && !forbidStore && res.ok) {
         if (confidential) remember(key, {body: text, etag, fetched: now, expires: now + ttl});
         else db?.cachePut(key, etag, text, ttl);
       }

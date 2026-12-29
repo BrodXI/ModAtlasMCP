@@ -1,4 +1,5 @@
 import type { ModRecord, VersionRecord } from "../types.ts";
+import { UNAVAILABLE } from "../providers/steam.ts";
 import type { GameDef } from "../games.ts";
 import { declares } from "../discovery/rank.ts";
 import { normName, stemmed, splitName } from "../util/text.ts";
@@ -30,6 +31,7 @@ export function analyse(items: readonly Item[], o: CompatOptions): Finding[] {
       const other = d.uid ? inPack.get(d.uid) : undefined;
       if (d.kind === "incompatible" && other) add("confirmed", "declared-incompatible", [i.uid, other.uid], `${i.mod.name} declares itself incompatible with ${other.mod.name}`, `${i.mod.provider} metadata`);
       if (d.kind === "required" && d.uid && !other && !i.artifact?.ids.length) add("confirmed", "missing-dependency", [i.uid], `${i.mod.name} requires ${d.name === d.uid.split(":")[1] ? name(d.uid) : d.name} (${d.uid}), which is not in the list`, `${i.mod.provider} metadata`);
+      if (d.kind === "required" && !d.uid && d.note === UNAVAILABLE) add("confirmed", "missing-dependency", [i.uid], `${i.mod.name} requires ${d.name}, which is ${UNAVAILABLE}`, i.mod.url);
       if (d.kind === "required" && other?.version && d.range && meets(other.version.version, [d.range]) === false) add("confirmed", "version-mismatch", [i.uid, other.uid], `${i.mod.name} needs ${other.mod.name} ${d.range}, but ${other.version.version} is selected`, `${i.mod.provider} metadata`);
     }
     const v = i.version;

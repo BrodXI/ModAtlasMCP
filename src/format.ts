@@ -74,6 +74,10 @@ export function dossierText(d: Dossier, want: ReadonlySet<string>, max: number):
   const m = d.mod;
   const o = [modLine(m), m.url, `"${clip(one(m.summary), 400)}"`,
     `Version ${m.latestVersion ?? d.versions?.[0]?.version ?? "unknown"} · created ${m.createdAt?.slice(0, 10) ?? "unknown"} · licence ${m.license ?? "unknown"} · source ${m.sourceUrl ?? "not published"}${m.gameVersions.length ? ` · game versions ${m.gameVersions.slice(-6).join(", ")}` : " · game versions not declared"}${m.loaders.length ? ` · ${m.loaders.join("/")}` : ""}${m.clientSide ? ` · client ${m.clientSide}, server ${m.serverSide}` : ""}${m.dependants !== null ? ` · ${m.dependants} mods depend on it` : ""}`];
+  if (m.provider === "steam") {
+    const x = m.extra, n = (v: unknown, what: string): string[] => (typeof v === "number" ? [`${v.toLocaleString("en-US")} ${what}`] : []);
+    o.push(`Workshop: ${[x.role ? `${String(x.role)} (${one(String(x.roleBasis))})` : "role not stated", ...n(x.subscribers, "current subscribers"), ...n(x.views, "visitors"), ...n(x.stars, "of 5 stars"), ...n(x.ratings, "ratings"), ...n(x.requires, "required items")].join(" · ")}${x.pageOnly ? ". Read from its public page; Valve's API does not return it" : ""}`);
+  }
   if (m.extra.reuploadOf) o.push(`Possible reupload of ${String(m.extra.reuploadOf)}`);
   if (m.extra.discoveryCoverage === "partial" || m.extra.discoveryCoverage === "stale") o.push(`Coverage: ${m.extra.discoveryCoverage}; ${typeof m.extra.discoveryNote === "string" ? one(m.extra.discoveryNote) : "provider coverage limited"}.`);
   if (m.extra.platforms && (m.extra.platforms as string[]).length) o.push(`Platforms: ${(m.extra.platforms as string[]).join(", ")}`);
