@@ -85,6 +85,8 @@ export interface ProviderQuery {
   tags?: string[];
   sort?: "relevance" | "updated" | "downloads";
   page?: number;
+  /** Kinds the caller wants; null means any. A provider that separates kinds (Modrinth) searches those catalogues. */
+  kinds?: readonly ModKind[] | null;
   /** Provider-specific class/category, platform and sort; never passed to unrelated providers. */
   category?: string;
   classId?: string;
@@ -92,6 +94,8 @@ export interface ProviderQuery {
   providerSort?: string;
 }
 
+/** Filters a caller can request that only some providers are able to enforce. */
+export type FilterName = "category" | "classId" | "platform" | "providerSort" | "tags";
 export type ErrorKind = "auth" | "rate_limit" | "down" | "timeout" | "not_found" | "bad_response" | "unsupported" | "cancelled";
 export class ProviderError extends Error {
   kind: ErrorKind;

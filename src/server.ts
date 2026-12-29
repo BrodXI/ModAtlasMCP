@@ -6,6 +6,7 @@ import { loadConfig, saveConfig, type Config } from "./config.ts";
 import { credentialSource, CREDENTIALS } from "./credentials.ts";
 import { store } from "./db.ts";
 import { bestOption } from "./discovery/best.ts";
+import { parseRequest } from "./discovery/concepts.ts";
 import { WEIGHTS } from "./discovery/rank.ts";
 import { enrich, searchMods, type SearchOptions, type SearchResult } from "./discovery/search.ts";
 import { bestText, dossierText, findingsText, packText, searchText } from "./format.ts";
@@ -17,6 +18,7 @@ import { bisect, failure, installPack, packClosure, rollback, testPack } from ".
 import { discover, scan } from "./local/scan.ts";
 import { auditPack, buildPack, checkEntries, details, editPack, latestLoader, resolveEntries } from "./pack/build.ts";
 import { exportPack } from "./pack/export.ts";
+import { importPack } from "./pack/import.ts";
 import { listPacks, loadPack, savePack, type Pack } from "./pack/model.ts";
 import { PROVIDERS, usable } from "./providers/index.ts";
 import { curseforgeRead, validateCurseforgeCredential } from "./providers/curseforge.ts";
@@ -24,9 +26,10 @@ import { getCurseForgeAuthorKeyless, rememberCurseForgeLocator, forgetCurseForge
 import { modioInspect } from "./providers/modio.ts";
 import { getModioAuthStatus, validateConfiguredModio } from "./providers/modio-auth.ts";
 import { providerReadArgs, providerReadText } from "./provider-read.ts";
+import { flattenCollections } from "./providers/steam.ts";
 import { syncState } from "./providers/thunderstore.ts";
 import { research, type Section } from "./research.ts";
-import type { ModRecord } from "./types.ts";
+import type { ModRecord, ProviderId } from "./types.ts";
 import { mapPool } from "./util/pool.ts";
 import { isStop, stem, words } from "./util/text.ts";
 
@@ -63,6 +66,9 @@ async function cachedSearch(o: SearchOptions): Promise<SearchResult> {
   return r;
 }
 const jobText = (j: Job): string => `job ${j.id} (${j.kind}): ${j.state}${j.state === "running" ? `, ${j.note}${j.total ? ` ${j.done}/${j.total}` : ""}, ${Math.round((Date.now() - j.startedAt) / 1000)}s so far` : ""}`;
+
+/** Wording that only a description uses, or a phrase the concept list recognises as a subject. */
+const describes = (query: string, game: GameDef): boolean => /\b(?:mods|with|without|for|like|that|no|where)\b/i.test(query) || parseRequest(query, game).groups.some((g) => g.source === "expanded");
 
 export function createServer(): McpServer {
   const s = new McpServer({ name: "mod-atlas", version: VERSION }, { instructions: INSTRUCTIONS });
@@ -118,12 +124,18 @@ export function createServer(): McpServer {
       enrich: { quick: 0, standard: 20, deep: 45 }[a.depth],
       ...((a.tags || a.category || a.class_id || a.platform || a.provider_sort) ? { providerFilters: { ...(a.tags ? {tags: a.tags} : {}), ...(a.category ? {category: a.category} : {}), ...(a.class_id ? {classId: a.class_id} : {}), ...(a.platform ? {platform: a.platform} : {}), ...(a.provider_sort ? {providerSort: a.provider_sort} : {}) } } : {}),
     };
+    // What the name lookup found out, kept when a short query is then searched as a description.
+    let lookup: string[] = [];
     if (a.style === "exact" || (a.style === "auto" && n <= 4 && !a.concepts?.length)) {
       const { enrich: _e, ...rest } = base;
       const r = await cachedSearch({ ...rest, mode: "exact" });
-      if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText(r, { ...a, game: game.name });
+      // Only a query that reads as a name can be "not found by that name"; a description was never one.
+      const notes = a.style !== "exact" && describes(a.query, game) ? r.notes.filter((x) => !x.startsWith("No listing found is called")) : r.notes;
+      if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText({ ...r, notes }, { ...a, game: game.name });
+      lookup = notes.filter((x) => x.startsWith("No listing found is called"));
     }
-    return searchText(await cachedSearch({ ...base, mode: a.style === "niche" || (a.style === "auto" && n > 4) ? "niche" : "search", ...(a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {}) }), { ...a, game: game.name });
+    const found = await cachedSearch({ ...base, mode: a.style === "niche" || (a.style === "auto" && n > 4) ? "niche" : "search", ...(a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {}) });
+    return searchText({ ...found, notes: [...lookup, ...found.notes] }, { ...a, game: game.name });
   }));
 
   s.registerTool("research_mod", {
@@ -170,6 +182,7 @@ export function createServer(): McpServer {
     description: "Checks a set of mods together: resolves dependencies, then compares what their files declare and patch. Separates confirmed conflicts, likely conflicts, harmless overlap and unknowns. Nothing is executed.",
     inputSchema: { mods: z.array(uid).min(1).max(150), game_version: gv, loader: ld, include_dependencies: z.boolean().default(true), wait_seconds: wait },
   }, guard((a, x) => asJob("compatibility check", x, a.wait_seconds, async (signal, say) => {
+    a.mods = await flattenCollections(a.mods, signal);
     const mods = await details(a.mods, signal);
     const miss = a.mods.filter((m) => !mods.has(m));
     if (miss.length) throw new Error(`not found: ${miss.join(", ")}`);
@@ -212,10 +225,14 @@ export function createServer(): McpServer {
 
   s.registerTool("modpack", {
     title: "View and edit saved modpacks", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Work with saved packs. "list"; "view" (section summary, review [each chosen mod with its description, for judging fit], mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
-    inputSchema: { action: z.enum(["list", "view", "add", "remove", "update", "audit", "optimize"]), pack_id: z.string().optional(), mods: z.array(uid).max(200).optional(), section: z.enum(["summary", "review", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(200).default(40), wait_seconds: wait },
+    description: 'Work with saved packs. "import" makes one from source, with nested collections and requirements; "list"; "view" (section summary, review [each chosen mod with its description, for judging fit], mods, findings, changes or alternatives, paged); "add"/"remove" mods and re-resolve; "update" to the newest fitting versions; "audit" re-reads every file and page for problems; "optimize" suggests replacements for deprecated or conflicting mods.',
+    inputSchema: { action: z.enum(["list", "view", "import", "add", "remove", "update", "audit", "optimize"]), source: z.string().max(2000).optional().describe("Workshop collection URL or ID, .mrpack file, or r2modman/Gale profile file or code"), pack_id: z.string().optional(), mods: z.array(uid).max(200).optional(), section: z.enum(["summary", "review", "mods", "findings", "changes", "alternatives"]).default("summary"), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(200).default(40), wait_seconds: wait },
   }, guard(async (a, x) => {
     if (a.action === "list") return listPacks().map((p) => `- ${p.name} \`${p.id}\` · ${p.game} · ${p.mods} mods · ${p.updated.slice(0, 16)}`).join("\n") || "No saved packs.";
+    if (a.action === "import") {
+      if (!a.source) throw new Error("source is required");
+      return asJob("modpack import", x, a.wait_seconds, async (signal, say) => packText(await importPack(a.source!, { signal, onProgress: say }), "summary"));
+    }
     if (!a.pack_id) throw new Error("pack_id is required");
     const p = loadPack(a.pack_id);
     if (a.action === "view") return packText(p, a.section, a.offset, a.limit);
@@ -321,12 +338,21 @@ export function createServer(): McpServer {
 
   s.registerTool("manage_providers", {
     title: "Providers and preferences", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Provider status, index sync, preferences, and bounded CurseForge/mod.io catalogue and metadata inspection (action "inspect", operation and provider_args; see docs). No credentials are entered here. Use "validate" for an existing credential or "remember_locator"/"forget_locator" for explicit local CF bookmarks.',
-    inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator", "forget_locator"]).default("status"), provider: z.enum(["curseforge", "modio"]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
+    description: 'Provider status, index sync, preferences, and bounded read-only detail lookups (action "inspect" with a provider; leave out operation to list what it offers). No credentials are entered here. Use "validate" for an existing credential or "remember_locator"/"forget_locator" for explicit local CF bookmarks.',
+    inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator", "forget_locator"]).default("status"), provider: z.enum(Object.keys(PROVIDERS) as [string, ...string[]]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
   }, guard(async (a, x) => {
     if (a.action === "inspect" || a.action === "validate" || a.action === "remember_locator" || a.action === "forget_locator") {
-      if (!a.provider) throw new Error("choose provider curseforge or modio");
+      if (!a.provider) throw new Error("choose a provider");
       const ctx = { signal: AbortSignal.any([x.signal, AbortSignal.timeout(25000)]) };
+      const other = PROVIDERS[a.provider as ProviderId];
+      if (a.provider !== "curseforge" && a.provider !== "modio") {
+        if (a.action !== "inspect") throw new Error(`"${a.action}" exists only for curseforge and modio; run mod-atlas setup to add or check another credential`);
+        if (!other.inspect || !other.operations) throw new Error(`${other.label} has no inspect operations; use search_mods or research_mod`);
+        const list = Object.entries(other.operations).map(([k, v]) => `${k}: ${v}`).join("\n");
+        if (!a.operation) return `${other.label} operations\n${list}`;
+        if (!Object.hasOwn(other.operations, a.operation)) throw new Error(`unknown ${other.label} operation "${a.operation}". Available:\n${list}`);
+        return providerReadText(a.provider, await other.inspect(a.operation, { ...(a.game ? { game: a.game } : {}), ...a.provider_args }, ctx));
+      }
       const args = { ...(a.game && a.provider === "curseforge" ? {game: a.game} : {}), ...a.provider_args };
       const requireArgs = (...keys:string[]) => { if (Object.keys(args).some(k => !keys.includes(k))) throw new Error("Unsupported provider_args for this operation"); };
       if (a.action === "remember_locator" || a.action === "forget_locator") {

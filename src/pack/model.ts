@@ -13,6 +13,8 @@ export interface PackEntry {
   score: number | null; confidence: string | null; reasons: string[];
   /** Workshop internal ids, map folders. */
   modIds?: string[]; maps?: string[];
+  /** Instance folder for content that is not a mod; absent means mods. */
+  folder?: "resourcepacks" | "shaderpacks";
 }
 export interface Pack {
   id: string; name: string; game: string; gameVersion: string | null; loader: string | null; loaderVersion: string | null;

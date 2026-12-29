@@ -4,6 +4,7 @@ Mod Atlas contains no source code copied from the projects below. They were read
 
 - ModWrench (MIT): that Nexus Mods' public GraphQL API can be searched without a key.
 - r2modmanPlus (MIT): the `.r2z` / `export.r2x` profile format and the folder layout for BepInEx packages.
+- Gale (GPL-3.0, read only): the `community` field of shared profiles.
 - packwiz (MIT): lockfile-first pack handling.
 
 vortex-mcp (GPL-3.0), Pakku (EUPL-1.2) and steam-mcp (CC BY-ND 4.0) have licences unsuited to reuse here and were only read.

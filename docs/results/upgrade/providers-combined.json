@@ -1,0 +1,1051 @@
+{
+ "at": "2026-12-29T20:52:23.862Z",
+ "summary": {
+  "hits": "19/19",
+  "heldOut": "8/9",
+  "coldP50": 507,
+  "coldP95": 1349,
+  "warmP50": 6,
+  "warmP95": 507,
+  "requests": 85,
+  "warmRequests": 1,
+  "bytes": 8087318,
+  "peakRssMiB": 195
+ },
+ "rows": [
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Sodium",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 173,
+    "requests": 1,
+    "bytes": 29213,
+    "names": [
+     "Sodium",
+     "Sodium Extra",
+     "钠-汉化模组（Sodium Chinese Localization Mod）",
+     "钠-汉化包（Sodium Chinese Localization Pack）",
+     "Sodium Extras"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Sodium",
+     "Sodium Extra",
+     "钠-汉化模组（Sodium Chinese Localization Mod）",
+     "钠-汉化包（Sodium Chinese Localization Pack）",
+     "Sodium Extras"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 112
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Lithium",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 64,
+    "requests": 1,
+    "bytes": 28241,
+    "names": [
+     "Lithium",
+     "Lithium Modpack",
+     "Actium"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 7,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Lithium",
+     "Lithium Modpack",
+     "Actium"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 103
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Iris",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 72,
+    "requests": 1,
+    "bytes": 34610,
+    "names": [
+     "Iris Shaders",
+     "Iris Bonk",
+     "Iris core sharers compat fix",
+     "VulkaIris (VIS)",
+     "Iris & Oculus Search"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Iris Shaders",
+     "Iris Bonk",
+     "Iris core sharers compat fix",
+     "VulkaIris (VIS)",
+     "Iris & Oculus Search"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 103
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Fabric API",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 57,
+    "requests": 1,
+    "bytes": 27912,
+    "names": [
+     "Fabric API",
+     "Silk API",
+     "fabric-permissions-api",
+     "Sodium Options API",
+     "StructurePlacerAPI"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Fabric API",
+     "Silk API",
+     "fabric-permissions-api",
+     "Sodium Options API",
+     "StructurePlacerAPI"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 104
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "FerriteCore",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 61,
+    "requests": 1,
+    "bytes": 2621,
+    "names": [
+     "FerriteCore"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 6,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "FerriteCore"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 104
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "snowy survival with temperature",
+   "mode": "niche",
+   "ok": true,
+   "cold": {
+    "ms": 185,
+    "requests": 10,
+    "bytes": 294484,
+    "names": [
+     "Ice Age Survival",
+     "Real Temperature",
+     "Frostbound Protocol",
+     "Cobble Too-Hot",
+     "Scorchful"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 31,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Ice Age Survival",
+     "Real Temperature",
+     "Frostbound Protocol",
+     "Cobble Too-Hot",
+     "Scorchful"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 116
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Complementary Shaders Reimagined",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 58,
+    "requests": 1,
+    "bytes": 5954,
+    "names": [
+     "Complementary Shaders - Reimagined"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 6,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Complementary Shaders - Reimagined"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 117
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Fabulously Optimized",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 62,
+    "requests": 1,
+    "bytes": 23425,
+    "names": [
+     "Fabulously Optimized",
+     "Amazingly Optimized",
+     "utility Fabulously Optimized (voxy)",
+     "Forgeulously Optimized",
+     "tyyme's Fabulously Optimized Modpack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Fabulously Optimized",
+     "Amazingly Optimized",
+     "utility Fabulously Optimized (voxy)",
+     "Forgeulously Optimized",
+     "tyyme's Fabulously Optimized Modpack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 117
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "SkyUI",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 597,
+    "requests": 1,
+    "bytes": 23707,
+    "names": [
+     "SkyUI",
+     "SkyUI - VR",
+     "SkyUI - CHS",
+     "SkyUI - RU",
+     "SkyUI - Ukrainian"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "SkyUI",
+     "SkyUI - VR",
+     "SkyUI - CHS",
+     "SkyUI - RU",
+     "SkyUI - Ukrainian"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 117
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "Address Library",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 625,
+    "requests": 2,
+    "bytes": 27895,
+    "names": [
+     "Address Library for SKSE Plugins",
+     "VR Address Library for SKSEVR",
+     "Address Library ghidra integration",
+     "CompaSSE - 'must be recompiled for new address library' BEGONE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 6,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Address Library for SKSE Plugins",
+     "VR Address Library for SKSEVR",
+     "Address Library ghidra integration",
+     "CompaSSE - 'must be recompiled for new address library' BEGONE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 117
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "Place Everywhere",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 301,
+    "requests": 1,
+    "bytes": 19430,
+    "names": [
+     "Place Everywhere",
+     "Place Everywhere - RU",
+     "Place Everywhere V1.21.1.1191 - CN",
+     "Place Everywhere -Spanish- V1.18.0.1163",
+     "Traduction FR de Place Everywhere"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 6,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Place Everywhere",
+     "Place Everywhere - RU",
+     "Place Everywhere V1.21.1.1191 - CN",
+     "Place Everywhere -Spanish- V1.18.0.1163",
+     "Traduction FR de Place Everywhere"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 117
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "Medieval MegaPack",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 796,
+    "requests": 1,
+    "bytes": 13477,
+    "names": [
+     "Medieval MegaPack (MMP) (BaS 1.0)",
+     "ADHS - Medieval MegaPack Patch (and item rebalance)",
+     "Medieval MegaPack - Modular Weapons Addon (U7)",
+     "Medieval MegaPack (1.0) - Japanese Translation",
+     "Drag's Medieval Weapon Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 7,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Medieval MegaPack (MMP) (BaS 1.0)",
+     "ADHS - Medieval MegaPack Patch (and item rebalance)",
+     "Medieval MegaPack - Modular Weapons Addon (U7)",
+     "Medieval MegaPack (1.0) - Japanese Translation",
+     "Drag's Medieval Weapon Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 117
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "camping and hypothermia survival",
+   "mode": "niche",
+   "ok": true,
+   "cold": {
+    "ms": 893,
+    "requests": 8,
+    "bytes": 247479,
+    "names": [
+     "Survival Weather and Undiscovered Icons - Untarnished UI",
+     "Nirnfeel Immersion Overhaul Survival Needs Camping Bandoliers Spell Learning Potions Weapons Drugs Moving Vehicles",
+     "Survival Cold Only",
+     "Survival Teas",
+     "Temperature Gauge"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 42,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Survival Weather and Undiscovered Icons - Untarnished UI",
+     "Nirnfeel Immersion Overhaul Survival Needs Camping Bandoliers Spell Learning Potions Weapons Drugs Moving Vehicles",
+     "Survival Cold Only",
+     "Survival Teas",
+     "Temperature Gauge"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 122
+  },
+  {
+   "heldOut": false,
+   "provider": "gamebanana",
+   "query": "scattergun",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 329,
+    "requests": 2,
+    "bytes": 77174,
+    "names": [
+     "Giygas Scattergun - 2023 Remake",
+     "Renard's Scattergun (With/Without Logo)",
+     "The 2007 Scattergun",
+     "Scattergun skin",
+     "Red Bear Scattergun"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Giygas Scattergun - 2023 Remake",
+     "Renard's Scattergun (With/Without Logo)",
+     "The 2007 Scattergun",
+     "Scattergun skin",
+     "Red Bear Scattergun"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 123
+  },
+  {
+   "heldOut": false,
+   "provider": "modworkshop",
+   "query": "SuperBLT",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 850,
+    "requests": 1,
+    "bytes": 103837,
+    "names": [
+     "SuperBLT 64-bit Beta",
+     "SuperBLT-CUS [Classic Updates Support]",
+     "SuperBLT for Linux",
+     "Gecko Bipod Removal SuperBLT",
+     "JAKAZiD - Make Me Burn (SuperBLT)"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 8,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "SuperBLT 64-bit Beta",
+     "SuperBLT-CUS [Classic Updates Support]",
+     "SuperBLT for Linux",
+     "Gecko Bipod Removal SuperBLT",
+     "JAKAZiD - Make Me Burn (SuperBLT)"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 124
+  },
+  {
+   "heldOut": false,
+   "provider": "modworkshop",
+   "query": "BeardLib",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 989,
+    "requests": 1,
+    "bytes": 86415,
+    "names": [
+     "BeardLib",
+     "BeardLib Editor",
+     "BeardLib templates (Adding weapons, parts, masks, melee, patterns, materials, etc)",
+     "TDA Miku Mask Beardlib",
+     "(BeardLib) 99 Boxes Beta (real)"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 12,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "BeardLib",
+     "BeardLib Editor",
+     "BeardLib templates (Adding weapons, parts, masks, melee, patterns, materials, etc)",
+     "TDA Miku Mask Beardlib",
+     "(BeardLib) 99 Boxes Beta (real)"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 126
+  },
+  {
+   "heldOut": false,
+   "provider": "moddb",
+   "query": "MINERVA",
+   "mode": "exact",
+   "ok": null,
+   "cold": {
+    "ms": 607,
+    "requests": 3,
+    "bytes": 244803,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 3,
+    "requests": 0,
+    "bytes": 0,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 130
+  },
+  {
+   "heldOut": false,
+   "provider": "gta5mods",
+   "query": "Menyoo",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 7005,
+    "requests": 10,
+    "bytes": 617067,
+    "names": [
+     "Menyoo 2.0 (Enhanced & Legacy)",
+     "Ultra Ramp [Menyoo]",
+     "Menyoo PC [DEPRECATED]",
+     "Franklin Mega Garage [YMAP | Menyoo]",
+     "Map Editor & Menyoo to YMap Converter"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 507,
+    "requests": 1,
+    "bytes": 60665,
+    "names": [
+     "Menyoo 2.0 (Enhanced & Legacy)",
+     "Ultra Ramp [Menyoo]",
+     "Menyoo PC [DEPRECATED]",
+     "Franklin Mega Garage [YMAP | Menyoo]",
+     "Map Editor & Menyoo to YMap Converter"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": false,
+   "provider": "gta5mods",
+   "query": "Script Hook V",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 507,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Script Hook V + Native Trainer",
+     "Community Script Hook V .NET",
+     "LUA Plugin for Script Hook V"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 507,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Script Hook V + Native Trainer",
+     "Community Script Hook V .NET",
+     "LUA Plugin for Script Hook V"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 136
+  },
+  {
+   "heldOut": false,
+   "provider": "gitlab",
+   "query": "Cobblemon",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 575,
+    "requests": 2,
+    "bytes": 21381,
+    "names": [
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon Jack Fork",
+     "Cobblemon Interface"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon Jack Fork",
+     "Cobblemon Interface"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 138
+  },
+  {
+   "heldOut": false,
+   "provider": "gitlab",
+   "query": "Sodium",
+   "mode": "exact",
+   "ok": null,
+   "cold": {
+    "ms": 963,
+    "requests": 3,
+    "bytes": 102205,
+    "names": [
+     "Sodium Proxy",
+     "vanillasodiumoptions"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Sodium Proxy",
+     "vanillasodiumoptions"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 139
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "Cloth Config API",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 107,
+    "requests": 1,
+    "bytes": 6429,
+    "names": [
+     "Cloth Config API",
+     "Cloth Config API Forge",
+     "Cloth Config API Vintage",
+     "Fabric API"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Cloth Config API",
+     "Cloth Config API Forge",
+     "Cloth Config API Vintage",
+     "Fabric API"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 139
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "Mod Menu",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 155,
+    "requests": 1,
+    "bytes": 89646,
+    "names": [
+     "Mod Menu",
+     "Mod Menu (NeoForge Edition)",
+     "Menu Music",
+     "Quick Menu",
+     "Simple Menu"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Mod Menu",
+     "Mod Menu (NeoForge Edition)",
+     "Menu Music",
+     "Quick Menu",
+     "Simple Menu"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 139
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "quests and better fps",
+   "mode": "niche",
+   "ok": true,
+   "cold": {
+    "ms": 170,
+    "requests": 8,
+    "bytes": 302723,
+    "names": [
+     "Sodium",
+     "Better Lore",
+     "Iris Shaders",
+     "Mebahel's RPG - Villager Quests and Companions",
+     "ShowLore"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 33,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Sodium",
+     "Better Lore",
+     "Iris Shaders",
+     "Mebahel's RPG - Villager Quests and Companions",
+     "ShowLore"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 148
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "frozen wasteland with optimisation",
+   "mode": "niche",
+   "ok": true,
+   "cold": {
+    "ms": 93,
+    "requests": 3,
+    "bytes": 38965,
+    "names": [
+     "FrostBound",
+     "Sodium",
+     "Stupor Snowstorms",
+     "Iris Shaders",
+     "Frozen Enchants"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 32,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "FrostBound",
+     "Sodium",
+     "Stupor Snowstorms",
+     "Iris Shaders",
+     "Frozen Enchants"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 151
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "Unofficial Skyrim Special Edition Patch",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 702,
+    "requests": 3,
+    "bytes": 105344,
+    "names": [
+     "Unofficial Skyrim Special Edition Patch - USSEP",
+     "Unofficial Skyrim Special Edition Patch - Traduzione Italiana",
+     "Unofficial Skyrim Special Edition Patch - PL",
+     "Unofficial Skyrim Special Edition Patch - Unofficial Skyrim Modder's Patch - Sacrosanct",
+     "Unofficial Skyrim Special Edition Patch - Vietnamese Patch"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 19,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Unofficial Skyrim Special Edition Patch - USSEP",
+     "Unofficial Skyrim Special Edition Patch - Traduzione Italiana",
+     "Unofficial Skyrim Special Edition Patch - PL",
+     "Unofficial Skyrim Special Edition Patch - Unofficial Skyrim Modder's Patch - Sacrosanct",
+     "Unofficial Skyrim Special Edition Patch - Vietnamese Patch"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 155
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "Alternate Start",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 584,
+    "requests": 2,
+    "bytes": 45927,
+    "names": [
+     "Alternate Start - Live Another Life - SSE",
+     "Esterah Alternate Start",
+     "Skyfall Alternate Start",
+     "Shattered - Alternate Start",
+     "Extensible Alternate Start"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 12,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Alternate Start - Live Another Life - SSE",
+     "Esterah Alternate Start",
+     "Skyfall Alternate Start",
+     "Shattered - Alternate Start",
+     "Extensible Alternate Start"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 155
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "SKSE",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 543,
+    "requests": 3,
+    "bytes": 103357,
+    "names": [
+     "SUP SKSE",
+     "SKSE - Safeguard",
+     "Survival Mode Improved - SKSE - spolszczenie (polish translation)",
+     "Survival Mode Improved - SKSE - Traditional Chinese(CHT)",
+     "SimpleIME Chinese Input Bridge for SKSE Menu Framework"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 11,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "SUP SKSE",
+     "SKSE - Safeguard",
+     "Survival Mode Improved - SKSE - spolszczenie (polish translation)",
+     "Survival Mode Improved - SKSE - Traditional Chinese(CHT)",
+     "SimpleIME Chinese Input Bridge for SKSE Menu Framework"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 156
+  },
+  {
+   "heldOut": true,
+   "provider": "steam",
+   "query": "VJ Base",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 1157,
+    "requests": 3,
+    "bytes": 648684,
+    "names": [
+     "VJ Base",
+     "VJ Base Blood",
+     "VJ Base Legacy",
+     "Vj base Cof Blood",
+     "[VJ Base] Turok (2008) SNPCs"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 10,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "VJ Base",
+     "VJ Base Blood",
+     "VJ Base Legacy",
+     "Vj base Cof Blood",
+     "[VJ Base] Turok (2008) SNPCs"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 160
+  },
+  {
+   "heldOut": true,
+   "provider": "thunderstore",
+   "query": "LethalLib",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 1349,
+    "requests": 9,
+    "bytes": 4714913,
+    "names": [
+     "LethalLib",
+     "LethalLibKR",
+     "LethalMin",
+     "LethalLibPrefabGuard",
+     "YetAnotherLethalLibrary"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 6,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "LethalLib",
+     "LethalLibKR",
+     "LethalMin",
+     "LethalLibPrefabGuard",
+     "YetAnotherLethalLibrary"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 195
+  }
+ ]
+}

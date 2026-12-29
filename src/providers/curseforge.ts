@@ -49,7 +49,7 @@ function fallbackMod(m:ModRecord,reason:string):ModRecord{
 }
 function fallbackVersion(v:VersionRecord,reason:string){return {...v,unread:true,discoveryCoverage:"partial",discoveryNote:"Official CurseForge Core "+reason+"; public file list only, dependencies unknown."};}
 export const curseforge: Provider = {
-  id:"curseforge",label:"CurseForge",auth:"optional",credential:"curseforge",
+  id:"curseforge",label:"CurseForge",auth:"optional",credential:"curseforge",filters:["category","classId","providerSort","tags"],
   coverage:"Official catalog and file relationships need an approved key. Keyless lookup and limited discovery use public sources and report coverage.",
   async search(q:CFQuery,game,ctx){
     if(!getCredential("curseforge"))return searchCurseForgeKeyless(q,game,ctx);

@@ -1,9 +1,10 @@
 import type { GameDef } from "../games.ts";
 import { PROVIDERS, parseUid } from "../providers/index.ts";
 import { modrinthProjects } from "../providers/modrinth.ts";
+import { flattenCollections, workshopLookup } from "../providers/steam.ts";
 import { store } from "../db.ts";
 import type { ModRecord, VersionRecord } from "../types.ts";
-import { analyse, verdict, type Finding, type Item } from "../analysis/compat.ts";
+import { analyse, drawn, verdict, type Finding, type Item } from "../analysis/compat.ts";
 import { inspectUrl } from "../analysis/inspect.ts";
 import { allowedDownload } from "../analysis/zip.ts";
 import { parseRequest } from "../discovery/concepts.ts";
@@ -63,10 +64,12 @@ const CONTENT = /^(adventure|mobs|magic|technology|equipment|worldgen|food|minig
 const systems = (m: ModRecord): string[] => COMPANION.test(m.name) ? [] : EXCLUSIVE.filter(([, re]) => re.test(`${m.name}. ${m.summary}`)).map(([n]) => n);
 const sig = (m: ModRecord): Set<string> => new Set(words(`${m.name} ${m.summary}`).filter((w) => !isStop(w)).map(stem));
 
+/** The instance folder a release belongs in when it is not a mod. */
+export const contentFolder = (v: VersionRecord): "resourcepacks" | "shaderpacks" | null => (!drawn(v.loaders) ? null : v.loaders.includes("minecraft") ? "resourcepacks" : "shaderpacks");
 /** Versions usable for the target, best first: stable releases beat newer betas, then newest wins. */
 export function usableVersions(v: readonly VersionRecord[], gameVersion: string | null, loader: string | null): VersionRecord[] {
   const chan = { release: 0, unknown: 0, beta: 1, alpha: 2 };
-  return v.filter((x) => (!gameVersion || !x.gameVersions.length || declares(x.gameVersions, gameVersion)) && (!loader || !x.loaders.length || x.loaders.includes(loader) || (loader === "quilt" && x.loaders.includes("fabric"))))
+  return v.filter((x) => (!gameVersion || !x.gameVersions.length || declares(x.gameVersions, gameVersion)) && (!loader || !x.loaders.length || drawn(x.loaders) || x.loaders.includes(loader) || (loader === "quilt" && x.loaders.includes("fabric"))))
     .map((x, i) => ({ x, i })).sort((a, b) => chan[a.x.channel] - chan[b.x.channel] || (loader === "quilt" ? Number(b.x.loaders.includes("quilt")) - Number(a.x.loaders.includes("quilt")) : 0) || a.i - b.i).map((e) => e.x);
 }
 const versionsOf = async (uid: string, signal?: AbortSignal): Promise<VersionRecord[]> => {
@@ -85,6 +88,18 @@ export async function latestLoader(loader: string | null, gameVersion: string | 
 }
 
 interface Candidate extends Ranked { category: string }
+/** What may be cut to reach the size, weakest first. Each part of the request keeps its best two picks (the first
+ * may yet prove incompatible) while anything else is left, or trimming by score alone empties a thinly served theme. */
+export function trimmable<T extends { category: string; score: { total: number }; mod: { uid: string } }>(picked: readonly T[], needed: ReadonlySet<string>): T[] {
+  const kept = new Map<string, number>(), lead = new Set<T>();
+  for (const p of [...picked].sort((a, b) => b.score.total - a.score.total)) {
+    const n = kept.get(p.category) ?? 0;
+    if (n < 2) { lead.add(p); kept.set(p.category, n + 1); }
+  }
+  const spare = picked.filter((p) => !needed.has(p.mod.uid)).sort((a, b) => a.score.total - b.score.total);
+  const rest = spare.filter((p) => !lead.has(p));
+  return rest.length ? rest : spare;
+}
 type Categories = NonNullable<BuildOptions["categories"]>;
 /** Concepts in the request; stray words only count when nothing recognisable was asked for. */
 function themes(o: BuildOptions): ReturnType<typeof parseRequest>["groups"] {
@@ -99,6 +114,10 @@ const CONDITION = "multiplayer and co-op";
 const NO_MULTIPLAYER = /\b(no (multi-?player|mp)|(single-?player|sp) only|not? (work|compatible|support\w*)[^.]{0,20} (multi-?player|mp)|(doesn'?t|does not) (work|support)[^.]{0,20} (multi-?player|mp))\b/i;
 /** Categories where wide, proven use is the best evidence available; elsewhere it is only a tie-breaker. */
 const FOUNDATION = /performance|quality of life|qol|librar|fixes/i;
+/** A desert house does not belong in a snow pack. Judged on the title only, so biome overhauls covering both stay. */
+const SNOW = /\b(snow\w*|winter|frozen|arctic|blizzard|ice)\b/i;
+const HOT = /\b(desert|jungle|tropical|savanna)\b/i;
+export const offSetting = (experience: string, name: string): boolean => SNOW.test(experience) && HOT.test(name) && !SNOW.test(name);
 /** Developer aids and cheats match gameplay words constantly and almost never belong in a themed pack. */
 const NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen|wynncraft|hypixel|weather changer|change (time|(your )?weather)|2b2t|anarchy|assistant|freecam|auto ?(clicker|totem|farm))\b/i;
 const LIBRARY_NAME = /\b(lib|library|api|core|framework|loader|utils?|config)\b|(lib|api|core|utils)$/i;
@@ -123,6 +142,8 @@ export async function details(uids: string[], signal?: AbortSignal): Promise<Map
   for (const u of uids) { const m = store().getMod(u); if (m) out.set(u, m); else miss.push(u); }
   const mr = miss.filter((u) => u.startsWith("modrinth:"));
   if (mr.length) for (const m of await modrinthProjects(mr.map((u) => u.slice(9)), signal ? { signal } : {}).catch(() => [])) { out.set(m.uid, m); store().putMods([m]); }
+  const ws = miss.filter((u) => u.startsWith("steam:"));
+  if (ws.length > 1) for (const m of (await workshopLookup(ws.map((u) => u.slice(6)), signal ? { signal } : {}).catch(() => null))?.items.values() ?? []) { out.set(m.uid, m); store().putMods([m]); }
   await mapPool(miss.filter((u) => !out.has(u)), 6, async (u) => {
     const { provider, id } = parseUid(u);
     const m = await provider.get(id, signal ? { signal } : {}).catch(() => null);
@@ -133,13 +154,19 @@ export async function details(uids: string[], signal?: AbortSignal): Promise<Map
 
 export interface Resolved { entries: PackEntry[]; dropped: { uid: string; reason: string }[]; external: Pack["external"]; versions: Map<string, VersionRecord>; mods: Map<string, ModRecord> }
 /** Picks versions, pulls in dependencies and orders the result. */
-export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; category: string | null; ranked?: Ranked })[], o: Pick<BuildOptions, "game" | "gameVersion" | "loader" | "signal">): Promise<Resolved> {
+export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; category: string | null; ranked?: Ranked })[], o: Pick<BuildOptions, "game" | "gameVersion" | "loader" | "signal" | "onProgress">): Promise<Resolved> {
   const newest = new Map<string, string>();
+  const asked = new Set(roots.map((r) => r.uid));
+  let read = 0;
   const sol = await solve(roots, {
+    // A large imported set is a deliberate selection, not a runaway catalogue.
+    maxProjects: Math.max(512, roots.length * 2),
     ...(o.signal ? { signal: o.signal } : {}),
     async candidates(uid) {
       const all = await versionsOf(uid, o.signal);
       if (all[0]) newest.set(uid, all[0].id);
+      asked.add(uid);
+      o.onProgress?.("reading requirements", ++read, asked.size);
       return usableVersions(all, o.gameVersion ?? null, o.loader ?? null);
     },
   });
@@ -154,7 +181,7 @@ export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; c
     return {
       uid, name: m?.name ?? uid, author: m?.author ?? null, provider: parseUid(uid).provider.id, url: m?.url ?? "", kind: m?.kind ?? "mod", role: r?.role ?? "dependency", category: r?.category ?? null,
       version: { id: v.id, version: v.version, publishedAt: v.publishedAt, file: v.files.find((f) => f.primary) ?? v.files[0] ?? null, latest: newest.get(uid) === v.id }, dependsOn: deps(uid), requiredBy: [...(sol.requiredBy.get(uid) ?? [])],
-      clientSide: m?.clientSide ?? null, serverSide: m?.serverSide ?? null, score: r?.ranked?.score.total ?? null, confidence: r?.ranked?.score.confidence ?? null, reasons: [...(r?.ranked?.score.reasons ?? []), ...sol.diagnostics.filter((d) => d.uid === uid).map((d) => d.kind + ": " + d.detail)], ...(modIds ? { modIds } : {}), ...(maps ? { maps } : {}),
+      clientSide: m?.clientSide ?? null, serverSide: m?.serverSide ?? null, score: r?.ranked?.score.total ?? null, confidence: r?.ranked?.score.confidence ?? null, reasons: [...(r?.ranked?.score.reasons ?? []), ...sol.diagnostics.filter((d) => d.uid === uid).map((d) => d.kind + ": " + d.detail)], ...(modIds ? { modIds } : {}), ...(maps ? { maps } : {}), ...(contentFolder(v) ? { folder: contentFolder(v)! } : {}),
     };
   });
   return { entries, dropped: sol.dropped, external: sol.external, versions: sol.chosen, mods };
@@ -222,7 +249,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   const lists = await mapPool(cats, 3, async (c) => {
     const r = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8000, providers: from, ...(o.signal ? { signal: o.signal } : {}) });
     say(`searched "${c.name}"`, ++searched, cats.length);
-    const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf && !(multiplayer && NO_MULTIPLAYER.test(`${x.mod.name}. ${x.mod.summary}. ${x.mod.body ?? ""}`))
+    const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf && /^(mod|undefined)$/.test(String(x.mod.extra.projectType)) && !(multiplayer && NO_MULTIPLAYER.test(`${x.mod.name}. ${x.mod.summary}. ${x.mod.body ?? ""}`))
+      && !offSetting(o.experience, x.mod.name)
       && (wants(NOISE) || !NOISE.test(`${x.mod.name}. ${x.mod.summary}`)) && (x.mod.downloads === null || x.mod.downloads >= minDl));
     // A mod that serves several parts of the experience is worth more to the pack than one that echoes a single word.
     if (!FOUNDATION.test(c.name)) for (const x of pool) x.score.total = Math.round((x.score.total + Math.min(3, Math.max(0, fits(x.mod).matched.filter((g) => !GENERIC.has(g) && g !== CONDITION).length - 1)) * 4) * 10) / 10;
@@ -230,8 +258,9 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
     return { cat: c, pool: pool.slice(0, Math.max(40, Math.ceil(o.size * 1.5))).map((x): Candidate => ({ ...x, category: c.name })) };
   }, o.signal);
 
-  const includeMods = await details(o.include ?? [], o.signal);
-  for (const u of o.include ?? []) if (!includeMods.has(u)) changes.push(`${u} was requested but could not be found`);
+  const include = await flattenCollections(o.include ?? [], o.signal);
+  const includeMods = await details(include, o.signal);
+  for (const u of include) if (!includeMods.has(u)) changes.push(`${u} was requested but could not be found`);
   const base = o.game.basePackages.map((uid): Root & { role: "base"; category: null } => ({ uid, fixed: true, role: "base", category: null }));
   const forced: { uid: string; role: PackEntry["role"]; category: string | null }[] = [...includeMods.values()].map((m) => ({ uid: m.uid, role: "pick", category: "requested" }));
 
@@ -306,7 +335,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
         // Lowest-scoring picks go first; their dependencies follow automatically on the next resolve.
         const over = r.entries.length - target;
         const needed = new Set(r.entries.flatMap((e) => e.dependsOn));
-        const cut = [...picked].filter((p) => !needed.has(p.mod.uid)).sort((a, b) => a.score.total - b.score.total).slice(0, Math.max(1, Math.ceil(over * 0.6)));
+        const spare = trimmable(picked, needed);
+        const cut = spare.slice(0, Math.max(1, Math.ceil(over * 0.6)));
         if (!cut.length) break;
         for (const c of cut) drop(c.mod.uid, "trimmed to reach the requested size");
       } else {
@@ -370,6 +400,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   return savePack(pack);
 }
 
+/** Providers that only ever serve the current revision. Pinning an older one would drop the mod as soon as its author updates it. */
+const CURRENT_ONLY: ReadonlySet<string> = new Set(["steam"]);
 /** Re-resolves a saved pack after edits, keeping every version that still fits. */
 export async function editPack(p: Pack, game: GameDef, e: { add?: string[]; remove?: string[]; update?: boolean; verify?: boolean; signal?: AbortSignal; onProgress?: BuildOptions["onProgress"] }): Promise<Pack> {
   if (e.add?.some((id) => id.startsWith("curseforge:")) || p.entries.some((entry) => entry.provider === "curseforge"))
@@ -377,12 +409,13 @@ export async function editPack(p: Pack, game: GameDef, e: { add?: string[]; remo
   const remove = new Set(e.remove ?? []);
   const deps = p.entries.filter((x) => remove.has(x.uid) && x.requiredBy.some((q) => !remove.has(q)));
   if (deps.length) throw new Error(`${deps.map((d) => `${d.name} is required by ${d.requiredBy.map((q) => p.entries.find((x) => x.uid === q)?.name ?? q).join(", ")}`).join("; ")}. Remove those first.`);
-  const added = await details(e.add ?? [], e.signal);
-  const missing = (e.add ?? []).filter((u) => !added.has(u));
+  const add = await flattenCollections(e.add ?? [], e.signal);
+  const added = await details(add, e.signal);
+  const missing = add.filter((u) => !added.has(u));
   if (missing.length) throw new Error(`not found: ${missing.join(", ")}`);
   const loader = game.key === "minecraft" ? p.loader : null;
   const keep = p.entries.filter((x) => x.role !== "dependency" && !remove.has(x.uid));
-  const roots = [...keep.map((x) => ({ uid: x.uid, role: x.role, category: x.category, fixed: x.role === "base", ...(e.update ? {} : { pin: x.version.id }) })), ...[...added.keys()].filter((u) => !keep.some((k) => k.uid === u)).map((uid) => ({ uid, role: "pick" as const, category: "requested" }))];
+  const roots = [...keep.map((x) => ({ uid: x.uid, role: x.role, category: x.category, fixed: x.role === "base", ...(e.update || CURRENT_ONLY.has(x.provider) ? {} : { pin: x.version.id }) })), ...[...added.keys()].filter((u) => !keep.some((k) => k.uid === u)).map((uid) => ({ uid, role: "pick" as const, category: "requested" }))];
   const o = { game, gameVersion: p.gameVersion, loader, ...(e.signal ? { signal: e.signal } : {}) };
   const r = await resolveEntries(roots, o);
   const old = new Map(p.entries.map((x) => [x.uid, x]));
@@ -403,7 +436,7 @@ export async function auditPack(p: Pack, game: GameDef, o: { signal?: AbortSigna
   o.onProgress?.("reading mod pages");
   for (const m of await enrich([...mods.values()], o.signal, 60_000)) mods.set(m.uid, m);
   const versions = new Map<string, VersionRecord>();
-  await mapPool(p.entries, 8, async (e) => { const v = (await versionsOf(e.uid, o.signal).catch(() => [])).find((x) => x.id === e.version.id); if (v) versions.set(e.uid, v); }, o.signal);
+  await mapPool(p.entries, 8, async (e) => { const all = await versionsOf(e.uid, o.signal).catch(() => []), v = CURRENT_ONLY.has(e.provider) ? all[0] : all.find((x) => x.id === e.version.id); if (v) versions.set(e.uid, v); }, o.signal);
   const c = await checkEntries({ entries: p.entries, versions, mods }, { game, gameVersion: p.gameVersion, loader: game.key === "minecraft" ? p.loader : null, loaderVersion: p.loaderVersion, ...o });
   for (const e of p.entries) if (!versions.has(e.uid)) c.findings.push({ level: "unknown", type: "version-gone", mods: [e.uid], detail: `${e.name} ${e.version.version} is no longer listed by ${e.provider}`, evidence: "version list" });
   return savePack({ ...p, findings: c.findings, verdict: verdict(c.items, c.findings) });

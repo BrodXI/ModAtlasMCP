@@ -1,4 +1,5 @@
 import type { ModRecord, VersionRecord } from "../types.ts";
+import { UNAVAILABLE } from "../providers/steam.ts";
 import type { GameDef } from "../games.ts";
 import { declares } from "../discovery/rank.ts";
 import { normName, stemmed, splitName } from "../util/text.ts";
@@ -18,6 +19,9 @@ const LOADER_IDS: Record<string, string[]> = { fabric: ["fabricloader", "fabric-
 
 export interface CompatOptions { game: GameDef; gameVersion?: string | null; loader?: string | null; loaderVersion?: string | null; names?: (uid: string) => string }
 
+/** Resource packs and shaders name the program that draws them, not a mod loader, so a mod loader never rules them out. */
+const DRAWN_BY = new Set(["minecraft", "vanilla", "iris", "optifine", "canvas"]);
+export const drawn = (loaders: readonly string[]): boolean => loaders.length > 0 && loaders.every((l) => DRAWN_BY.has(l));
 export function analyse(items: readonly Item[], o: CompatOptions): Finding[] {
   const out: Finding[] = [];
   const name = (u: string): string => items.find((i) => i.uid === u)?.mod.name ?? o.names?.(u) ?? u;
@@ -30,12 +34,13 @@ export function analyse(items: readonly Item[], o: CompatOptions): Finding[] {
       const other = d.uid ? inPack.get(d.uid) : undefined;
       if (d.kind === "incompatible" && other) add("confirmed", "declared-incompatible", [i.uid, other.uid], `${i.mod.name} declares itself incompatible with ${other.mod.name}`, `${i.mod.provider} metadata`);
       if (d.kind === "required" && d.uid && !other && !i.artifact?.ids.length) add("confirmed", "missing-dependency", [i.uid], `${i.mod.name} requires ${d.name === d.uid.split(":")[1] ? name(d.uid) : d.name} (${d.uid}), which is not in the list`, `${i.mod.provider} metadata`);
+      if (d.kind === "required" && !d.uid && d.note === UNAVAILABLE) add("confirmed", "missing-dependency", [i.uid], `${i.mod.name} requires ${d.name}, which is ${UNAVAILABLE}`, i.mod.url);
       if (d.kind === "required" && other?.version && d.range && meets(other.version.version, [d.range]) === false) add("confirmed", "version-mismatch", [i.uid, other.uid], `${i.mod.name} needs ${other.mod.name} ${d.range}, but ${other.version.version} is selected`, `${i.mod.provider} metadata`);
     }
     const v = i.version;
     const gv = v?.gameVersions.length ? v.gameVersions : i.mod.gameVersions, ld = v?.loaders.length ? v.loaders : i.mod.loaders;
     if (o.gameVersion && gv.length && !declares(gv, o.gameVersion)) add("likely", "game-version", [i.uid], `${i.mod.name} does not declare ${o.game.name} ${o.gameVersion} (declares ${gv.slice(-4).join(", ")})`, "version metadata");
-    if (o.loader && ld.length && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric"))) add("confirmed", "loader", [i.uid], `${i.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata");
+    if (o.loader && ld.length && !drawn(ld) && !ld.includes(o.loader) && !(o.loader === "quilt" && ld.includes("fabric"))) add("confirmed", "loader", [i.uid], `${i.mod.name} has no ${o.loader} build here (has ${ld.join(", ")})`, "version metadata");
     if (i.version?.unread) add("unknown", "dependencies-unread", [i.uid], `${i.mod.name}: its requirements could not be read this time. Check its page, or audit the pack later`, i.mod.url);
     if (i.mod.deprecated) add("unknown", "deprecated", [i.uid], `${i.mod.name} is marked deprecated or discontinued by its author, so nobody is likely to fix future breakage`, i.mod.url);
   }

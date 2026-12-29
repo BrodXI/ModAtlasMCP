@@ -57,9 +57,9 @@ export class Store {
     let s = this.#stmts.get(sql);
     if (!s) {
       s = this.db.prepare(sql);
-      // Native FTS can leave a 64-bit internal last_insert_rowid after a flush. Even an
-      // unrelated UPDATE returns that id; preserve it as bigint on mutation statements.
-      if (/^\s*(?:insert|update|delete|replace)\b/i.test(sql)) s.setReadBigInts(true);
+      // FTS5 leaves its own 64-bit row ids (above 2^53 for deleted rows) in last_insert_rowid. run() returns that id even
+      // for an unrelated UPDATE, and Node 26 throws on it where older versions silently round it. Reads never call run().
+      if (!/^\s*(?:select|pragma)\b/i.test(sql)) s.setReadBigInts(true);
       this.#stmts.set(sql, s);
     }
     return s;
@@ -182,24 +182,38 @@ export class Store {
   sameName(name: string, game: string | null): ModRecord[] {
     return (this.q("SELECT json, body, seen_at FROM mods WHERE provider NOT IN ('curseforge','modio') AND norm=? AND (? IS NULL OR game=?) LIMIT 30").all(normName(name), game, game) as never[]).map((r) => this.#row(r));
   }
-  /** Nearest indexed word for a term that matches nothing, or null when the term is fine or hopeless. */
-  knownWord(stemmed: string): boolean {
-    const r = this.q("SELECT doc FROM mods_vocab WHERE term=?").get(stemmed) as { doc: number } | undefined;
-    if (!r || r.doc < 3) return false;
-    return !this.#legacyRestricted || this.q("SELECT 1 FROM mods_fts f JOIN mods m ON m.rid=f.rowid WHERE m.provider NOT IN ('curseforge','modio') AND mods_fts MATCH ? LIMIT 3").all('"' + stemmed.replaceAll('"', '""') + '"').length >= 3;
+  /** Mods whose name could shorten to these letters, most used first. The caller checks the actual words. */
+  initials(letters: string, game: string, limit = 400): ModRecord[] {
+    const l = normName(letters);
+    if (!/^[a-z]{3,6}$/.test(l)) return [];
+    return (this.q("SELECT json, body, seen_at FROM mods WHERE provider NOT IN ('curseforge','modio') AND game=? AND norm GLOB ? ORDER BY downloads DESC LIMIT ?").all(game, [...l].join("*") + "*", limit) as never[]).map((r) => this.#row(r));
   }
+  /** True when an indexed mod uses this word. One is enough: rare words are usually names, not typos. */
+  knownWord(word: string, atLeast = 1): boolean {
+    const w = words(word).join(" ");
+    return !!w && this.q("SELECT 1 FROM mods_fts f JOIN mods m ON m.rid=f.rowid WHERE m.provider NOT IN ('curseforge','modio') AND mods_fts MATCH ? LIMIT ?").all(`"${w}"`, atLeast).length >= atLeast;
+  }
+  /** Nearest word that several indexed mods use, spelled as they spell it, or null when the word is fine or hopeless. */
   correct(word: string): string | null {
     const w = stem(word.toLowerCase());
     if (w.length < 4 || /\d/.test(w)) return null;
-    if (this.knownWord(w)) return null;
-    const max = w.length >= 7 ? 2 : 1;
+    if (this.knownWord(word)) return null;
+    const max = typoReach(w);
     let best: { t: string; d: number; doc: number } | null = null;
     // The first letter is almost always typed correctly and keeps this scan to one slice of the vocabulary.
     for (const r of this.q("SELECT term, doc FROM mods_vocab WHERE term>=? AND term<? AND doc>=3").iterate(w[0]!, w[0]! + "\uffff") as Iterable<{ term: string; doc: number }>) {
       const d = editDistance(w, r.term, max);
       if (d <= max && (!this.#legacyRestricted || this.knownWord(r.term)) && (!best || d < best.d || (d === best.d && r.doc > best.doc))) best = { t: r.term, d, doc: r.doc };
     }
-    return best?.t ?? null;
+    if (!best) return null;
+    // The vocabulary holds stems ("surviv"); show and send a word somebody wrote.
+    const near = new Map<string, number>();
+    for (const r of this.q("SELECT m.json FROM mods_fts f JOIN mods m ON m.rid=f.rowid WHERE m.provider NOT IN ('curseforge','modio') AND mods_fts MATCH ? LIMIT 8").all(`"${best.t}"`) as { json: string }[]) {
+      const m = JSON.parse(r.json) as ModRecord;
+      for (const x of words(`${m.name} ${m.summary}`)) if (!near.has(x)) near.set(x, editDistance(word.toLowerCase(), x, max));
+    }
+    const [spelled] = [...near].filter(([, d]) => d <= max).sort((a, b) => a[1] - b[1]);
+    return spelled?.[0] ?? null;
   }
 
   // ---- versions, cache, kv, packs ----------------------------------------
@@ -241,6 +255,9 @@ export class Store {
     this.q("INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)").run(k, JSON.stringify(v));
   }
 }
+
+/** How many letters may differ before two words are different words rather than one misspelt. */
+export const typoReach = (w: string): number => (w.length >= 8 ? 2 : 1);
 
 let shared: Store | null = null;
 export const store = (): Store => (shared ??= new Store());

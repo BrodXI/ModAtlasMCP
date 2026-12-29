@@ -48,7 +48,7 @@ export async function modioInspect(options:ModioOptions,ctx:Ctx){
   return apiFor(auth).inspect(options,ctx);
 }
 export const modio:Provider={
-  id:"modio",label:"mod.io",auth:"optional",credential:"modio",
+  id:"modio",label:"mod.io",auth:"optional",credential:"modio",filters:["category","platform","providerSort","tags"],
   coverage:"Live catalog and game-specific reads require authorized mod.io access. Without it, only previously indexed public projects are searchable; file and compatibility claims need provider evidence.",
   async search(q,game,ctx){active(ctx);
     try{const auth=getModioAuth();if(!auth)throw unavailable();const api=apiFor(auth),g=await gameRow(api,game,ctx);const records=await api.search(q,g,game.key,ctx);

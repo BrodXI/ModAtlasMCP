@@ -47,14 +47,28 @@ export const moddb: Provider = {
     store().setKv(k, { at: Date.now(), total: found.length });
     return { added, total: found.length, skipped: false };
   },
-  async search(_q, game, ctx) {
+  async search(q, game, ctx) {
     await this.sync!(game, ctx);
-    return []; // the discovery layer reads the index
+    // The front pages hold a few dozen entries. A name or link can still be resolved: mod pages themselves are allowed.
+    const linked = /moddb\.com\/(mods\/[\w-]+)/.exec(q.text)?.[1];
+    const words = q.text.toLowerCase().replace(/['’]/g, "").match(/[a-z0-9]+/g) ?? [];
+    const id = linked ?? (words.length && words.length <= 6 ? `mods/${words.join("-")}` : null);
+    if (!id) return []; // the discovery layer reads the index
+    try {
+      const m = await this.get(id, ctx);
+      return m.game === game.key ? [m] : [];
+    } catch (e) {
+      if (e instanceof ProviderError && (e.kind === "not_found" || e.kind === "bad_response")) return [];
+      throw e;
+    }
   },
   async get(id, ctx) {
     const h = await page(id, ctx);
     const title = plain(/<meta property="og:title" content="([^"]*)"/.exec(h)?.[1] ?? "").replace(/ (mod|addon) for .*$/, "");
     if (!title) throw new ProviderError("bad_response", "ModDB page layout not recognised");
+    // An unknown address can answer 200 with a generic page; its canonical link then points elsewhere.
+    const canonical = /<meta property="og:url" content="([^"]*)"/.exec(h)?.[1];
+    if (canonical !== undefined && !/\/(?:mods|addons|downloads)\//.test(canonical)) throw new ProviderError("not_found", "no such ModDB page");
     const slug = /href="\/games\/([\w-]+)"[^>]*itemprop|"@id":"https:\/\/www\.moddb\.com\/games\/([\w-]+)"/.exec(h);
     const text = plain(/<div id="(?:profiledescription|articlecontent)"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/.exec(h)?.[1] ?? "", 40_000);
     const rating = Number(/itemprop="ratingValue" content="([\d.]+)"/.exec(h)?.[1] ?? NaN);

@@ -22,7 +22,7 @@ It also researches single mods, checks compatibility by reading files without ru
 | Find, better option, best source | live, 12 mods in 9 games, from an empty data folder: [results](docs/results/chain.md) |
 | Each provider | live, 12 checks each: [results](docs/results/providers.md) |
 | Windows install, update, uninstall, key encryption | on Windows in CI |
-| Core logic | 58 unit tests, on Windows and Linux |
+| Core logic | 220 tests (2 skipped), run on Linux for this upgrade; CI also runs Windows |
 | Pack building and export | live for Lethal Company, BONELAB, Minecraft and Project Zomboid. Exports were checked for format, not imported into the managers |
 | Running a pack | a small Fabric server pack loaded fully, up to the EULA. **A generated 100-mod pack did not start**: one mod in it is broken in a way no metadata reveals. Test a pack before relying on it |
 | BepInEx and MelonLoader launching | not tested, needs the games |
@@ -50,6 +50,12 @@ Other games are looked up on the sites when you name them. `manage_providers` wi
 - The first question about a large Thunderstore game downloads its catalogue once (about 20 s for Lethal Company).
 - GTA5-Mods and ModDB are only partly indexed, because their rules forbid automated search.
 - Steam and Nexus slow down heavy use; anything not read is reported as unknown.
+
+## Importing packs and provider reads
+
+`modpack` with `action: "import"` saves a pack from a Steam Workshop collection, a `.mrpack` file, or an r2modman or Gale profile (file or code). `manage_providers` with `action: "inspect"` and no `operation` lists a site's detail reads.
+
+Tracking: [roadmap](docs/ROADMAP.md), [capabilities](docs/CAPABILITIES.md), [limitations](docs/LIMITATIONS.md), [benchmarks](docs/BENCHMARKS.md).
 
 ## Development
 

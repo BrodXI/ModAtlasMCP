@@ -1,0 +1,28 @@
+# Known limitations
+
+## Needs credentials (not verified live)
+- Nexus: per-file dependencies and page changelogs need a personal key.
+- Steam Web API, CurseForge, mod.io: keyed paths are covered by mocked tests only. BONELAB maps and avatars live mainly on mod.io, so BONELAB discovery is thin without it.
+- GitHub: unauthenticated search is rate limited (and answered 401 from the development container).
+
+## Site restrictions, respected
+- ModDB forbids every URL with a query string: only front listing pages are indexed. A full name or link is looked up directly.
+- GTA5-Mods forbids search and downloads: category listings are indexed. The first search on a fresh install answers from a partial index after about 5 seconds.
+- CurseForge terms forbid storing API data, so it cannot go into saved packs.
+- GitLab limits anonymous requests per address.
+
+## Data the sites do not provide
+- GameBanana list records carry no download counts.
+- GTA5-Mods frameworks and Enhanced/Legacy support are read from page prose and marked as such.
+- ModWorkshop, ModDB and GTA5-Mods publish no game-version compatibility.
+- Thunderstore and Steam details: see [thunderstore.md](thunderstore.md).
+
+## Discovery
+- Description search is keyword-bound and can return nothing or loosely related results. When no listing covers every named subject, partial matches are labelled.
+- "SKSE" does not find the script extender on Nexus: its title never uses that word as its name, so add-ons are offered and labelled as such. Other initials a title does not spell out behave the same. Initials are found on Nexus when the title carries them ("... - USSEP"), at the cost of one extra request. Translation and add-on titles are recognised by wording, so unusual ones can slip through.
+- BONELAB maps are mostly on mod.io. Without a key, requests such as a dark forest map get few, loose results.
+- The keyless 152-item Steam collection takes about eight import runs to read every requirement list.
+- Top-five relevance, dependency correctness and recovery from provider failures have no benchmark.
+- Theme coverage and setting contradictions are word rules: only a snow setting excludes desert or jungle titles.
+- Built packs are a starting point: themes can be thinly served, and compatibility checks read metadata and archives, never run the game.
+- Vortex deployment reading assumes a `gameId` field that has not been checked against a real manifest. Nothing was run on Windows in this upgrade.

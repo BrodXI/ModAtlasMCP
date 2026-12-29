@@ -53,6 +53,8 @@ Use the server's words exactly:
 
 ## Building a modpack
 
+To start from an existing list (Steam collection, `.mrpack`, r2modman or Gale profile), use `modpack` with `action: "import"` and `source`, then review it as below.
+
 1. Settle game, game version, loader (Minecraft) and size. Ask only for what you cannot infer; Minecraft needs a version.
 2. Split the experience into 4 to 10 `categories`, each with its own `concepts` and a `share`. This matters more than any other argument. For a horror pack: monsters, isolation, audio, lighting, enemy AI; not "horror" five times.
 3. Call `build_modpack`. If it returns a `job_id`, wait with `jobs`; do not start it again.

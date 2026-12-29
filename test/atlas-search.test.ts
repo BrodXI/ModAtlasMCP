@@ -54,7 +54,7 @@ test("working cycles, broken constraints, unread relationships and external deps
 });
 test("bounded provider filters have no effect on unrelated providers",()=>{
   const f={tags:["level"],category:"123",classId:"6",platform:"windows",providerSort:"name"};
-  assert.deepEqual(scopedFilters("modrinth",f),{});
+  assert.deepEqual(scopedFilters("gitlab",f),{});
   assert.equal(scopedFilters("modio",f).classId,undefined);
   assert.equal(scopedFilters("curseforge",f).platform,undefined);
   assert.deepEqual(scopedFilters("modio",f).tags,["level"]);

@@ -1,0 +1,1032 @@
+{
+ "at": "2026-12-29T20:43:47.551Z",
+ "summary": {
+  "hits": "15/19",
+  "heldOut": "5/9",
+  "coldP50": 287,
+  "coldP95": 15003,
+  "warmP50": 5,
+  "warmP95": 15005,
+  "requests": 105,
+  "warmRequests": 30,
+  "bytes": 6568594,
+  "peakRssMiB": 168
+ },
+ "rows": [
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Sodium",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 182,
+    "requests": 1,
+    "bytes": 28097,
+    "names": [
+     "Sodium",
+     "Sodium Extra",
+     "Sodium Extras",
+     "Sneaky Sodium",
+     "(Sodium) Chloride"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 6,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Sodium",
+     "Sodium Extra",
+     "Sodium Extras",
+     "Sneaky Sodium",
+     "(Sodium) Chloride"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 105
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Lithium",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 62,
+    "requests": 1,
+    "bytes": 12265,
+    "names": [
+     "Lithium"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Lithium"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 107
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Iris",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 114,
+    "requests": 2,
+    "bytes": 63757,
+    "names": [
+     "Iris Shaders",
+     "Iris Bonk",
+     "Iris core sharers compat fix",
+     "VulkaIris (VIS)",
+     "Iris & Oculus Search"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Iris Shaders",
+     "Iris Bonk",
+     "Iris core sharers compat fix",
+     "VulkaIris (VIS)",
+     "Iris & Oculus Search"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 110
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Fabric API",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 57,
+    "requests": 1,
+    "bytes": 28290,
+    "names": [
+     "Fabric API",
+     "Silk API",
+     "fabric-permissions-api",
+     "Sodium Options API",
+     "StructurePlacerAPI"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 3,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Fabric API",
+     "Silk API",
+     "fabric-permissions-api",
+     "Sodium Options API",
+     "StructurePlacerAPI"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 111
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "FerriteCore",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 47,
+    "requests": 1,
+    "bytes": 1212,
+    "names": [
+     "FerriteCore"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 3,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "FerriteCore"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 111
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "snowy survival with temperature",
+   "mode": "niche",
+   "ok": true,
+   "cold": {
+    "ms": 172,
+    "requests": 10,
+    "bytes": 282385,
+    "names": [
+     "Ice Age Survival",
+     "Real Temperature",
+     "Scorchful",
+     "Cobble Too-Hot",
+     "Tough As Nails"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 26,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Ice Age Survival",
+     "Real Temperature",
+     "Scorchful",
+     "Cobble Too-Hot",
+     "Tough As Nails"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 121
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Complementary Shaders Reimagined",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 118,
+    "requests": 3,
+    "bytes": 60428,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 124
+  },
+  {
+   "heldOut": false,
+   "provider": "modrinth",
+   "query": "Fabulously Optimized",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 112,
+    "requests": 3,
+    "bytes": 27963,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 124
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "SkyUI",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 362,
+    "requests": 1,
+    "bytes": 23662,
+    "names": [
+     "SkyUI",
+     "SkyUI - VR",
+     "SkyUI - Turkish Translation",
+     "SkyUI - Castellano - Spanish",
+     "SkyUI - Spanish"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "SkyUI",
+     "SkyUI - VR",
+     "SkyUI - Turkish Translation",
+     "SkyUI - Castellano - Spanish",
+     "SkyUI - Spanish"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 124
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "Address Library",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 605,
+    "requests": 3,
+    "bytes": 60586,
+    "names": [
+     "VR Address Library for SKSEVR",
+     "Address Library for SKSE Plugins",
+     "Address Library ghidra integration",
+     "Ambrose Library",
+     "CompaSSE - 'must be recompiled for new address library' BEGONE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 12,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "VR Address Library for SKSEVR",
+     "Address Library for SKSE Plugins",
+     "Address Library ghidra integration",
+     "Ambrose Library",
+     "CompaSSE - 'must be recompiled for new address library' BEGONE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 125
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "Place Everywhere",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 272,
+    "requests": 1,
+    "bytes": 19190,
+    "names": [
+     "Place Everywhere",
+     "Place Everywhere - RU",
+     "Place Everywhere - Spanish",
+     "Place Everywhere - Chinese Translation",
+     "Place Everywhere V1.21.1.1191 - CN"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Place Everywhere",
+     "Place Everywhere - RU",
+     "Place Everywhere - Spanish",
+     "Place Everywhere - Chinese Translation",
+     "Place Everywhere V1.21.1.1191 - CN"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 125
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "Medieval MegaPack",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 842,
+    "requests": 1,
+    "bytes": 13399,
+    "names": [
+     "Medieval MegaPack - Modular Weapons Addon (U7)",
+     "Medieval MegaPack (1.0) - Japanese Translation",
+     "Medieval MegaPack (MMP) (BaS 1.0)",
+     "ADHS - Medieval MegaPack Patch (and item rebalance)",
+     "Drag's Medieval Weapon Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 5,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Medieval MegaPack - Modular Weapons Addon (U7)",
+     "Medieval MegaPack (1.0) - Japanese Translation",
+     "Medieval MegaPack (MMP) (BaS 1.0)",
+     "ADHS - Medieval MegaPack Patch (and item rebalance)",
+     "Drag's Medieval Weapon Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 125
+  },
+  {
+   "heldOut": false,
+   "provider": "nexus",
+   "query": "camping and hypothermia survival",
+   "mode": "niche",
+   "ok": true,
+   "cold": {
+    "ms": 776,
+    "requests": 8,
+    "bytes": 247142,
+    "names": [
+     "Survival Weather and Undiscovered Icons - Untarnished UI",
+     "Nirnfeel Immersion Overhaul Survival Needs Camping Bandoliers Spell Learning Potions Weapons Drugs Moving Vehicles",
+     "Survival Cold Only",
+     "Survival Teas",
+     "Temperature Gauge"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 41,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Survival Weather and Undiscovered Icons - Untarnished UI",
+     "Nirnfeel Immersion Overhaul Survival Needs Camping Bandoliers Spell Learning Potions Weapons Drugs Moving Vehicles",
+     "Survival Cold Only",
+     "Survival Teas",
+     "Temperature Gauge"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 130
+  },
+  {
+   "heldOut": false,
+   "provider": "gamebanana",
+   "query": "scattergun",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 35,
+    "requests": 1,
+    "bytes": 77042,
+    "names": [
+     "The 2007 Scattergun",
+     "Scattergun skin",
+     "Giygas Scattergun - 2023 Remake",
+     "Red Bear Scattergun",
+     "Gentlemann's Scattergun"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 3,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "The 2007 Scattergun",
+     "Scattergun skin",
+     "Giygas Scattergun - 2023 Remake",
+     "Red Bear Scattergun",
+     "Gentlemann's Scattergun"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": false,
+   "provider": "modworkshop",
+   "query": "SuperBLT",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 936,
+    "requests": 2,
+    "bytes": 187579,
+    "names": [
+     "SuperBLT 64-bit Beta",
+     "SuperBLT for Linux",
+     "[superBLT] Saints Row: The Third - The Belgian Problem",
+     "[SuperBLT] Metal Slug - Show Spirit heist track",
+     "[SuperBLT] Metal Slug - Furiously heist track"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 14,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "SuperBLT 64-bit Beta",
+     "SuperBLT for Linux",
+     "[superBLT] Saints Row: The Third - The Belgian Problem",
+     "[SuperBLT] Metal Slug - Show Spirit heist track",
+     "[SuperBLT] Metal Slug - Furiously heist track"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 133
+  },
+  {
+   "heldOut": false,
+   "provider": "modworkshop",
+   "query": "BeardLib",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 496,
+    "requests": 1,
+    "bytes": 86429,
+    "names": [
+     "BeardLib",
+     "BeardLib Editor",
+     "TDA Miku Mask Beardlib",
+     "(BeardLib) 99 Boxes Beta (real)",
+     "Bill's Hat v2 (BeardLib Support)"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 8,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "BeardLib",
+     "BeardLib Editor",
+     "TDA Miku Mask Beardlib",
+     "(BeardLib) 99 Boxes Beta (real)",
+     "Bill's Hat v2 (BeardLib Support)"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 138
+  },
+  {
+   "heldOut": false,
+   "provider": "moddb",
+   "query": "MINERVA",
+   "mode": "exact",
+   "ok": null,
+   "cold": {
+    "ms": 437,
+    "requests": 2,
+    "bytes": 143689,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 2,
+    "requests": 0,
+    "bytes": 0,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 142
+  },
+  {
+   "heldOut": false,
+   "provider": "gta5mods",
+   "query": "Menyoo",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 15003,
+    "requests": 19,
+    "bytes": 1111203,
+    "names": [
+     "Menyoo 2.0 (Enhanced & Legacy)",
+     "Menyoo PC [DEPRECATED]"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 15005,
+    "requests": 15,
+    "bytes": 933356,
+    "names": [
+     "Ultra Ramp [Menyoo]",
+     "Stunts Park [Menyoo]",
+     "Menyoo 2.0 (Enhanced & Legacy)",
+     "Los Santos Incidents [Menyoo 2.0]",
+     "Franklin Mega Garage [YMAP | Menyoo]"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 123
+  },
+  {
+   "heldOut": false,
+   "provider": "gta5mods",
+   "query": "Script Hook V",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 15005,
+    "requests": 15,
+    "bytes": 933104,
+    "names": [],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 15007,
+    "requests": 15,
+    "bytes": 902989,
+    "names": [
+     "ScriptHookV Mod Enabler",
+     "ScriptHookVExtended",
+     "Community Script Hook V .NET",
+     "LUA Plugin for Script Hook V",
+     "Script Hook V + Native Trainer"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": false,
+   "provider": "gitlab",
+   "query": "Cobblemon",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 734,
+    "requests": 1,
+    "bytes": 82466,
+    "names": [
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon Jack Fork",
+     "Cobblemon Interface"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 3,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon",
+     "Cobblemon Jack Fork",
+     "Cobblemon Interface"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": false,
+   "provider": "gitlab",
+   "query": "Sodium",
+   "mode": "exact",
+   "ok": null,
+   "cold": {
+    "ms": 1116,
+    "requests": 3,
+    "bytes": 101902,
+    "names": [
+     "Sodium Proxy",
+     "vanillasodiumoptions"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Sodium Proxy",
+     "vanillasodiumoptions"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "Cloth Config API",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 121,
+    "requests": 1,
+    "bytes": 6429,
+    "names": [
+     "Cloth Config API",
+     "Cloth Config API Forge",
+     "Cloth Config API Vintage",
+     "Fabric API"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Cloth Config API",
+     "Cloth Config API Forge",
+     "Cloth Config API Vintage",
+     "Fabric API"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "Mod Menu",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 57,
+    "requests": 2,
+    "bytes": 26334,
+    "names": [
+     "Mod Menu",
+     "Mine Menu",
+     "Mod Menu Command",
+     "Menu Music",
+     "Quick Menu"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Mod Menu",
+     "Mine Menu",
+     "Mod Menu Command",
+     "Menu Music",
+     "Quick Menu"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "quests and better fps",
+   "mode": "niche",
+   "ok": false,
+   "cold": {
+    "ms": 146,
+    "requests": 8,
+    "bytes": 297906,
+    "names": [
+     "Better Lore",
+     "Mebahel's RPG - Villager Quests and Companions",
+     "ShowLore",
+     "Ice Age Survival",
+     "Open Quests Community Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 30,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Better Lore",
+     "Mebahel's RPG - Villager Quests and Companions",
+     "ShowLore",
+     "Ice Age Survival",
+     "Open Quests Community Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 132
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "frozen wasteland with optimisation",
+   "mode": "niche",
+   "ok": false,
+   "cold": {
+    "ms": 83,
+    "requests": 3,
+    "bytes": 28309,
+    "names": [
+     "FrostBound",
+     "Stupor Snowstorms",
+     "Frozen Enchants",
+     "Overlooked Optimizations",
+     "Kinda Winter Mode - Vanilla Foliage"
+    ],
+    "status": "ok",
+    "corrections": {
+     "optimisation": "optimization"
+    }
+   },
+   "warm": {
+    "ms": 30,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "FrostBound",
+     "Stupor Snowstorms",
+     "Frozen Enchants",
+     "Overlooked Optimizations",
+     "Kinda Winter Mode - Vanilla Foliage"
+    ],
+    "status": "ok",
+    "corrections": {
+     "optimisation": "optimization"
+    }
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "Unofficial Skyrim Special Edition Patch",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 376,
+    "requests": 1,
+    "bytes": 86136,
+    "names": [
+     "Unofficial Skyrim Special Edition Patch - USSEP",
+     "Unofficial Skyrim Special Edition Patch - German - Deutsch",
+     "Unofficial Skyrim Special Edition Patch - Russian Localisation",
+     "Unofficial Skyrim Special Edition Patch - Spanish",
+     "Unofficial Skyrim Special Edition Patch - Traduzione Italiana"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 13,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Unofficial Skyrim Special Edition Patch - USSEP",
+     "Unofficial Skyrim Special Edition Patch - German - Deutsch",
+     "Unofficial Skyrim Special Edition Patch - Russian Localisation",
+     "Unofficial Skyrim Special Edition Patch - Spanish",
+     "Unofficial Skyrim Special Edition Patch - Traduzione Italiana"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "Alternate Start",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 287,
+    "requests": 1,
+    "bytes": 24968,
+    "names": [
+     "Alternate Start - LAL Extension - New Beginnings SSE Polish Translation",
+     "Alternate Start - Live Another Life Czech",
+     "Alternate Start - The Last Dwemer - Spanish",
+     "Alternate Start ELFX - Hardcore Void Fix",
+     "Alternate Start Reborn"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 9,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Alternate Start - LAL Extension - New Beginnings SSE Polish Translation",
+     "Alternate Start - Live Another Life Czech",
+     "Alternate Start - The Last Dwemer - Spanish",
+     "Alternate Start ELFX - Hardcore Void Fix",
+     "Alternate Start Reborn"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "SKSE",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 616,
+    "requests": 2,
+    "bytes": 48683,
+    "names": [
+     "SKSE - Safeguard",
+     "SKS - Hermaeus Mora REBORN - ALPHA",
+     "SUP SKSE",
+     "SKSE-Bridge",
+     "Stance SKSE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 8,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "SKSE - Safeguard",
+     "SKS - Hermaeus Mora REBORN - ALPHA",
+     "SUP SKSE",
+     "SKSE-Bridge",
+     "Stance SKSE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "steam",
+   "query": "VJ Base",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 1505,
+    "requests": 2,
+    "bytes": 588595,
+    "names": [
+     "VJ Base",
+     "[VJ Base] SMOD: Outbreak Resurrection SNPCs",
+     "VJ Base Blood",
+     "VJ Base Legacy",
+     "Vj base Cof Blood"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 10,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "VJ Base",
+     "[VJ Base] SMOD: Outbreak Resurrection SNPCs",
+     "VJ Base Blood",
+     "VJ Base Legacy",
+     "Vj base Cof Blood"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 139
+  },
+  {
+   "heldOut": true,
+   "provider": "thunderstore",
+   "query": "LethalLib",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 1174,
+    "requests": 5,
+    "bytes": 1869444,
+    "names": [
+     "LethalLib",
+     "LethalLibKR",
+     "LethalMin",
+     "LethalLibPrefabGuard",
+     "YetAnotherLethalLibrary"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 7,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "LethalLib",
+     "LethalLibKR",
+     "LethalMin",
+     "LethalLibPrefabGuard",
+     "YetAnotherLethalLibrary"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 168
+  }
+ ]
+}

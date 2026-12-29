@@ -1,15 +1,16 @@
-import { identityKey, matchFocus, searchFocus, sourceKey, titleId } from "./evidence.ts";
+import { identityKey, matchFocus, searchFocus, sourceKey } from "./evidence.ts";
+import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, type Named } from "./names.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
-import { store } from "../db.ts";
+import { store, typoReach } from "../db.ts";
 import { type GameDef } from "../games.ts";
 import { PROVIDERS, providersFor } from "../providers/index.ts";
 import { syncState } from "../providers/thunderstore.ts";
-import type { ModKind, ModRecord, ProviderId } from "../types.ts";
+import type { ErrorKind, FilterName, ModKind, ModRecord, ProviderId } from "../types.ts";
 import { ProviderError } from "../types.ts";
 import { mapPool, uniq } from "../util/pool.ts";
 import { splitName, stemmed, editDistance, isStop, jaccard, normName, similarity, stem, words } from "../util/text.ts";
-import { parseRequest, TONES, type Parsed } from "./concepts.ts";
+import { parseRequest, buildIn, TONES, type Parsed } from "./concepts.ts";
 import { poolIdf, scoreMod, type Factor, type RankContext, type Score } from "./rank.ts";
 import { semanticScores } from "./semantic.ts";
 
@@ -40,18 +41,20 @@ export interface SearchOptions {
   onProgress?: (note: string) => void;
 }
 export interface Ranked { mod: ModRecord; score: Score; alsoOn: string[]; /** Live alternate listings, never persisted by this layer. */ listings?: ModRecord[] }
-export interface ProviderReport { provider: ProviderId; status: "ok" | "partial" | "skipped" | "failed"; hits: number; ms: number; note?: string }
+export interface ProviderReport { provider: ProviderId; status: "ok" | "partial" | "skipped" | "failed"; hits: number; ms: number; note?: string; /** Why a provider was not fully searched. */ problem?: ErrorKind }
 export interface SearchResult {
   results: Ranked[];
   parsed: Parsed;
   providers: ProviderReport[];
   candidates: number;
+  /** Spellings searched in addition to what was typed. The typed words are always searched too. */
   corrections: Record<string, string>;
   ms: number;
   notes: string[];
 }
 
 /** Query budget per live provider: enough to cover the concepts without leaning on slower sites. */
+const ALL_KINDS: readonly ModKind[] = ["mod", "modpack", "library", "cosmetic", "translation", "map", "tool", "resource"];
 const BUDGET: Partial<Record<ProviderId, number>> = { modrinth: 12, nexus: 8, steam: 5, gamebanana: 4, github: 2, gitlab: 1, curseforge: 8, modio: 5, modworkshop: 5 };
 
 function liveQueries(p: Parsed, mode: Mode): string[] {
@@ -107,10 +110,11 @@ export function loaderInText(q: string): string | null {
 const genericIndex = (m: Pick<ModRecord, "provider">): boolean => m.provider !== "curseforge" && m.provider !== "modio";
 
 export function scopedFilters(id: ProviderId, filters: SearchOptions["providerFilters"]) {
-  if (!filters || (id !== "curseforge" && id !== "modio")) return {};
-  const { category, classId, platform, providerSort, tags } = filters;
-  return { ...(category ? { category } : {}), ...(id === "curseforge" && classId ? { classId } : {}), ...(id === "modio" && platform ? { platform } : {}), ...(providerSort ? { providerSort } : {}), ...(tags?.length ? { tags } : {}) };
+  const can = PROVIDERS[id].filters;
+  return Object.fromEntries(wantedFilters(filters).filter((k) => can?.includes(k)).map((k) => [k, filters![k]])) as NonNullable<typeof filters>;
 }
+const wantedFilters = (f: SearchOptions["providerFilters"]): FilterName[] =>
+  (["category", "classId", "platform", "providerSort", "tags"] as const).filter((k) => (k === "tags" ? !!f?.tags?.length : !!f?.[k]));
 export function isExcluded(m: ModRecord, ex: readonly string[]): boolean {
   if (!ex.length) return false;
   const hay = stemmed(`${splitName(m.name)} ${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`);
@@ -152,18 +156,22 @@ export async function enrich(mods: ModRecord[], signal?: AbortSignal, timeoutMs 
       return { ...m, ...full, game: m.game, author: full.author ?? m.author, tags: full.tags.length ? full.tags : m.tags, kind: m.kind, extra: { ...m.extra, ...full.extra } };
     } catch { return m; }
   });
-  store().putMods(out.filter((m, i) => m !== mods[i] && genericIndex(m)));
+  remember(out.filter((m, i) => m !== mods[i] && genericIndex(m)));
   signal?.throwIfAborted();
   return out;
 }
 
+/** The local index only speeds up later searches, so failing to write it never discards what a provider answered. */
+function remember(mods: readonly ModRecord[]): string | null {
+  try { store().putMods(mods); return null; } catch (e) { return `local index not updated: ${(e as Error).message.slice(0, 120)}`; }
+}
+
 const spelling = new Set<string>();
-/** Fixes a typo against gameplay vocabulary first (works on an empty index), then against the indexed mods. */
+/** Suggests a spelling from gameplay vocabulary first (works on an empty index), then from the indexed mods. */
 function correctWord(w: string, vocab: ReadonlySet<string>): string | null {
   const s = stem(w);
-  if (s.length < 4 || /\d/.test(s) || vocab.has(s)) return null;
-  if ((store() as ReturnType<typeof store> & { knownWord?(term: string): boolean }).knownWord?.(s)) return null;
-  const max = s.length >= 7 ? 2 : 1;
+  if (s.length < 4 || /\d/.test(s) || vocab.has(s) || store().knownWord(w)) return null;
+  const max = typoReach(s);
   let best: string | null = null, bd = max + 1;
   for (const v of vocab) { const d = editDistance(s, v, max); if (d < bd) { bd = d; best = v; } }
   return best ?? store().correct(w);
@@ -183,17 +191,20 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const db = store();
   const corrections: Record<string, string> = {};
   const notes: string[] = [];
-  const gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? null;
+  const gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? (o.mode !== "exact" ? buildIn(o.query, o.game)?.version : null) ?? null;
   const loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? loaderInText(o.query) : null) ?? null;
-  let query = o.query;
   const own = new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
   if (o.mode !== "exact")
-    for (const w of new Set(words(query))) {
-      if (isStop(w) || own.has(w)) continue;
+    for (const w of new Set(words(o.query))) {
+      // Capitals inside a word or throughout it ("ArcCW", "MINERVA") mark a name, not a typing slip.
+      if (isStop(w) || own.has(w) || new RegExp(`\\b(?:${w.toUpperCase()}|\\w+[A-Z]\\w*)\\b`).exec(o.query)?.[0].toLowerCase() === w) continue;
       const c = correctWord(w, lexicon());
-      if (c && c !== stem(w)) { corrections[w] = c; query = query.replace(new RegExp(`\\b${w}\\b`, "gi"), c); }
+      if (c && c !== w && c !== stem(w)) corrections[w] = c;
     }
-  const parsed = parseRequest(query, o.game, o.concepts ?? [], o.mode !== "exact");
+  const read = (q: string): Parsed => parseRequest(q, o.game, o.concepts ?? [], o.mode !== "exact");
+  const parsed = read(o.query);
+  /** The same request with the suggested spellings; its concepts are added to the typed ones, never put in their place. */
+  const respelled = (): Parsed | null => Object.keys(corrections).length ? read(Object.entries(corrections).reduce((q, [w, c]) => q.replace(new RegExp(`\\b${w}\\b`, "gi"), c), o.query)) : null;
   if (o.mode === "exact") parsed.text = words(o.query).filter((w) => !["mod", "the"].includes(w)).join(" ") || o.query;
   if (o.mode !== "exact" && /\b(?:alternative|replacement|successor)s?\b/i.test(o.query) && !o.concepts?.length) {
     const meta = new Set(["active","actively","maintained","discontinued","abandoned","recent","recently","updated","maintain","alternative","alternatives","replacement","replacements","successor","successors","current","working","outdated","deprecated","original"]);
@@ -203,15 +214,16 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   }
   const { run: candidates, skipped } = providersFor(o.game, o.providers);
   const filters = o.providerFilters;
-  const requestedFilters = !!(filters?.category || filters?.classId || filters?.platform || filters?.providerSort || filters?.tags?.length);
+  const wanted = wantedFilters(filters);
+  const requestedFilters = wanted.length > 0;
   const run = candidates.filter((p) => {
-    const supported = !requestedFilters || ((p.id === "modio" || p.id === "curseforge") && (!filters?.platform || p.id === "modio") && (!filters?.classId || p.id === "curseforge"));
+    const supported = wanted.every((k) => p.filters?.includes(k));
     if (!supported) skipped.push({provider:p.id,reason:"requested provider-specific filters cannot be enforced here; no unfiltered results included"});
     return supported;
   });
   if (requestedFilters && !run.length) notes.push("No enabled provider for this game can enforce every requested filter.");
   if (filters?.providerSort && run.length) notes.push("Provider sort controls candidate retrieval. The merged results below are ranked by ModAtlas; use the provider catalog view for native ordering.");
-  const reports: ProviderReport[] = skipped.map((s) => ({ provider: s.provider, status: "skipped", hits: 0, ms: 0, note: s.reason }));
+  const reports: ProviderReport[] = skipped.map((s) => ({ provider: s.provider, status: "skipped", hits: 0, ms: 0, note: s.reason, ...(s.reason.startsWith("needs a credential") ? { problem: "auth" as const } : {}) }));
   const found = new Map<string, ModRecord>();
   const take = (ms: ModRecord[]): number => {
     let n = 0;
@@ -223,7 +235,8 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     }
     return n;
   };
-  const queries = liveQueries(parsed, o.mode);
+  const alt = respelled();
+  const queries = uniq([...liveQueries(parsed, o.mode), ...(alt ? liveQueries(alt, o.mode) : [])]);
   const deadline = o.deadlineMs ?? 5000;
 
   const ask = (list: readonly Provider[], queries: string[]): Promise<unknown> => Promise.all(list.map(async (p) => {
@@ -234,45 +247,59 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     const warnings = new Set<string>();
     let hits = 0, failed = 0, err: ProviderError | null = null;
     const regulated = p.id === "curseforge" || p.id === "modio";
-    let throttled = false;
+    let throttled = false, unsaved: string | null = null;
     await mapPool(qs, regulated ? 2 : Math.max(qs.length,1), async (text) => {
       if (throttled) { failed++; return; }
       try {
-        const r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text, limit: o.mode === "exact" ? 20 : 30, gameVersion, loader }, o.game, { signal });
+        const r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text, limit: o.mode === "exact" ? 20 : 30, gameVersion, loader, kinds: o.kinds ?? (o.mode === "exact" ? [...ALL_KINDS] : null) }, o.game, { signal });
         for (const m of r) if (m.extra.discoveryCoverage === "partial" || m.extra.discoveryCoverage === "stale") {
           const note = m.extra.discoveryNote;
           warnings.add(typeof note === "string" ? note.slice(0, 200) : "partial coverage from provider fallback");
         }
-        db.putMods(r.filter(genericIndex));
         hits += take(r);
+        unsaved = remember(r.filter(genericIndex)) ?? unsaved;
       } catch (e) {
         failed++;
         err = e instanceof ProviderError ? e : new ProviderError("bad_response", (e as Error).message);
         if (regulated && err.kind === "rate_limit") throttled = true;
       }
     });
+    if (unsaved) warnings.add(unsaved);
     const e = err as ProviderError | null;
+    const problem = e ? { problem: stop.aborted ? "timeout" as const : e.kind } : {};
     const before = reports.findIndex((r) => r.provider === p.id);
     if (before >= 0) {
       const prior = reports[before]!;
       prior.hits += hits;
       prior.ms += Math.round(performance.now() - t);
-      if (failed || warnings.size) { prior.status = prior.status === "failed" && failed === qs.length ? "failed" : "partial"; prior.note ??= [...warnings][0] ?? e?.message ?? "partial provider coverage"; }
+      if (failed || warnings.size) { prior.status = prior.status === "failed" && failed === qs.length ? "failed" : "partial"; prior.note ??= [...warnings][0] ?? e?.message ?? "partial provider coverage"; if (e) prior.problem ??= e.kind; }
       return;
     }
-    reports.push({ provider: p.id, hits, ms: Math.round(performance.now() - t), status: !failed && !warnings.size ? "ok" : failed === qs.length ? "failed" : "partial",
+    reports.push({ provider: p.id, hits, ms: Math.round(performance.now() - t), status: !failed && !warnings.size ? "ok" : failed === qs.length ? "failed" : "partial", ...problem,
       ...(e ? { note: stop.aborted ? `stopped at the ${deadline / 1000}s limit` : e.message } : warnings.size ? { note: [...warnings].join("; ").slice(0, 400) } : {}) });
     o.onProgress?.(`${p.label}: ${hits} candidates`);
   }));
+  // What was typed, and the same without "the" and "mod". Case is kept: it tells an acronym from a word.
+  const asked = uniq([o.query.trim(), o.query.replace(/\b(?:the|mod)\b/gi, " ").replace(/\s+/g, " ").trim()]).filter(Boolean);
+  const named = (m: ModRecord): Named => asked.map((q) => matchListing(m, q)).reduce((a, b) => (b.score > a.score ? b : a));
+  const credited = nameAndAuthor(o.query);
   await ask(run, queries);
-  if (o.mode === "exact" && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.8) && !db.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run.some((p) => p.id === m.provider) && similarity(m.name, parsed.text) >= 0.8)) {
+  // "Sodium by jellysquid3": no site searches both at once, so ask for the name alone and check the credit here.
+  if (o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED)) await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
+  if (o.mode === "exact" && ![...found.values()].some((m) => named(m).score >= 0.8) && !db.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run.some((p) => p.id === m.provider) && named(m).score >= 0.8)) {
     // Probably a typo. Sites match prefixes and single words, so ask with the part most likely to be right.
     const ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length);
     const guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
     await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g) => g !== parsed.text));
   }
+  // Nexus orders by text relevance, which can bury the mod everyone means under its own add-ons. Ask once by endorsements.
+  if (o.mode === "exact" && !requestedFilters && run.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= 0.99)) {
+    const signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
+    await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal })
+      .then((r) => { take(r); remember(r.filter(genericIndex)); }, () => undefined);
+  }
   const ts = o.game.ids.thunderstore;
-  if (o.mode === "exact" && ts && !syncState(ts) && run.some((p) => p.id === "thunderstore") && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.93)) {
+  if (o.mode === "exact" && ts && !syncState(ts) && run.some((p) => p.id === "thunderstore") && ![...found.values()].some((m) => named(m).score >= NAMED)) {
     // First use of this game: the live listing hides deprecated mods and cannot fix typos. One wait beats a confident wrong name.
     o.onProgress?.("downloading the game's catalogue once, about 20 s for the largest games");
     const done = await Promise.race([PROVIDERS.thunderstore.sync!(o.game, {}).then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 40_000).unref())]);
@@ -281,11 +308,15 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   o.signal?.throwIfAborted();
 
   // The local index holds full catalogues for some providers and everything seen before for the rest.
-  const ids = run.map((p) => p.id).filter((id) => genericIndex({ provider: id }));
+  // Indexed rows cannot be checked against a provider-specific filter, so a filtered request uses live answers only.
+  const ids = requestedFilters ? [] : run.map((p) => p.id).filter((id) => genericIndex({ provider: id }));
   if (ids.length) {
     if (o.mode === "exact") {
       take(db.searchName(parsed.text, { game: o.game.key, limit: 80 }).filter((m) => ids.includes(m.provider)));
       take(db.searchText([parsed.text], { game: o.game.key, providers: ids, limit: 40 }));
+      if (credited) take(db.searchName(credited.name, { game: o.game.key, limit: 40 }).filter((m) => ids.includes(m.provider)));
+      // Letters that stand for a title share no trigram with it, so acronyms need their own lookup.
+      take(db.initials(o.query, o.game.key).filter((m) => ids.includes(m.provider) && abbreviates(o.query, m.name, true)));
     } else {
       const strong = uniq(parsed.groups.flatMap((g) => g.terms.filter((t) => t.w >= 0.5).map((t) => t.raw)));
       // One query per concept keeps a common concept from crowding out a rare one.
@@ -300,19 +331,28 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const ex = [...cfg.exclude, ...(o.exclude ?? [])];
   const pool = [...found.values()].filter((m) => (cfg.allowNsfw || !m.nsfw) && (!kinds || kinds.includes(m.kind)) && !isExcluded(m, ex) && (o.includeDeprecated || o.mode === "exact" || !m.deprecated));
 
-  const ctx: RankContext = { parsed, game: o.game, gameVersion, loader, focus: searchFocus(query), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
+  // A word that some listing actually uses is a word, not a typo.
+  if (Object.keys(corrections).length) {
+    const used = new Set(pool.flatMap((m) => words(`${m.name} ${splitName(m.name)} ${m.summary}`)));
+    for (const w of Object.keys(corrections)) if (used.has(w)) delete corrections[w];
+    const have = new Set(parsed.groups.map((g) => g.name));
+    parsed.groups.push(...(respelled()?.groups.filter((g) => !have.has(g.name)) ?? []));
+  }
+  const ctx: RankContext = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
   const entries = dedupe(pool);
   if (o.mode === "exact") {
-    const q = parsed.text;
+    const used = (m: ModRecord): number => m.downloads ?? m.likes ?? 0;
+    const titles = pool.map((m) => m.name);
     const results = entries.map(({ mod, alsoOn, listings }): Ranked => {
       const s = scoreMod(mod, ctx);
-      // "Frostfall - Hypothermia Camping Survival" is what someone typing "frostfall" means.
-      const title = mod.name.split(/\s+[-–—|]\s+|:\s+/)[0]!;
-      const exact = titleId(mod.name) === titleId(q) || (typeof mod.extra.slug === "string" && titleId(mod.extra.slug) === titleId(q));
-      const sim = Math.max(similarity(mod.name, q), title === mod.name ? 0 : similarity(title, q) * 0.99);
-      const slug = typeof mod.extra.slug === "string" ? similarity(mod.extra.slug, q) : 0;
-      return { mod, alsoOn, listings, score: { ...s, total: Math.round(((exact ? 100 : Math.max(sim, slug) * 83 + Math.min(3, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) / 3)) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug) } } };
-    }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total);
+      let n = named(mod);
+      if (n.score >= NAMED && filedUnder(mod.name, o.query, titles)) n = { ...n, score: 0.77, kind: "extension" };
+      const base = n.score === 1 ? 100 : n.score >= NAMED ? n.score * 100 - 3 + Math.min(3, Math.log10(used(mod) + 1) / 2.5) : n.score * 83 + Math.min(3, Math.log10(used(mod) + 1) / 3);
+      const reasons = [...(n.kind === "acronym" ? ["title spells out the letters asked for"] : n.kind === "framework" ? ["the base or framework of that name"] : []), ...(n.author?.ok ? [`by ${n.author.wanted}`] : []), ...s.reasons];
+      const warnings = [...(n.kind === "extension" ? ["carries the name but is something more, likely an add-on"] : []), ...(n.author && !n.author.ok ? [`not credited to ${n.author.wanted}`] : []), ...s.warnings];
+      return { mod, alsoOn, listings, score: { ...s, reasons, warnings, total: Math.round((base - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: n.score } } };
+    }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total || used(b.mod) - used(a.mod));
+    if (results.length && !results.some((r) => (r.score.factors.relevance ?? 0) >= NAMED && !r.score.warnings.some((w) => w.startsWith("not credited")))) notes.push(`No listing found is called "${o.query.trim()}"; these are the closest names.`);
     return { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
   }
 
@@ -320,7 +360,19 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   let ranked = rank(entries);
   // A popular multiplayer framework cannot answer a request for a flashlight. Keep partial
   // evidence (clearly labelled), but never present unrelated topic-only results as a match.
-  if (ctx.focus?.length) ranked = ranked.filter((r) => ctx.focus!.every((f) => matchFocus(r.mod,f) > 0));
+  if (ctx.focus?.length) {
+    const all = ranked;
+    ranked = all.filter((r) => ctx.focus!.every((f) => matchFocus(r.mod,f) > 0));
+    // A request naming several subjects may have no single answer. Listings covering some of them
+    // are still evidence, as long as each one says what it lacks.
+    if (!ranked.length && ctx.focus.length > 1) {
+      ranked = all.flatMap((r) => {
+        const missing = ctx.focus!.filter((f) => matchFocus(r.mod,f) === 0).map((f) => f.label);
+        return missing.length < ctx.focus!.length ? [{ ...r, score: { ...r.score, warnings: [`nothing in the listing about: ${missing.join(", ")}`, ...r.score.warnings] } }] : [];
+      });
+      if (ranked.length) notes.push("No single listing covers every part of the request; these cover only some of it.");
+    }
+  }
   if (!ranked.length && ctx.focus?.length) notes.push("No candidates describe the requested subject in the available listings.");
   const n = o.enrich ?? 0;
   if (n > 0 && ranked.length) {
@@ -335,8 +387,29 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     if (sem) { semanticPool.forEach((r, i) => { r.score.total = Math.round((r.score.total * 0.75 + sem[i]! * 25) * 10) / 10; }); ranked.sort((a, b) => b.score.total - a.score.total); }
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60);
+  ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
   return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+}
+
+/** Themes too broad to stand for a part of a request. */
+const BROAD = new Set(["survival", "realism", "immersion", "exploration", "persistent world"]);
+/** Themes where the widely used answer is the useful one. */
+const ESTABLISHED = new Set(["performance", "quality of life"]);
+/**
+ * "Snowy survival with performance mods" asks for two things. A single score lets whichever is better described
+ * fill the first page, so each named theme gets its two best listings near the top.
+ */
+export function cover(ranked: Ranked[], parsed: Parsed): Ranked[] {
+  const themes = parsed.groups.filter((g) => g.source === "expanded" && !BROAD.has(g.name));
+  if (themes.length < 2) return ranked;
+  const picks: Ranked[][] = themes.map((g) => {
+    const has = (r: Ranked): boolean => { const t = stemmed(`${r.mod.name} ${r.mod.summary} ${r.mod.tags.join(" ")}`); return g.terms.some((x) => x.w >= 0.75 && t.includes(` ${x.t} `)); };
+    const hits = ranked.filter(has);
+    if (ESTABLISHED.has(g.name)) hits.sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0));
+    return hits.slice(0, 2);
+  });
+  const lead = uniq([0, 1].flatMap((i) => picks.flatMap((p) => (p[i] ? [p[i]!] : []))));
+  return [...lead, ...ranked.filter((r) => !lead.includes(r))];
 }
 
 /** Live mods that look like a continuation of a dead one. */

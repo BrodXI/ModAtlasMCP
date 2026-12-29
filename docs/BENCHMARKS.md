@@ -1,0 +1,49 @@
+# Benchmark history
+
+Live results depend on the sites and the network on the day. All runs used no credentials, from one Linux container, Node 22.
+
+## 2026-12-29: provider upgrade, against main at 3b3f84d
+
+### Providers (live, `node scripts/live/compare.ts <checkout> <out.json>`)
+| Measure | Before | After |
+| --- | --- | --- |
+| Original judged queries, right answer | 15/19 | 19/19 |
+| Queries added after verification | 5/9 | 8/9 |
+| Cold latency p50 / p95 (ms) | 287 / 15003 | 507 / 1349 |
+| Warm latency p50 / p95 (ms) | 5 / 15005 | 6 / 507 |
+| Requests cold / warm | 105 / 30 | 85 / 1 |
+| Bytes downloaded | 6.57 MB | 8.09 MB |
+| Peak memory | 168 MiB | 195 MiB |
+
+Judging was tightened after independent verification: an earlier "19/19" accepted first results such as "Community Script Hook V .NET" for "Script Hook V", so it overstated. Both columns use the strict patterns. Exact queries must be first; description queries in the first five. The added queries were not all unseen: "Alternate Start" and "SKSE" came from the verification findings, and the "Alternate Start" pattern was widened to accept the real mod's "- SSE" title. "SKSE" still fails. Bytes and memory vary with background Thunderstore catalogue downloads. Raw: `results/upgrade/`.
+
+### Search engine
+22 questions over MCP (`node scripts/bench/engine-live.ts [--root <checkout>]`), cold.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Right first answer | 18/22 | 22/22 |
+| Latency p50 / p95 (ms) | 722 / 13542 | 1052 / 5029 |
+| Response size p50 / total (bytes) | 1608 / 30550 | 1639 / 34366 |
+
+Latency varies with site response; single runs. The larger total is mostly authors that Steam results now carry. Raw: `results/upgrade/search-*.json`.
+
+### Thunderstore sync (recorded catalogues, network excluded)
+| Game, scenario | Time before → after (ms) | Peak memory (MB) | Downloaded (MB) |
+| --- | --- | --- | --- |
+| valheim, first sync | 6501 → 8315 | 181 → 218 | 15.50 → 15.50 |
+| valheim, unchanged | 18 → 19 | 88 → 87 | 0.00 → 0.00 |
+| valheim, one chunk changed | 2346 → 196 | 158 → 134 | 15.52 → 1.17 |
+| valheim, all chunks changed | 2339 → 1380 | 167 → 174 | 15.83 → 14.65 |
+| lethal-company, first sync | 19805 → 22382 | 214 → 341 | 35.76 → 35.76 |
+| lethal-company, unchanged | 17 → 23 | 85 → 91 | 0.00 → 0.00 |
+| lethal-company, one chunk changed | 4899 → 343 | 194 → 148 | 35.77 → 1.43 |
+| lethal-company, all chunks changed | 4836 → 3659 | 194 → 379 | 36.01 → 34.58 |
+
+Method and more scenarios: [thunderstore.md](thunderstore.md). Raw: `results/upgrade/thunderstore-*.jsonl`.
+
+### Steam
+See [steam-workshop.md](steam-workshop.md).
+
+### Not measured
+Dependency correctness and top-5 relevance have no scored set; they are covered by regression tests and spot checks. Keyed and mod.io paths were not benchmarked.

@@ -12,6 +12,7 @@ export const providerReadArgs = z.object({
   sort: label.optional(), sortOrder: z.enum(["asc", "desc"]).optional(), match: z.enum(["partial", "exact", "fuzzy", "words", "contains"]).optional(),
   gameVersion: label.optional(), loader: label.optional(), tags: z.array(label).max(12).optional(),
   page: z.number().int().min(1).max(10000).optional(), pageSize: z.number().int().min(1).max(50).optional(),
+  hashes: z.array(z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{128})$/i)).max(50).optional(), kind: label.optional(),
   offset: z.number().int().min(0).max(10000).optional(), limit: z.number().int().min(1).max(50).optional(),
 }).strict();
 
@@ -36,7 +37,7 @@ function safeValue(value: unknown, depth = 0): unknown {
   }
   return value;
 }
-export function providerReadText(provider: "curseforge" | "modio", value: unknown): string {
+export function providerReadText(provider: string, value: unknown): string {
   const data = safeValue(value);
   const full = (JSON.stringify(data, null, 1) ?? "null").replace(/</g, "\\u003c");
   // A clipped payload is visibly incomplete, never silently presented as complete results.
