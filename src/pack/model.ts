@@ -29,7 +29,16 @@ export interface Pack {
   exclude: string[];
 }
 export const newPackId = (): string => "pack_" + randomBytes(5).toString("hex");
+/** Discovery remains usable, but CurseForge API/SDK data must not be persisted by default. */
+export function assertPackPersistenceAllowed(p: Pack): void {
+  if (p.entries.some(e => e.provider === "curseforge" || e.uid.startsWith("curseforge:") || e.dependsOn.some(id => id.startsWith("curseforge:"))) ||
+      Object.entries(p.alternatives).some(([uid, rows]) => uid.startsWith("curseforge:") || rows.some(r => r.uid.startsWith("curseforge:"))) ||
+      p.findings.some(f => f.mods.some(id => id.startsWith("curseforge:"))) || p.external.some(e => e.by.startsWith("curseforge:"))) {
+    throw new Error("CurseForge data cannot be saved into a generated pack under the default API terms. Use transient search/research/check_compatibility or a permitted manual installation route; existing files are unchanged.");
+  }
+}
 export function savePack(p: Pack): Pack {
+  assertPackPersistenceAllowed(p);
   p.updatedAt = new Date().toISOString();
   store().q("INSERT OR REPLACE INTO packs(id,name,game,json,updated) VALUES(?,?,?,?,?)").run(p.id, p.name, p.game, JSON.stringify(p), Date.now());
   return p;

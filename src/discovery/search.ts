@@ -1,3 +1,4 @@
+import { identityKey, matchFocus, searchFocus, sourceKey, titleId } from "./evidence.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
 import { store } from "../db.ts";
@@ -22,6 +23,7 @@ export interface SearchOptions {
   loader?: string | null;
   providers?: string[];
   kinds?: ModKind[];
+  providerFilters?: { category?: string; classId?: string; platform?: string; providerSort?: string; tags?: string[] };
   exclude?: string[];
   weights?: Partial<Record<Factor, number>>;
   novelty?: number;
@@ -29,13 +31,15 @@ export interface SearchOptions {
   adoption?: number;
   /** How many top candidates get their full page read before the final ranking. */
   enrich?: number;
+  /** Suppress external embedding and vector persistence for queries derived from restricted metadata. */
+  allowEmbeddings?: boolean;
   /** Per-provider time limit. Slow providers are reported and skipped. */
   deadlineMs?: number;
   includeDeprecated?: boolean;
   signal?: AbortSignal;
   onProgress?: (note: string) => void;
 }
-export interface Ranked { mod: ModRecord; score: Score; alsoOn: string[] }
+export interface Ranked { mod: ModRecord; score: Score; alsoOn: string[]; /** Live alternate listings, never persisted by this layer. */ listings?: ModRecord[] }
 export interface ProviderReport { provider: ProviderId; status: "ok" | "partial" | "skipped" | "failed"; hits: number; ms: number; note?: string }
 export interface SearchResult {
   results: Ranked[];
@@ -64,39 +68,49 @@ function liveQueries(p: Parsed, mode: Mode): string[] {
   return uniq(out.map((x) => x.toLowerCase()));
 }
 
-/** Folds the same mod on several sites into one entry and marks likely reuploads within one site. */
-export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[] }[] {
+/** Project equality requires corroboration. Never mutate or accuse a listing based on prose. */
+export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[]; listings: ModRecord[] }[] {
   const groups = new Map<string, ModRecord[]>();
+  const unique: ModRecord[][] = [];
+  const seen = new Set<string>();
   for (const m of mods) {
-    const k = normName(m.name) || m.uid;
-    groups.set(k, [...(groups.get(k) ?? []), m]);
+    if (seen.has(m.uid)) continue;
+    seen.add(m.uid);
+    const key = identityKey(m);
+    if (!key) { unique.push([m]); continue; }
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(m); else groups.set(key,[m]);
   }
-  const out: { mod: ModRecord; alsoOn: string[] }[] = [];
-  for (const g of groups.values()) {
-    if (g.length === 1) { out.push({ mod: g[0]!, alsoOn: [] }); continue; }
-    const left = [...g].sort((a, b) => (a.createdAt ?? "9").localeCompare(b.createdAt ?? "9"));
-    while (left.length) {
-      const m = left.shift()!;
-      const same: ModRecord[] = [];
-      for (let i = left.length - 1; i >= 0; i--) {
-        const o = left[i]!;
-        const author = !!m.author && !!o.author && similarity(m.author, o.author) > 0.7;
-        const repo = !!m.sourceUrl && m.sourceUrl === o.sourceUrl;
-        const text = jaccard(new Set(words(m.summary)), new Set(words(o.summary)));
-        if (m.provider !== o.provider ? author || repo || text > 0.5 : author && repo) { same.push(o); left.splice(i, 1); }
-        else if (m.provider === o.provider && !author && (repo || text > 0.6) && !m.deprecated) o.extra = { ...o.extra, reuploadOf: `${m.name} by ${m.author ?? "unknown"} (${m.uid})` };
-      }
-      // Lead with the entry that tells the reader most.
-      const info = (x: ModRecord): number => (x.deprecated ? -5 : 0) + (x.downloads !== null ? 1 : 0) + (x.gameVersions.length ? 2 : 0) + (x.body ? 1 : 0) + (x.provider === "github" || x.provider === "gitlab" ? -2 : 0) + Math.log10((x.downloads ?? 0) + 1) / 10;
-      const all = [m, ...same].sort((a, b) => info(b) - info(a));
-      const lead = all[0]!;
-      lead.sourceUrl ??= all.find((x) => x.sourceUrl)?.sourceUrl ?? null;
-      out.push({ mod: lead, alsoOn: all.slice(1).map((x) => x.uid) });
-    }
+  for (const all of groups.values()) {
+    // Different repositories mean different projects; a listing without one cannot be assigned to either.
+    const sources = new Set(all.map((m) => sourceKey(m.sourceUrl)).filter((s) => s !== null));
+    if (sources.size > 1) for (const m of all) if (!sourceKey(m.sourceUrl)) unique.push([m]);
+    for (const group of sources.size > 1 ? [...sources].map((s) => all.filter((m) => sourceKey(m.sourceUrl) === s)) : [all])
+    // Two distinct native IDs on one provider make even this corroboration ambiguous.
+    if (new Set(group.map((m) => m.provider)).size !== group.length) for (const m of group) unique.push([m]);
+    else unique.push(group);
   }
-  return out;
+  const info = (x: ModRecord): number => (x.deprecated ? -5 : 0) + (x.gameVersions.length ? 2 : 0) + (x.body ? 1 : 0) + (x.provider === "github" || x.provider === "gitlab" ? -2 : 0);
+  return unique.map((group) => {
+    const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || a.uid.localeCompare(b.uid));
+    return { mod: mod!, alsoOn: listings.map((x) => x.uid), listings };
+  });
 }
 
+/** Forge, fabric and quilt are also things people build and craft, so they need wording that means the loader. */
+export function loaderInText(q: string): string | null {
+  const m = /\b(neoforge)\b|\b(fabric|quilt|forge)\s+(?:v?\d+\.\d|mods\b|modpacks?\b|(?:mod\s*)?loader\b)|\b\d+\.\d+(?:\.\d+)?\s+(fabric|quilt|forge)\b|\b(?:for|on)\s+(fabric|quilt|forge)\s*(?:$|[,.;)])/i.exec(q);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? m?.[4])?.toLowerCase() ?? null;
+}
+
+/** These catalogs implement their own freshness, permission and filter-aware lookup. */
+const genericIndex = (m: Pick<ModRecord, "provider">): boolean => m.provider !== "curseforge" && m.provider !== "modio";
+
+export function scopedFilters(id: ProviderId, filters: SearchOptions["providerFilters"]) {
+  if (!filters || (id !== "curseforge" && id !== "modio")) return {};
+  const { category, classId, platform, providerSort, tags } = filters;
+  return { ...(category ? { category } : {}), ...(id === "curseforge" && classId ? { classId } : {}), ...(id === "modio" && platform ? { platform } : {}), ...(providerSort ? { providerSort } : {}), ...(tags?.length ? { tags } : {}) };
+}
 export function isExcluded(m: ModRecord, ex: readonly string[]): boolean {
   if (!ex.length) return false;
   const hay = stemmed(`${splitName(m.name)} ${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`);
@@ -130,7 +144,7 @@ export async function enrich(mods: ModRecord[], signal?: AbortSignal, timeoutMs 
   const s = signal ? AbortSignal.any([signal, stop]) : stop;
   const out = await mapPool(mods, 10, async (m) => {
     if (m.body !== null) return m;
-    const age = store().bodyAge(m.uid);
+    const age = genericIndex(m) ? store().bodyAge(m.uid) : null;
     if (age !== null && age < 7 * 864e5) return store().getMod(m.uid) ?? m;
     if (s.aborted) return m;
     try {
@@ -138,7 +152,7 @@ export async function enrich(mods: ModRecord[], signal?: AbortSignal, timeoutMs 
       return { ...m, ...full, game: m.game, author: full.author ?? m.author, tags: full.tags.length ? full.tags : m.tags, kind: m.kind, extra: { ...m.extra, ...full.extra } };
     } catch { return m; }
   });
-  store().putMods(out.filter((m, i) => m !== mods[i]));
+  store().putMods(out.filter((m, i) => m !== mods[i] && genericIndex(m)));
   signal?.throwIfAborted();
   return out;
 }
@@ -148,7 +162,7 @@ const spelling = new Set<string>();
 function correctWord(w: string, vocab: ReadonlySet<string>): string | null {
   const s = stem(w);
   if (s.length < 4 || /\d/.test(s) || vocab.has(s)) return null;
-  if (store().q("SELECT 1 FROM mods_vocab WHERE term=? AND doc>=3").get(s)) return null;
+  if ((store() as ReturnType<typeof store> & { knownWord?(term: string): boolean }).knownWord?.(s)) return null;
   const max = s.length >= 7 ? 2 : 1;
   let best: string | null = null, bd = max + 1;
   for (const v of vocab) { const d = editDistance(s, v, max); if (d < bd) { bd = d; best = v; } }
@@ -156,7 +170,7 @@ function correctWord(w: string, vocab: ReadonlySet<string>): string | null {
 }
 function lexicon(): Set<string> {
   if (!spelling.size) {
-    const all = parseRequest("horror isolation hallucination mimic impostor stalker smart ai monster paranoia atmosphere dynamic npc ragdoll gore audio weapon tactical cinematic temperature winter weather food survival scavenge realism immersion exploration persistent multiplayer performance qol building vehicle magic quest stealth graphics animals medical economy", null);
+    const all = parseRequest("flashlight headlamp fusion pitch black forest woodland flashlight abandoned village unlit survival temperature realism handling horror isolation hallucination mimic impostor stalker smart ai monster paranoia atmosphere dynamic npc ragdoll gore audio weapon tactical cinematic temperature winter weather food survival scavenge realism immersion exploration persistent multiplayer performance qol building vehicle magic quest stealth graphics animals medical economy", null);
     for (const g of all.groups) for (const t of g.terms) for (const w of t.t.split(" ")) if (w.length > 3) spelling.add(w);
     for (const t of Object.values(TONES)) for (const w of words(`${t.on} ${t.terms}`)) spelling.add(stem(w));
   }
@@ -169,6 +183,8 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const db = store();
   const corrections: Record<string, string> = {};
   const notes: string[] = [];
+  const gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? null;
+  const loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? loaderInText(o.query) : null) ?? null;
   let query = o.query;
   const own = new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
   if (o.mode !== "exact")
@@ -179,7 +195,22 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     }
   const parsed = parseRequest(query, o.game, o.concepts ?? [], o.mode !== "exact");
   if (o.mode === "exact") parsed.text = words(o.query).filter((w) => !["mod", "the"].includes(w)).join(" ") || o.query;
-  const { run, skipped } = providersFor(o.game, o.providers);
+  if (o.mode !== "exact" && /\b(?:alternative|replacement|successor)s?\b/i.test(o.query) && !o.concepts?.length) {
+    const meta = new Set(["active","actively","maintained","discontinued","abandoned","recent","recently","updated","maintain","alternative","alternatives","replacement","replacements","successor","successors","current","working","outdated","deprecated","original"]);
+    if (!words(parsed.text).some((word) => !isStop(word) && !meta.has(word))) {
+      return {results:[],parsed,providers:[],candidates:0,corrections,ms:Math.round(performance.now()-t0),notes:["Name the discontinued project or describe what it does to find an actively maintained alternative."]};
+    }
+  }
+  const { run: candidates, skipped } = providersFor(o.game, o.providers);
+  const filters = o.providerFilters;
+  const requestedFilters = !!(filters?.category || filters?.classId || filters?.platform || filters?.providerSort || filters?.tags?.length);
+  const run = candidates.filter((p) => {
+    const supported = !requestedFilters || ((p.id === "modio" || p.id === "curseforge") && (!filters?.platform || p.id === "modio") && (!filters?.classId || p.id === "curseforge"));
+    if (!supported) skipped.push({provider:p.id,reason:"requested provider-specific filters cannot be enforced here; no unfiltered results included"});
+    return supported;
+  });
+  if (requestedFilters && !run.length) notes.push("No enabled provider for this game can enforce every requested filter.");
+  if (filters?.providerSort && run.length) notes.push("Provider sort controls candidate retrieval. The merged results below are ranked by ModAtlas; use the provider catalog view for native ordering.");
   const reports: ProviderReport[] = skipped.map((s) => ({ provider: s.provider, status: "skipped", hits: 0, ms: 0, note: s.reason }));
   const found = new Map<string, ModRecord>();
   const take = (ms: ModRecord[]): number => {
@@ -200,26 +231,41 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     const stop = AbortSignal.timeout(deadline);
     const signal = o.signal ? AbortSignal.any([stop, o.signal]) : stop;
     const qs = p.indexed ? queries.slice(0, p.id === "thunderstore" && !syncState(o.game.ids.thunderstore!) ? 5 : 1) : queries.slice(0, BUDGET[p.id] ?? 4);
+    const warnings = new Set<string>();
     let hits = 0, failed = 0, err: ProviderError | null = null;
-    await Promise.all(qs.map(async (text) => {
+    const regulated = p.id === "curseforge" || p.id === "modio";
+    let throttled = false;
+    await mapPool(qs, regulated ? 2 : Math.max(qs.length,1), async (text) => {
+      if (throttled) { failed++; return; }
       try {
-        const r = await p.search({ text, limit: o.mode === "exact" ? 20 : 30, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null }, o.game, { signal });
-        db.putMods(r);
+        const r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text, limit: o.mode === "exact" ? 20 : 30, gameVersion, loader }, o.game, { signal });
+        for (const m of r) if (m.extra.discoveryCoverage === "partial" || m.extra.discoveryCoverage === "stale") {
+          const note = m.extra.discoveryNote;
+          warnings.add(typeof note === "string" ? note.slice(0, 200) : "partial coverage from provider fallback");
+        }
+        db.putMods(r.filter(genericIndex));
         hits += take(r);
       } catch (e) {
         failed++;
         err = e instanceof ProviderError ? e : new ProviderError("bad_response", (e as Error).message);
+        if (regulated && err.kind === "rate_limit") throttled = true;
       }
-    }));
+    });
     const e = err as ProviderError | null;
     const before = reports.findIndex((r) => r.provider === p.id);
-    if (before >= 0) { reports[before]!.hits += hits; return; }
-    reports.push({ provider: p.id, hits, ms: Math.round(performance.now() - t), status: !failed ? "ok" : failed < qs.length ? "partial" : "failed",
-      ...(e ? { note: stop.aborted ? `stopped at the ${deadline / 1000}s limit` : e.message } : {}) });
+    if (before >= 0) {
+      const prior = reports[before]!;
+      prior.hits += hits;
+      prior.ms += Math.round(performance.now() - t);
+      if (failed || warnings.size) { prior.status = prior.status === "failed" && failed === qs.length ? "failed" : "partial"; prior.note ??= [...warnings][0] ?? e?.message ?? "partial provider coverage"; }
+      return;
+    }
+    reports.push({ provider: p.id, hits, ms: Math.round(performance.now() - t), status: !failed && !warnings.size ? "ok" : failed === qs.length ? "failed" : "partial",
+      ...(e ? { note: stop.aborted ? `stopped at the ${deadline / 1000}s limit` : e.message } : warnings.size ? { note: [...warnings].join("; ").slice(0, 400) } : {}) });
     o.onProgress?.(`${p.label}: ${hits} candidates`);
   }));
   await ask(run, queries);
-  if (o.mode === "exact" && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.8) && !db.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => similarity(m.name, parsed.text) >= 0.8)) {
+  if (o.mode === "exact" && ![...found.values()].some((m) => similarity(m.name, parsed.text) >= 0.8) && !db.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run.some((p) => p.id === m.provider) && similarity(m.name, parsed.text) >= 0.8)) {
     // Probably a typo. Sites match prefixes and single words, so ask with the part most likely to be right.
     const ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length);
     const guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
@@ -235,7 +281,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   o.signal?.throwIfAborted();
 
   // The local index holds full catalogues for some providers and everything seen before for the rest.
-  const ids = run.map((p) => p.id);
+  const ids = run.map((p) => p.id).filter((id) => genericIndex({ provider: id }));
   if (ids.length) {
     if (o.mode === "exact") {
       take(db.searchName(parsed.text, { game: o.game.key, limit: 80 }).filter((m) => ids.includes(m.provider)));
@@ -254,33 +300,39 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const ex = [...cfg.exclude, ...(o.exclude ?? [])];
   const pool = [...found.values()].filter((m) => (cfg.allowNsfw || !m.nsfw) && (!kinds || kinds.includes(m.kind)) && !isExcluded(m, ex) && (o.includeDeprecated || o.mode === "exact" || !m.deprecated));
 
-  const ctx: RankContext = { parsed, game: o.game, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
+  const ctx: RankContext = { parsed, game: o.game, gameVersion, loader, focus: searchFocus(query), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
   const entries = dedupe(pool);
   if (o.mode === "exact") {
     const q = parsed.text;
-    const results = entries.map(({ mod, alsoOn }): Ranked => {
+    const results = entries.map(({ mod, alsoOn, listings }): Ranked => {
       const s = scoreMod(mod, ctx);
       // "Frostfall - Hypothermia Camping Survival" is what someone typing "frostfall" means.
       const title = mod.name.split(/\s+[-–—|]\s+|:\s+/)[0]!;
+      const exact = titleId(mod.name) === titleId(q) || (typeof mod.extra.slug === "string" && titleId(mod.extra.slug) === titleId(q));
       const sim = Math.max(similarity(mod.name, q), title === mod.name ? 0 : similarity(title, q) * 0.99);
       const slug = typeof mod.extra.slug === "string" ? similarity(mod.extra.slug, q) : 0;
-      return { mod, alsoOn, score: { ...s, total: Math.round((Math.max(sim, slug) * 85 + Math.min(15, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) * 2) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug) } } };
+      return { mod, alsoOn, listings, score: { ...s, total: Math.round(((exact ? 100 : Math.max(sim, slug) * 83 + Math.min(3, Math.log10((mod.downloads ?? mod.likes ?? 0) + 1) / 3)) - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: Math.max(sim, slug) } } };
     }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total);
     return { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
   }
 
-  const rank = (list: { mod: ModRecord; alsoOn: string[] }[]): Ranked[] => list.map((e) => ({ ...e, score: scoreMod(e.mod, ctx) })).filter((r) => (r.score.factors.relevance ?? 0) >= 0.18).sort((a, b) => b.score.total - a.score.total);
+  const rank = (list: { mod: ModRecord; alsoOn: string[]; listings?: ModRecord[] }[]): Ranked[] => list.map((e) => ({ ...e, score: scoreMod(e.mod, ctx) })).filter((r) => (r.score.factors.relevance ?? 0) >= 0.18).sort((a, b) => b.score.total - a.score.total);
   let ranked = rank(entries);
+  // A popular multiplayer framework cannot answer a request for a flashlight. Keep partial
+  // evidence (clearly labelled), but never present unrelated topic-only results as a match.
+  if (ctx.focus?.length) ranked = ranked.filter((r) => ctx.focus!.every((f) => matchFocus(r.mod,f) > 0));
+  if (!ranked.length && ctx.focus?.length) notes.push("No candidates describe the requested subject in the available listings.");
   const n = o.enrich ?? 0;
   if (n > 0 && ranked.length) {
     o.onProgress?.(`reading ${Math.min(n, ranked.length)} mod pages`);
     const top = ranked.slice(0, n);
     const full = await enrich(top.map((r) => r.mod), o.signal);
-    ranked = [...rank(top.map((r, i) => ({ mod: full[i]!, alsoOn: r.alsoOn }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
+    ranked = [...rank(top.map((r, i) => ({ ...r, mod: full[i]! }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
   }
-  if (cfg.embeddings) {
-    const sem = await semanticScores(cfg.embeddings, o.query, ranked.slice(0, 60).map((r) => `${r.mod.name}. ${r.mod.summary}`), o.signal).catch(() => null);
-    if (sem) { ranked.slice(0, 60).forEach((r, i) => { r.score.total = Math.round((r.score.total * 0.75 + sem[i]! * 25) * 10) / 10; }); ranked.sort((a, b) => b.score.total - a.score.total); }
+  if (cfg.embeddings && o.allowEmbeddings !== false) {
+    const semanticPool = ranked.slice(0, 60).filter((r) => genericIndex(r.mod));
+    const sem = !semanticPool.length ? [] : await semanticScores(cfg.embeddings, o.query, semanticPool.map((r) => `${r.mod.name}. ${r.mod.summary}`), o.signal).catch(() => null);
+    if (sem) { semanticPool.forEach((r, i) => { r.score.total = Math.round((r.score.total * 0.75 + sem[i]! * 25) * 10) / 10; }); ranked.sort((a, b) => b.score.total - a.score.total); }
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
   ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60);
@@ -292,9 +344,9 @@ export function successors(m: ModRecord): ModRecord[] {
   const n = normName(m.name);
   if (n.length < 4) return [];
   return store().searchName(m.name, { game: m.game, limit: 60 }).filter((x) => {
-    if (x.uid === m.uid || x.deprecated || x.kind === "modpack" || (x.updatedAt ?? "") <= (m.updatedAt ?? "")) return false;
+    if (!genericIndex(x) || x.uid === m.uid || x.deprecated || x.kind === "modpack" || (x.updatedAt ?? "") <= (m.updatedAt ?? "")) return false;
     const claims = /\b(fork|continu|reupload|re-upload|updated|fixed|fix|patched|revived|maintained|unofficial|redux|remake|successor)/i.test(`${x.name} ${x.summary}`);
     const k = normName(x.name);
-    return k === n || (k.includes(n) && claims) || (similarity(x.name, m.name) > 0.8 && claims);
+    return claims && (k === n || k.includes(n) || similarity(x.name, m.name) > 0.8);
   }).slice(0, 5);
 }

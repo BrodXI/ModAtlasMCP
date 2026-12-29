@@ -32,17 +32,20 @@ export async function research(uid: string, want: ReadonlySet<Section>, signal?:
   const { provider, id } = parseUid(uid);
   const ctx = signal ? { signal } : {};
   const errors: Record<string, string> = {};
+  let detailsError: unknown;
   const attempt = async <T,>(name: string, on: boolean, f: () => Promise<T>): Promise<T | null> => {
     if (!on) return null;
-    try { return await f(); } catch (e) { if (signal?.aborted) throw e; errors[name] = e instanceof ProviderError ? `${e.kind}: ${e.message}` : (e as Error).message; return null; }
+    try { return await f(); } catch (e) { if (signal?.aborted) throw e; if (name === "details") detailsError = e; errors[name] = e instanceof ProviderError ? `${e.kind}: ${e.message}` : (e as Error).message; return null; }
   };
   const [fresh, versions, changelog] = await Promise.all([
     attempt("details", true, () => provider.get(id, ctx)),
     attempt("versions", want.has("versions") || want.has("dependencies") || want.has("source"), () => provider.versions(id, ctx)),
     attempt("changelog", want.has("changelog"), () => (provider.changelog ? provider.changelog(id, ctx) : Promise.reject(new ProviderError("unsupported", `${provider.label} publishes no changelogs`)))),
   ]);
-  const old = store().getMod(uid);
-  if (!fresh && !old) throw new ProviderError("not_found", errors.details ?? "mod not found");
+  // These providers implement their own policy-approved fallback. Never resurrect a private,
+  // removed or restricted project from a generic legacy database record.
+  const old = provider.id === "curseforge" || provider.id === "modio" ? null : store().getMod(uid);
+  if (!fresh && !old) { if (detailsError instanceof ProviderError) throw detailsError; throw new ProviderError("not_found", errors.details ?? "mod not found"); }
   const mod: ModRecord = fresh ? { ...fresh, game: fresh.game ?? old?.game ?? null, author: fresh.author ?? old?.author ?? null } : old!;
   if (fresh) store().putMods([mod]);
   const repo = /github\.com\/([\w.-]+\/[\w.-]+)/.exec(mod.sourceUrl ?? "")?.[1];

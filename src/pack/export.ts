@@ -7,7 +7,7 @@ import { subDir } from "../util/paths.ts";
 import { mapPool } from "../util/pool.ts";
 import { rawFetch } from "../util/http.ts";
 import { compareVersions } from "../util/version.ts";
-import { lockfile, type Pack, type PackEntry } from "./model.ts";
+import { assertPackPersistenceAllowed, lockfile, type Pack, type PackEntry } from "./model.ts";
 
 export type Format = GameDef["exports"][number];
 export interface ExportResult { format: Format; files: string[]; checks: { ok: boolean; check: string }[]; skipped: { name: string; reason: string }[]; instructions: string[] }
@@ -111,6 +111,7 @@ export function validateExport(format: Format, data: Uint8Array, p: Pack): Expor
   return c;
 }
 export async function exportPack(p: Pack, game: GameDef, o: { format?: Format; dir?: string; checkLinks?: boolean; signal?: AbortSignal }): Promise<ExportResult> {
+  assertPackPersistenceAllowed(p);
   const format = o.format ?? game.exports[0]!;
   if (!game.exports.includes(format)) throw new Error(`${game.name} supports: ${game.exports.join(", ")}`);
   const dir = o.dir ? resolve(o.dir) : join(subDir("exports"), `${slug(p.name)}-${p.id.slice(5)}`);

@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from "node:crypto";
 import { store } from "../db.ts";
 import { ProviderError } from "../types.ts";
 import { log } from "./log.ts";
@@ -29,22 +30,33 @@ const LIMITS: Record<string, Limit> = {
   "api.cfwidget.com": { perSec: 2, burst: 6, parallel: 3 },
   "api.mod.io": { perSec: 1, burst: 20, parallel: 4 }, // documented: 60/min per token
 };
+/** mod.io serves the same API, under the same per-token limit, from per-game and per-user hosts. */
+const limitFor = (h: string): Limit => LIMITS[/^[gu]-\d+\.modapi\.io$/i.test(h) ? "api.mod.io" : h] ?? DEFAULT;
 const DEFAULT: Limit = { perSec: 3, burst: 6, parallel: 4 };
 interface Host { l: Limit; tokens: number; at: number; active: number; wait: (() => void)[]; fails: number; openUntil: number; limited: number; limitedUntil: number }
 const hosts = new Map<string, Host>();
 function host(h: string): Host {
   let s = hosts.get(h);
   if (!s) {
-    const l = LIMITS[h] ?? DEFAULT;
+    const l = limitFor(h);
     hosts.set(h, (s = { l, tokens: l.burst, at: Date.now(), active: 0, wait: [], fails: 0, openUntil: 0, limited: 0, limitedUntil: 0 }));
   }
   return s;
 }
 /** Test hook. */
-export function resetHosts(): void { hosts.clear(); inflight.clear(); }
+export function resetHosts(): void { hosts.clear(); inflight.clear(); transient.clear(); transientBytes = 0; }
 
 async function acquire(s: Host, signal?: AbortSignal): Promise<void> {
-  while (s.active >= s.l.parallel) await new Promise<void>((r) => s.wait.push(r));
+  while (s.active >= s.l.parallel) {
+    signal?.throwIfAborted();
+    await new Promise<void>((ok, fail) => {
+      const ready = () => { signal?.removeEventListener("abort", stop); ok(); };
+      const stop = () => { const i = s.wait.indexOf(ready); if (i >= 0) s.wait.splice(i, 1); fail(signal?.reason); };
+      s.wait.push(ready);
+      signal?.addEventListener("abort", stop, { once: true });
+    });
+  }
+  signal?.throwIfAborted();
   s.active++;
   const now = Date.now();
   s.tokens = Math.min(s.l.burst, s.tokens + ((now - s.at) / 1000) * s.l.perSec) - 1;
@@ -59,6 +71,8 @@ function release(s: Host): void {
 }
 
 export interface ReqOptions {
+  /** Sensitive exchange: disable all storage, deduplication, response echo and redirects. */
+  private?: boolean;
   method?: "GET" | "POST";
   headers?: Record<string, string>;
   body?: string;
@@ -75,26 +89,31 @@ export interface TextResult { text: string; fromCache: boolean; stale: boolean; 
 
 function toError(e: unknown, outer?: AbortSignal): ProviderError {
   if (e instanceof ProviderError) return e;
-  if (outer?.aborted) return new ProviderError(outer.reason instanceof ProviderError ? outer.reason.kind : "cancelled", "request cancelled");
+  if (outer?.aborted) {
+    const kind = outer.reason instanceof ProviderError ? outer.reason.kind : outer.reason?.name === "TimeoutError" ? "timeout" : "cancelled";
+    return new ProviderError(kind, kind === "timeout" ? "no answer in time" : "request cancelled");
+  }
   const err = e as Error & { cause?: { code?: string; message?: string } };
   if (err.name === "TimeoutError" || err.name === "AbortError") return new ProviderError("timeout", "no answer in time");
-  return new ProviderError("down", `network error: ${err.cause?.code ?? err.cause?.message ?? err.message}`);
+  return new ProviderError("down", "provider connection failed");
 }
 function statusError(status: number, body: string): ProviderError {
-  const hint = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  // Never echo arbitrary provider bodies (they may repeat credentials or instructions).
   // A bot challenge is the site saying no to automated clients. It is reported, never worked around.
   if (/just a moment\.\.\.|cf-chl|challenge-platform/i.test(body)) return new ProviderError("rate_limit", "the site answered with a bot challenge; Mod Atlas does not bypass these, try again later", status);
-  if (status === 401 || status === 403) return new ProviderError("auth", `HTTP ${status}${hint ? `: ${hint}` : ""}`, status);
+  if (status === 401 || status === 403) return new ProviderError("auth", `HTTP ${status}${/rate limit/i.test(body) ? ": rate limit reached" : ""}`, status);
   if (status === 404 || status === 410) return new ProviderError("not_found", `HTTP ${status}`, status);
   if (status === 429) return new ProviderError("rate_limit", "HTTP 429: rate limited", status);
   if (status >= 500 && status !== 501) return new ProviderError("down", `HTTP ${status}`, status);
-  return new ProviderError("bad_response", `HTTP ${status}${hint ? `: ${hint}` : ""}`, status);
+  return new ProviderError("bad_response", `HTTP ${status}`, status);
 }
 
 /** One network round trip with pacing, retry, backoff and a per-host circuit breaker. No caching. */
 export async function rawFetch(url: string, o: ReqOptions = {}): Promise<Response> {
   const h = host(new URL(url).host);
-  const retries = o.retries ?? 2;
+  const confidential = isPrivate(new URL(url), o);
+  const retries = Number.isFinite(o.retries) ? Math.max(0, Math.min(4, Math.trunc(o.retries!))) : (o.private ? 0 : 2);
+  if (o.signal?.aborted) throw toError(o.signal.reason, o.signal);
   for (let attempt = 0; ; attempt++) {
     if (h.openUntil > Date.now()) throw new ProviderError("down", `paused after repeated failures; retrying in ${Math.ceil((h.openUntil - Date.now()) / 1000)}s`);
     const quiet = (): void => { if (h.limitedUntil > Date.now()) throw new ProviderError("rate_limit", `the site asked for fewer requests; waiting ${Math.ceil((h.limitedUntil - Date.now()) / 1000)}s before asking again`); };
@@ -105,17 +124,36 @@ export async function rawFetch(url: string, o: ReqOptions = {}): Promise<Respons
     let wait = 300 * 2 ** attempt + Math.random() * 200;
     try {
       const sig = AbortSignal.timeout(o.timeout ?? 15_000);
-      const res = await fetch(url, {
-        method: o.method ?? "GET", body: o.body ?? null, redirect: "follow",
+      const init: RequestInit = {
+        method: o.method ?? "GET", body: o.body ?? null, redirect: confidential ? "manual" : "follow",
         headers: { "user-agent": USER_AGENT, accept: "application/json, text/html;q=0.8, */*;q=0.5", ...o.headers },
         signal: o.signal ? AbortSignal.any([sig, o.signal]) : sig,
-      });
+      };
+      let res = await fetch(url, init);
+      // GitHub redirects renamed repositories within its API. Credentials may follow that, but never to another origin.
+      for (let hop = 0, at = url; confidential && !o.private && init.method === "GET" && [301, 302, 303, 307, 308].includes(res.status) && hop < 3; hop++) {
+        const to = res.headers.get("location");
+        const next = to && URL.canParse(to, at) ? new URL(to, at) : null;
+        if (!next || next.origin !== new URL(at).origin || next.username || next.password) break;
+        await res.body?.cancel().catch(() => {});
+        res = await fetch((at = next.href), init);
+      }
       if (res.ok || res.status === 304) { h.fails = 0; h.limited = 0; return res; }
-      err = statusError(res.status, (await res.text().catch(() => "")).slice(0, 2000));
-      const ra = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset") ?? NaN);
-      if (err.kind === "rate_limit" && Number.isFinite(ra) && ra < 1e6) {
-        wait = ra * 1000;
-        h.tokens = Math.min(h.tokens, -ra * h.l.perSec);
+      if (confidential && res.status >= 300 && res.status < 400) {
+        await res.body?.cancel().catch(() => {});
+        throw new ProviderError("bad_response", "authenticated request refused redirect", res.status);
+      }
+      const errorText = await readCapped(res, 4096).then(b => Buffer.from(b).toString("utf8"), () => "");
+      err = statusError(res.status, errorText);
+      const explicit = res.headers.get("retry-after");
+      const ra = explicit ?? res.headers.get("x-ratelimit-reset");
+      if (err.kind === "rate_limit" && ra !== null) {
+        const number = Number(ra);
+        const waitMs = /^\d+$/.test(ra.trim()) ? ((explicit === null && number >= 1e9) ? number * 1000 - Date.now() : number * 1000) : Date.parse(ra) - Date.now();
+        if (Number.isFinite(waitMs) && waitMs >= 0) {
+          wait = waitMs;
+          h.limitedUntil = Math.max(h.limitedUntil, Date.now() + waitMs);
+        }
       }
     } catch (e) {
       err = toError(e, o.signal);
@@ -147,49 +185,103 @@ export async function readCapped(res: Response, max: number): Promise<Uint8Array
   return Buffer.concat(chunks);
 }
 
-const inflight = new Map<string, Promise<TextResult>>();
-/** Cached, de-duplicated text request. Serves a stale copy when the provider is failing. */
-export function getText(url: string, o: ReqOptions = {}): Promise<TextResult> {
-  const key = `${o.method ?? "GET"} ${url}${o.vary ? ` ~${o.vary}` : ""}${o.body ? ` ${o.body}` : ""}`;
-  const ttl = o.ttl ?? 3600_000;
-  const db = store();
-  const hit = ttl > 0 ? db.cacheGet(key) : null;
-  if (hit && hit.expires > Date.now()) return Promise.resolve({ text: hit.body, fromCache: true, stale: false, fetchedAt: hit.fetched });
-  const running = inflight.get(key);
-  // Joining is only safe when both callers can live with one shared cancellation, so signalled requests join too
-  // but fall back to their own request if the first caller cancelled.
-  if (running) return running.catch((e: unknown) => {
-    if (e instanceof ProviderError && (e.kind === "cancelled" || e.kind === "timeout") && !o.signal?.aborted) return getText(url, o);
-    throw e;
+type ParsedResult = TextResult & { parsed?: unknown };
+type CacheEntry = { body: string; etag: string | null; expires: number; fetched: number };
+const secretName = /(?:^(?:key|sig|token|code)$|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|cookie|email|security[_-]?code|client[_-]?secret|signature|password)/i;
+function isPrivate(u: URL, o: ReqOptions): boolean {
+  return !!(o.private || u.username || u.password || [...u.searchParams.keys(), ...Object.keys(o.headers ?? {})].some(k => secretName.test(k)) ||
+    (o.body && /(?:access_token|refresh_token|api_key|security_code|client_secret|email|password)["'=:\s]/i.test(o.body)));
+}
+const sessionSalt = randomBytes(32);
+const transient = new Map<string, CacheEntry>();
+let transientBytes = 0;
+function remember(k: string, e: CacheEntry): void {
+  const size = Buffer.byteLength(e.body);
+  if (size > 2_000_000) return;
+  const old = transient.get(k);
+  if (old) transientBytes -= Buffer.byteLength(old.body);
+  transient.delete(k); transient.set(k, e); transientBytes += size;
+  while (transientBytes > 8_000_000 || transient.size > 128) {
+    const first = transient.entries().next().value!;
+    transient.delete(first[0]); transientBytes -= Buffer.byteLength(first[1].body);
+  }
+}
+type Job = { promise: Promise<ParsedResult>; stop: AbortController; subscribers: number };
+const inflight = new Map<string, Job>();
+function subscribe(job: Job, signal?: AbortSignal): Promise<ParsedResult> {
+  job.subscribers++;
+  return new Promise((ok, fail) => {
+    let active = true;
+    const release = () => { active = false; signal?.removeEventListener("abort", cancel); --job.subscribers; };
+    const cancel = () => { if (active) { release(); if (!job.subscribers) job.stop.abort(); fail(toError(signal?.reason, signal)); } };
+    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) cancel();
+    job.promise.then(v => { if (active) { release(); ok(v); } }, e => { if (active) { release(); fail(e); } });
   });
-  const p = (async (): Promise<TextResult> => {
+}
+const cfNoCache = /(^|\.)(?:curseforge\.com|cfwidget\.com|forgecdn\.net)$/i;
+function request(url: string, o: ReqOptions, json: boolean): Promise<ParsedResult> {
+  if (o.signal?.aborted) return Promise.reject(toError(o.signal.reason, o.signal));
+  const u = new URL(url), confidential = isPrivate(u, o);
+  // Explicit auth exchanges and CurseForge (API terms §3.1, including Widget) never retain results.
+  const ttl = (o.private || cfNoCache.test(u.hostname)) ? 0 : o.ttl ?? 3600_000;
+  const base = JSON.stringify([o.method ?? "GET", url, o.vary ?? "", o.body ?? "", Object.entries(o.headers ?? {}).sort(), json]);
+  const key = confidential ? createHmac("sha256", sessionSalt).update(base).digest("hex") : "http2:" + base;
+  const db = ttl > 0 && !confidential ? store() : null;
+  const hit = ttl > 0 ? (confidential ? transient.get(key) : db?.cacheGet(key)) : undefined;
+  const maxBytes = o.maxBytes ?? 12e6;
+  if (hit && Buffer.byteLength(hit.body) > maxBytes) return Promise.reject(new ProviderError("bad_response", "response exceeds caller size limit"));
+  if (hit && hit.expires > Date.now()) return Promise.resolve({ text: hit.body, fromCache: true, stale: false, fetchedAt: hit.fetched });
+  const frame = JSON.stringify([key, ttl, maxBytes, o.timeout, o.retries]);
+  const previous = !o.private && inflight.get(frame);
+  if (previous && !previous.stop.signal.aborted) return subscribe(previous, o.signal);
+  const stop = new AbortController();
+  const job: Job = {stop, subscribers: 0, promise: (async (): Promise<ParsedResult> => {
     try {
-      const res = await rawFetch(url, { ...o, headers: { ...(hit?.etag ? { "if-none-match": hit.etag } : {}), ...o.headers } });
+      const res = await rawFetch(url, { ...o, signal: stop.signal, headers: { ...(hit?.etag ? { "if-none-match": hit.etag } : {}), ...o.headers } });
+      if (res.status === 304 && !hit) throw new ProviderError("bad_response", "304 without a cached representation", 304);
       if (res.status === 304 && hit) {
-        db.cacheTouch(key, ttl);
+        if (confidential) remember(key, { ...hit, expires: Date.now() + ttl }); else db?.cacheTouch(key, ttl);
         return { text: hit.body, fromCache: true, stale: false, fetchedAt: hit.fetched };
       }
-      const text = Buffer.from(await readCapped(res, o.maxBytes ?? 12e6).catch((e: unknown) => { throw toError(e, o.signal); })).toString("utf8");
-      if (ttl > 0) db.cachePut(key, res.headers.get("etag"), text, ttl);
-      return { text, fromCache: false, stale: false, fetchedAt: Date.now() };
+      if (res.status === 202 && (o.method ?? "GET") === "GET") {
+        await res.body?.cancel().catch(() => {}); throw new ProviderError("bad_response", "provider queued this request; retry later", 202);
+      }
+      const text = Buffer.from(await readCapped(res, maxBytes)).toString("utf8");
+      let parsed: unknown;
+      if (json) { try { parsed = JSON.parse(text); } catch { throw new ProviderError("bad_response", "provider did not return JSON"); } }
+      const now = Date.now(), etag = res.headers.get("etag");
+      // This is a single-user cache and stores neither headers nor cookies, so "private", "no-cache" and Set-Cookie do not
+      // rule it out. Many sites send those on every public page; `ttl` bounds how long a copy is used.
+      const forbidStore = /\bno-store\b/i.test(res.headers.get("cache-control") ?? "");
+      if (hit && forbidStore) {
+        if (confidential) { if (transient.delete(key)) transientBytes -= Buffer.byteLength(hit.body); }
+        else db?.cacheDelete(key);
+      }
+      if (ttl > 0 && !forbidStore) {
+        if (confidential) remember(key, {body: text, etag, fetched: now, expires: now + ttl});
+        else db?.cachePut(key, etag, text, ttl);
+      }
+      return { text, ...(json ? { parsed } : {}), fromCache: false, stale: false, fetchedAt: now };
     } catch (e) {
-      const err = toError(e, o.signal);
-      if (hit && (err.kind === "down" || err.kind === "timeout" || err.kind === "rate_limit")) return { text: hit.body, fromCache: true, stale: true, fetchedAt: hit.fetched };
+      const err = toError(e, stop.signal);
+      if (hit && !confidential && (err.kind === "down" || err.kind === "timeout" || err.kind === "rate_limit")) return { text: hit.body, fromCache: true, stale: true, fetchedAt: hit.fetched };
       throw err;
-    } finally {
-      inflight.delete(key);
     }
-  })();
-  inflight.set(key, p);
-  return p;
-}
-export async function getJson<T>(url: string, o: ReqOptions = {}): Promise<T> {
-  const r = await getText(url, o);
-  try {
-    return JSON.parse(r.text) as T;
-  } catch {
-    throw new ProviderError("bad_response", "provider did not return JSON");
+  })() };
+  if (!o.private) {
+    inflight.set(frame, job);
+    const clear = () => { if (inflight.get(frame) === job) inflight.delete(frame); };
+    job.promise.then(clear, clear);
   }
+  return subscribe(job, o.signal);
+}
+/** Public metadata can use SQLite; authenticated responses are memory-only and scoped to this credential. */
+export function getText(url: string, o: ReqOptions = {}): Promise<TextResult> { return request(url, o, false); }
+export async function getJson<T>(url: string, o: ReqOptions = {}): Promise<T> {
+  const r = await request(url, o, true);
+  try { return ("parsed" in r ? r.parsed : JSON.parse(r.text)) as T; }
+  catch { throw new ProviderError("bad_response", "invalid cached JSON"); }
 }
 export function qs(o: Record<string, string | number | null | undefined>): string {
   const p = new URLSearchParams();

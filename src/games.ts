@@ -1,5 +1,6 @@
 import type { ProviderId } from "./types.ts";
 import { store } from "./db.ts";
+import { getCredential } from "./credentials.ts";
 import { getJson, qs } from "./util/http.ts";
 import { similarity, words } from "./util/text.ts";
 
@@ -10,6 +11,8 @@ export interface GameDef {
   aliases: string[];
   /** The game's id on each provider; absent means that provider is skipped for it. */
   ids: Partial<Record<ProviderId, string>>;
+  /** Verified official CF path slug for this request; never serialized to the game catalogue. */
+  curseforgeSlug?: string;
   engine: "unity" | "java" | "creation" | "source" | "rage" | "zomboid" | "other";
   loaders: string[];
   defaultLoader: string | null;
@@ -86,30 +89,63 @@ export function gameInText(text: string): { game: GameDef; matched: string } | n
   return best;
 }
 /** Looks an unlisted game up on the providers that publish a game catalogue and remembers the result. */
-export async function resolveGame(name: string, signal?: AbortSignal): Promise<GameDef | null> {
+export async function resolveGame(name: string, signal?: AbortSignal, only?: readonly string[]): Promise<GameDef | null> {
   const known = findGame(name);
-  if (known) return known;
+  // The official catalogues can resolve games absent from Mod Atlas's curated list.
+  // Discover missing ids only for the explicitly requested providers or credentialed providers.
+  // CurseForge forbids caching catalogue data; these ids are returned for the current request only.
+  const wanted = only?.length ? new Set(only) : null;
+  let cfSlug: string | undefined;
+  const catalog = async (title: string): Promise<{ curseforge?: string; modio?: string }> => {
+    const ctx = { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(6500)]) : AbortSignal.timeout(6500) };
+    const out: { curseforge?: string; modio?: string } = {};
+    await Promise.allSettled([
+      (async () => {
+        if (known?.ids.curseforge || (wanted ? !wanted.has("curseforge") : !getCredential("curseforge"))) return;
+        const { discoverCurseforgeGame } = await import("./providers/curseforge.ts");
+        const m = await discoverCurseforgeGame(title, ctx);
+        if (m) { out.curseforge = m.id; const slug = (m as {slug?:string}).slug; if (slug && /^[a-z0-9_-]{1,120}$/i.test(slug)) cfSlug = slug; }
+      })(),
+      (async () => {
+        if (known?.ids.modio || (wanted ? !wanted.has("modio") : !getCredential("modio"))) return;
+        const { discoverModioGame } = await import("./providers/modio.ts");
+        const m = await discoverModioGame(title, ctx);
+        if (m) out.modio = m.id;
+      })(),
+    ]);
+    if (signal?.aborted) throw signal.reason;
+    return out;
+  };
+  if (known) {
+    const discovered = await catalog(known.name);
+    return Object.keys(discovered).length ? { ...known, ids: { ...known.ids, ...discovered }, ...(cfSlug ? {curseforgeSlug:cfSlug} : {}) } : known;
+  }
   const o = { ttl: 7 * 864e5, timeout: 6000, retries: 1, ...(signal ? { signal } : {}) };
   const pick = <T,>(a: T[], label: (t: T) => string): T | null => a.map((x) => ({ x, s: similarity(label(x), name) })).filter((x) => x.s >= 0.85).sort((p, q) => q.s - p.s)[0]?.x ?? null;
   const ids: GameDef["ids"] = {};
   let title = "";
   await Promise.allSettled([
+    (async () => { const found = await catalog(name); Object.assign(ids, found); if (Object.keys(found).length) title ||= name; })(),
     (async () => {
+      if (wanted && !wanted.has("nexus")) return;
       const r = await getJson<{ data: { games: { nodes: { name: string; domainName: string }[] } } }>("https://api.nexusmods.com/v2/graphql", { ...o, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "query($n:String!){games(filter:{name:[{value:$n,op:WILDCARD}]},count:20){nodes{name domainName}}}", variables: { n: name } }) });
       const m = pick(r.data.games.nodes, (x) => x.name);
       if (m) { ids.nexus = m.domainName; title ||= m.name; }
     })(),
     (async () => {
+      if (wanted && !wanted.has("gamebanana")) return;
       const r = await getJson<{ _aRecords: { _idRow: number; _sName: string }[] }>(`https://gamebanana.com/apiv11/Util/Game/NameMatch?${qs({ _sName: name })}`, o);
       const m = pick(r._aRecords, (x) => x._sName);
       if (m) { ids.gamebanana = String(m._idRow); title ||= m._sName; }
     })(),
     (async () => {
+      if (wanted && !wanted.has("modworkshop")) return;
       const r = await getJson<{ data: { id: number; name: string; mod_count: number }[] }>(`https://api.modworkshop.net/games?${qs({ query: name, limit: 20 })}`, o);
       const m = pick(r.data.filter((x) => x.mod_count > 0), (x) => x.name);
       if (m) { ids.modworkshop = String(m.id); title ||= m.name; }
     })(),
     (async () => {
+      if (wanted && !wanted.has("thunderstore")) return;
       for (let url: string | null = "https://thunderstore.io/api/experimental/community/", i = 0; url && i < 10; i++) {
         const r: { results: { identifier: string; name: string }[]; pagination: { next_link: string | null } } = await getJson(url, o);
         const m = pick(r.results, (x) => x.name);
@@ -121,6 +157,9 @@ export async function resolveGame(name: string, signal?: AbortSignal): Promise<G
   if (!Object.keys(ids).length) return null;
   const key = squash(name);
   const def = g({ key, name: title, ids: { ...ids, github: title }, ...(ids.thunderstore ? { exports: ["r2modman", "universal"], engine: "unity" } : {}), notes: ["This game has no dedicated adapter: exports use the universal manifest unless Thunderstore hosts it."] });
-  store().setKv(`game:${key}`, def);
-  return def;
+  // Persist only the independently resolved non-CurseForge catalogue mapping.
+  // The CurseForge game id must be re-resolved on demand.
+  const cacheableIds = { ...def.ids }; delete cacheableIds.curseforge;
+  if (Object.keys(cacheableIds).some((id) => id !== "github")) store().setKv(`game:${key}`, { ...def, ids: cacheableIds });
+  return cfSlug ? {...def,curseforgeSlug:cfSlug} : def;
 }

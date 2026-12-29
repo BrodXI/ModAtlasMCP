@@ -154,7 +154,7 @@ export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; c
     return {
       uid, name: m?.name ?? uid, author: m?.author ?? null, provider: parseUid(uid).provider.id, url: m?.url ?? "", kind: m?.kind ?? "mod", role: r?.role ?? "dependency", category: r?.category ?? null,
       version: { id: v.id, version: v.version, publishedAt: v.publishedAt, file: v.files.find((f) => f.primary) ?? v.files[0] ?? null, latest: newest.get(uid) === v.id }, dependsOn: deps(uid), requiredBy: [...(sol.requiredBy.get(uid) ?? [])],
-      clientSide: m?.clientSide ?? null, serverSide: m?.serverSide ?? null, score: r?.ranked?.score.total ?? null, confidence: r?.ranked?.score.confidence ?? null, reasons: r?.ranked?.score.reasons ?? [], ...(modIds ? { modIds } : {}), ...(maps ? { maps } : {}),
+      clientSide: m?.clientSide ?? null, serverSide: m?.serverSide ?? null, score: r?.ranked?.score.total ?? null, confidence: r?.ranked?.score.confidence ?? null, reasons: [...(r?.ranked?.score.reasons ?? []), ...sol.diagnostics.filter((d) => d.uid === uid).map((d) => d.kind + ": " + d.detail)], ...(modIds ? { modIds } : {}), ...(maps ? { maps } : {}),
     };
   });
   return { entries, dropped: sol.dropped, external: sol.external, versions: sol.chosen, mods };
@@ -195,6 +195,8 @@ export function linkArchives(entries: PackEntry[], items: readonly Item[]): Pack
   return loadOrder(entries.map((e) => e.uid), (u) => by.get(u)!.dependsOn).map((u) => by.get(u)!);
 }
 export async function buildPack(o: BuildOptions): Promise<Pack> {
+  if (o.include?.some((id) => id.startsWith("curseforge:")) || o.providers?.includes("curseforge"))
+    throw new Error("CurseForge API catalog data is available for transient discovery and compatibility checks, not persisted packs. Choose another provider.");
   const say = o.onProgress ?? (() => undefined);
   const loader = o.loader ?? o.game.defaultLoader;
   // Non-Minecraft loaders are not something listings declare, so filtering on them would reject everything.
@@ -215,7 +217,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   const minDl = o.minDownloads ?? 200;
   let searched = 0;
   // Repositories have no installable package metadata, so they are never pack entries and not worth querying.
-  const from = o.providers ?? (o.game.packFrom.length ? o.game.packFrom : Object.keys(PROVIDERS).filter((p) => p !== "github" && p !== "gitlab"));
+  const from = (o.providers ?? (o.game.packFrom.length ? o.game.packFrom : Object.keys(PROVIDERS).filter((p) => p !== "github" && p !== "gitlab"))).filter((p) => p !== "curseforge");
+  if (!from.length) throw new Error("No provider eligible for persistent pack discovery.");
   const lists = await mapPool(cats, 3, async (c) => {
     const r = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8000, providers: from, ...(o.signal ? { signal: o.signal } : {}) });
     say(`searched "${c.name}"`, ++searched, cats.length);
@@ -369,6 +372,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
 
 /** Re-resolves a saved pack after edits, keeping every version that still fits. */
 export async function editPack(p: Pack, game: GameDef, e: { add?: string[]; remove?: string[]; update?: boolean; verify?: boolean; signal?: AbortSignal; onProgress?: BuildOptions["onProgress"] }): Promise<Pack> {
+  if (e.add?.some((id) => id.startsWith("curseforge:")) || p.entries.some((entry) => entry.provider === "curseforge"))
+    throw new Error("This operation would persist CurseForge API metadata. The existing pack is unchanged.");
   const remove = new Set(e.remove ?? []);
   const deps = p.entries.filter((x) => remove.has(x.uid) && x.requiredBy.some((q) => !remove.has(q)));
   if (deps.length) throw new Error(`${deps.map((d) => `${d.name} is required by ${d.requiredBy.map((q) => p.entries.find((x) => x.uid === q)?.name ?? q).join(", ")}`).join("; ")}. Remove those first.`);
