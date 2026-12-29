@@ -138,6 +138,18 @@ export async function cfChangelog(project:unknown,file:unknown,ctx:Ctx){
   return clean(r.data,8000)||null;
 }
 export async function curseforgeRead(operation:string,a:Obj,ctx:Ctx={}):Promise<unknown>{
+  const gameScope=["game","gameId"],pageScope=["page","pageSize"];
+  const allowed:Readonly<Record<string,string[]>>={
+    validate:[],games:pageScope,categories:[...gameScope,...pageScope,"classId","classesOnly"],
+    game_versions:[...gameScope,...pageScope,"gameVersionTypeId"],version_types:[...gameScope,...pageScope],
+    search:[...gameScope,...pageScope,"category","classId","query","slug","match","sort","sortOrder","loader","gameVersion","gameVersionTypeId","authorId","primaryAuthorId"],
+    featured:[...gameScope,"pageSize","ids","gameVersionTypeId"],project:["projectId"],
+    files:["projectId",...pageScope,"gameVersion","gameVersionTypeId","loader"],file:["projectId","fileId"],changelog:["projectId","fileId"],
+    projects_batch:["ids"],files_batch:["ids"],fingerprints:[...gameScope,"fingerprints"],
+  };
+  if(!Object.hasOwn(allowed,operation))throw new ProviderError("unsupported","Unknown CurseForge read operation");
+  if(Object.keys(a).some(k=>a[k]!=null&&!allowed[operation].includes(k)))throw new ProviderError("unsupported","Unsupported filter for CurseForge "+operation+"; consult its documented inputs.");
+  if(a.gameId!=null&&a.game!=null)return fail("Choose either gameId or game for CurseForge");
   switch(operation){
     case "validate":return validateCurseforgeCredential(ctx);
     case "games":return games(a,ctx);

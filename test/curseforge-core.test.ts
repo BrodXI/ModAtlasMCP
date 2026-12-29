@@ -144,3 +144,11 @@ test("Latest file compatibility pairs do not claim a combination absent from eve
   setup(()=>json({data:[mod(17,{latestFilesIndexes:[{gameVersion:"1.21.1",modLoader:1},{gameVersion:"1.20.1",modLoader:4}]})]}));
   const r=await cfSearch({gameId:432,query:"ice"},{});assert.deepEqual(r.items[0].extra.compatibilityPairs,[{gameVersion:"1.21.1",loader:"forge"},{gameVersion:"1.20.1",loader:"fabric"}]);
 });
+
+test("Official inspect actions reject ignored or conflicting filters instead of reporting unconstrained matches",async()=>{
+  let calls=0;setup(()=>{calls++;return json({data:[]});});
+  await assert.rejects(()=>read("search",{gameId:432,platform:"Quest"}),/Unsupported filter/);
+  await assert.rejects(()=>read("games",{query:"something"}),/Unsupported filter/);
+  await assert.rejects(()=>read("search",{game:"Other",gameId:432}),/either gameId or game/);
+  assert.equal(calls,0);
+});
