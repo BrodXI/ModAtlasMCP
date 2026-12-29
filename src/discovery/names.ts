@@ -12,7 +12,11 @@ export interface NameMatch {
 }
 export const NAMED = 0.95;
 /** Words that mark a title as a translation of another mod. */
-const TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|pt-?br)\b|перевод|汉化|翻译|한글/i;
+const TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i;
+const ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i;
+/** "(RUS)", "[PL]": a language code set apart from the title. */
+const LANGUAGE_TAG = /[[(](?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)[\])]|\bRUS\b/i;
+const translated = (title: string): boolean => TRANSLATION.test(title) || LANGUAGE_TAG.test(title);
 /** "SuperBLT 64-bit Beta" is SuperBLT: the tail names a build, not a different mod. */
 const BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i;
 /** "Address Library for SKSE Plugins" and "Simple Trainer for GTA V" are the thing itself; the tail only says what runs it. */
@@ -42,19 +46,20 @@ export function matchName(m: Pick<ModRecord, "name" | "extra">, query: string): 
   if (!q) return { score: 0, kind: "similar" };
   const slug = typeof m.extra.slug === "string" ? m.extra.slug : null;
   if (compact(name) === q || (slug && compact(slug) === q)) return { score: 1, kind: "exact" };
+  // A translation of the mod asked for is not that mod, however its title is punctuated.
+  if (translated(name) && !translated(query) && compact(name).includes(q)) return { score: 0.77, kind: "extension" };
   const tags = [...name.matchAll(/[[(【]([^\])】]+)[\])】]/g)].map((x) => x[1]!);
   const bare = name.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\s+/g, " ").trim();
   if (bare && compact(bare) === q) return { score: 0.99, kind: "title" };
   // "Frostfall - Hypothermia Camping Survival" is what someone typing "frostfall" means.
   const head = bare.split(/\s+[-–—|+]\s+|:\s+/)[0]!;
   const subtitled = head !== bare && compact(head) === q;
-  if (subtitled) {
-    const tail = bare.slice(head.length);
-    // A translation, or anything filed under another mod's initials ("SKSE - Safeguard"), is not that mod.
-    // A subtitle that spells the initials out ("SMIM - Static Mesh Improvement Mod") is.
-    if ((TRANSLATION.test(name) && !TRANSLATION.test(query)) || (/^[A-Z0-9]{3,8}$/.test(query.trim()) && !abbreviates(query, tail))) return { score: 0.77, kind: "extension" };
-    return { score: 0.98, kind: "title" };
-  }
+  // A subtitle that says it is an add-on ("- Addon Compendium", "- Plank Expansion") is believed.
+  if (subtitled && ADDON.test(bare.slice(head.length)) && !ADDON.test(query)) return { score: 0.77, kind: "extension" };
+  if (subtitled) return { score: 0.98, kind: "title" };
+  // "Unofficial Skyrim Special Edition Patch - USSEP": the title gives its own initials.
+  const last = bare.split(/\s+[-–—|]\s+/);
+  if (last.length > 1 && compact(last.at(-1)!) === q && abbreviates(query, last.slice(0, -1).join(" "))) return { score: 0.98, kind: "acronym" };
   if (LOADER_TAIL.test(bare) && compact(bare.replace(LOADER_TAIL, "")) === q) return { score: 0.96, kind: "framework" };
   if (BUILD_TAIL.test(bare) && compact(bare.replace(BUILD_TAIL, "")) === q) return { score: 0.97, kind: "title" };
   const tagged = tags.some((t) => compact(t) === q), qw = words(query);
@@ -77,6 +82,18 @@ export function matchName(m: Pick<ModRecord, "name" | "extra">, query: string): 
 }
 
 const people = (s: string | null): string[] => (s ?? "").split(/,|&|\/|\bet al\b\.?|\band\b/i).map(compact).filter((x) => x.length > 1);
+/**
+ * "SKSE - Safeguard" is filed under initials that many other titles use too, so it is one more add-on.
+ * "MINERVA - Metastasis" has its name to itself, and a long subtitle describes the mod rather than adding to it.
+ */
+export function filedUnder(name: string, query: string, others: readonly string[]): boolean {
+  if (!/^[A-Z0-9]{3,8}$/.test(query.trim())) return false;
+  const head = (n: string): string => n.split(/\s+[-–—|+]\s+|:\s+/)[0]!;
+  const tail = name.slice(head(name).length);
+  if (head(name) === name || compact(head(name)) !== compact(query) || words(tail).length >= 3 || abbreviates(query, tail)) return false;
+  const q = query.trim().toLowerCase();
+  return new Set(others.filter((n) => words(n).includes(q) && compact(head(n)) !== q)).size >= 3;
+}
 export const sameAuthor = (a: string | null, b: string | null): boolean => { const y = people(b); return people(a).some((x) => y.includes(x)); };
 
 /** "Sodium by jellysquid3" read as a name and an author. The whole text stays the first reading: "Death by Daylight" is a name. */

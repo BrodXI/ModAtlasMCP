@@ -19,7 +19,7 @@
 
 ## Discovery
 - Description search is keyword-bound and can return nothing or loosely related results. When no listing covers every named subject, partial matches are labelled.
-- "SKSE" does not find the script extender on Nexus: its title never uses that word as its name, so add-ons are offered and labelled as such. Other initials a title does not spell out behave the same.
+- "SKSE" does not find the script extender on Nexus: its title never uses that word as its name, so add-ons are offered and labelled as such. Other initials a title does not spell out behave the same. Initials are found on Nexus when the title carries them ("... - USSEP"), at the cost of one extra request. Translation and add-on titles are recognised by wording, so unusual ones can slip through.
 - BONELAB maps are mostly on mod.io. Without a key, requests such as a dark forest map get few, loose results.
 - The keyless 152-item Steam collection takes about eight import runs to read every requirement list.
 - Top-five relevance, dependency correctness and recovery from provider failures have no benchmark.

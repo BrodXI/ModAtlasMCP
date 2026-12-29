@@ -9,11 +9,11 @@ Live results depend on the sites and the network on the day. All runs used no cr
 | --- | --- | --- |
 | Original judged queries, right answer | 15/19 | 19/19 |
 | Queries added after verification | 5/9 | 8/9 |
-| Cold latency p50 / p95 (ms) | 287 / 15003 | 262 / 1083 |
-| Warm latency p50 / p95 (ms) | 5 / 15005 | 5 / 505 |
-| Requests cold / warm | 105 / 30 | 78 / 0 |
-| Bytes downloaded | 6.57 MB | 3.37 MB |
-| Peak memory | 168 MiB | 136 MiB |
+| Cold latency p50 / p95 (ms) | 287 / 15003 | 507 / 1349 |
+| Warm latency p50 / p95 (ms) | 5 / 15005 | 6 / 507 |
+| Requests cold / warm | 105 / 30 | 85 / 1 |
+| Bytes downloaded | 6.57 MB | 8.09 MB |
+| Peak memory | 168 MiB | 195 MiB |
 
 Judging was tightened after independent verification: an earlier "19/19" accepted first results such as "Community Script Hook V .NET" for "Script Hook V", so it overstated. Both columns use the strict patterns. Exact queries must be first; description queries in the first five. The added queries were not all unseen: "Alternate Start" and "SKSE" came from the verification findings, and the "Alternate Start" pattern was widened to accept the real mod's "- SSE" title. "SKSE" still fails. Bytes and memory vary with background Thunderstore catalogue downloads. Raw: `results/upgrade/`.
 
@@ -23,8 +23,8 @@ Judging was tightened after independent verification: an earlier "19/19" accepte
 | Measure | Before | After |
 | --- | --- | --- |
 | Right first answer | 18/22 | 22/22 |
-| Latency p50 / p95 (ms) | 722 / 13542 | 88 / 5034 |
-| Response size p50 / total (bytes) | 1608 / 30550 | 1644 / 34170 |
+| Latency p50 / p95 (ms) | 722 / 13542 | 1052 / 5029 |
+| Response size p50 / total (bytes) | 1608 / 30550 | 1639 / 34366 |
 
 Latency varies with site response; single runs. The larger total is mostly authors that Steam results now carry. Raw: `results/upgrade/search-*.json`.
 

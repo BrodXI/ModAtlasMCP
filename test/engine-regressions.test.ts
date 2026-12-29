@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Store, store, useStore } from "../src/db.ts";
-import { matchListing, matchName } from "../src/discovery/names.ts";
+import { filedUnder, matchListing, matchName } from "../src/discovery/names.ts";
 import { buildIn, parseRequest } from "../src/discovery/concepts.ts";
 import type { Ranked } from "../src/discovery/search.ts";
 import { cover, dedupe, searchMods, type Mode } from "../src/discovery/search.ts";
@@ -158,7 +158,15 @@ test("trimming a pack to size keeps the best picks of a thinly served theme", ()
 
 test("subtitled translations and add-ons do not pass for the mod named before the dash", () => {
   const score = (name: string, query: string): number => matchName({ name, extra: {} }, query).score;
-  assert.ok(score("SKSE - Safeguard", "SKSE") < 0.8);
+  assert.ok(score("MINERVA - Metastasis", "MINERVA") >= 0.95);
+  assert.ok(score("PAC3 - Player Appearance Customizer", "PAC3") >= 0.95);
+  assert.ok(score("Alternate Start - Live Another Life (ASLAL) Addon Compendium", "Alternate Start") < 0.8);
+  assert.ok(score("USSEP 4.3.3 (RUS)", "USSEP") < 0.8);
+  assert.ok(score("Unofficial Skyrim Special Edition Patch - USSEP", "USSEP") >= 0.95);
+  const others = ["SKSE Menu Framework", "Address Library for SKSE Plugins", "Security Overhaul SKSE - Regional Locks"];
+  assert.ok(filedUnder("SKSE - Safeguard", "SKSE", others));
+  assert.ok(!filedUnder("MINERVA - Metastasis", "MINERVA", ["MINERVA Music"]));
+  assert.ok(!filedUnder("PAC3 - Player Appearance Customizer", "PAC3", ["PAC3 Extras", "Outfits for PAC3", "PAC3 Editor"]));
   assert.ok(score("Alternate Start - Polish translation", "Alternate Start") < 0.8);
   assert.ok(score("SMIM - Static Mesh Improvement Mod", "SMIM") >= 0.95);
   assert.ok(score("Frostfall - Hypothermia Camping Survival", "Frostfall") >= 0.95);

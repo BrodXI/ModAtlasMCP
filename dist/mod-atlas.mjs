@@ -38187,7 +38187,7 @@ init_text();
 
 // src/discovery/names.ts
 init_text();
-var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|pt-?br)\b|перевод|汉化|翻译|한글/i, BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
+var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i, ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i, LANGUAGE_TAG = /[[(](?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)[\])]|\bRUS\b/i, translated = (title) => TRANSLATION.test(title) || LANGUAGE_TAG.test(title), BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
 function abbreviates(tag2, title, whole = !1) {
   let t = compact(tag2), w = words(title.replace(/['’]s\b/g, "")).filter((x2) => !["the", "of", "and", "a"].includes(x2));
   if (t.length < 3 || w.length < 2 || t === w[0]) return !1;
@@ -38205,13 +38205,14 @@ function matchName(m, query) {
   if (!q) return { score: 0, kind: "similar" };
   let slug2 = typeof m.extra.slug == "string" ? m.extra.slug : null;
   if (compact(name) === q || slug2 && compact(slug2) === q) return { score: 1, kind: "exact" };
+  if (translated(name) && !translated(query) && compact(name).includes(q)) return { score: 0.77, kind: "extension" };
   let tags2 = [...name.matchAll(/[[(【]([^\])】]+)[\])】]/g)].map((x2) => x2[1]), bare2 = name.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\s+/g, " ").trim();
   if (bare2 && compact(bare2) === q) return { score: 0.99, kind: "title" };
-  let head = bare2.split(/\s+[-–—|+]\s+|:\s+/)[0];
-  if (head !== bare2 && compact(head) === q) {
-    let tail = bare2.slice(head.length);
-    return TRANSLATION.test(name) && !TRANSLATION.test(query) || /^[A-Z0-9]{3,8}$/.test(query.trim()) && !abbreviates(query, tail) ? { score: 0.77, kind: "extension" } : { score: 0.98, kind: "title" };
-  }
+  let head = bare2.split(/\s+[-–—|+]\s+|:\s+/)[0], subtitled = head !== bare2 && compact(head) === q;
+  if (subtitled && ADDON.test(bare2.slice(head.length)) && !ADDON.test(query)) return { score: 0.77, kind: "extension" };
+  if (subtitled) return { score: 0.98, kind: "title" };
+  let last = bare2.split(/\s+[-–—|]\s+/);
+  if (last.length > 1 && compact(last.at(-1)) === q && abbreviates(query, last.slice(0, -1).join(" "))) return { score: 0.98, kind: "acronym" };
   if (LOADER_TAIL.test(bare2) && compact(bare2.replace(LOADER_TAIL, "")) === q) return { score: 0.96, kind: "framework" };
   if (BUILD_TAIL.test(bare2) && compact(bare2.replace(BUILD_TAIL, "")) === q) return { score: 0.97, kind: "title" };
   let tagged = tags2.some((t) => compact(t) === q), qw = words(query);
@@ -38224,7 +38225,15 @@ function matchName(m, query) {
   let sim = Math.max(similarity(name, query), bare2 !== name ? similarity(bare2, query) * 0.99 : 0, head !== bare2 ? similarity(head, query) * 0.99 : 0, slug2 ? similarity(slug2, query) : 0);
   return tagged || starts || qw.length === 1 && q.length > 3 && all.includes(q) ? { score: Math.min(0.77, Math.max(0.6, sim)), kind: "extension" } : { score: Math.min(normName(name) === normName(query) ? 0.96 : 0.94, sim), kind: "similar" };
 }
-var people = (s) => (s ?? "").split(/,|&|\/|\bet al\b\.?|\band\b/i).map(compact).filter((x2) => x2.length > 1), sameAuthor = (a, b) => {
+var people = (s) => (s ?? "").split(/,|&|\/|\bet al\b\.?|\band\b/i).map(compact).filter((x2) => x2.length > 1);
+function filedUnder(name, query, others) {
+  if (!/^[A-Z0-9]{3,8}$/.test(query.trim())) return !1;
+  let head = (n) => n.split(/\s+[-–—|+]\s+|:\s+/)[0], tail = name.slice(head(name).length);
+  if (head(name) === name || compact(head(name)) !== compact(query) || words(tail).length >= 3 || abbreviates(query, tail)) return !1;
+  let q = query.trim().toLowerCase();
+  return new Set(others.filter((n) => words(n).includes(q) && compact(head(n)) !== q)).size >= 3;
+}
+var sameAuthor = (a, b) => {
   let y = people(b);
   return people(a).some((x2) => y.includes(x2));
 };
@@ -41005,7 +41014,7 @@ async function searchMods(o) {
     let ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length), guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
     await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g2) => g2 !== parsed.text));
   }
-  if (o.mode === "exact" && !requestedFilters && run3.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= NAMED)) {
+  if (o.mode === "exact" && !requestedFilters && run3.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= 0.99)) {
     let signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
     await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal }).then((r) => {
       take(r), remember3(r.filter(genericIndex));
@@ -41034,8 +41043,10 @@ async function searchMods(o) {
   }
   let ctx = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...cfg.weights, ...o.weights }, idf: poolIdf(pool, parsed) }, entries = dedupe(pool);
   if (o.mode === "exact") {
-    let used = (m) => m.downloads ?? m.likes ?? 0, results = entries.map(({ mod, alsoOn, listings }) => {
-      let s = scoreMod(mod, ctx), n2 = named(mod), base = n2.score === 1 ? 100 : n2.score >= NAMED ? n2.score * 100 - 3 + Math.min(3, Math.log10(used(mod) + 1) / 2.5) : n2.score * 83 + Math.min(3, Math.log10(used(mod) + 1) / 3), reasons = [...n2.kind === "acronym" ? ["title spells out the letters asked for"] : n2.kind === "framework" ? ["the base or framework of that name"] : [], ...n2.author?.ok ? [`by ${n2.author.wanted}`] : [], ...s.reasons], warnings = [...n2.kind === "extension" ? ["carries the name but is something more, likely an add-on"] : [], ...n2.author && !n2.author.ok ? [`not credited to ${n2.author.wanted}`] : [], ...s.warnings];
+    let used = (m) => m.downloads ?? m.likes ?? 0, titles = pool.map((m) => m.name), results = entries.map(({ mod, alsoOn, listings }) => {
+      let s = scoreMod(mod, ctx), n2 = named(mod);
+      n2.score >= NAMED && filedUnder(mod.name, o.query, titles) && (n2 = { ...n2, score: 0.77, kind: "extension" });
+      let base = n2.score === 1 ? 100 : n2.score >= NAMED ? n2.score * 100 - 3 + Math.min(3, Math.log10(used(mod) + 1) / 2.5) : n2.score * 83 + Math.min(3, Math.log10(used(mod) + 1) / 3), reasons = [...n2.kind === "acronym" ? ["title spells out the letters asked for"] : n2.kind === "framework" ? ["the base or framework of that name"] : [], ...n2.author?.ok ? [`by ${n2.author.wanted}`] : [], ...s.reasons], warnings = [...n2.kind === "extension" ? ["carries the name but is something more, likely an add-on"] : [], ...n2.author && !n2.author.ok ? [`not credited to ${n2.author.wanted}`] : [], ...s.warnings];
       return { mod, alsoOn, listings, score: { ...s, reasons, warnings, total: Math.round((base - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: n2.score } } };
     }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total || used(b.mod) - used(a.mod));
     return results.length && !results.some((r) => (r.score.factors.relevance ?? 0) >= NAMED && !r.score.warnings.some((w) => w.startsWith("not credited"))) && notes.push(`No listing found is called "${o.query.trim()}"; these are the closest names.`), { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };

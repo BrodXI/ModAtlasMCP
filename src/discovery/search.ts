@@ -1,5 +1,5 @@
 import { identityKey, matchFocus, searchFocus, sourceKey } from "./evidence.ts";
-import { abbreviates, matchListing, NAMED, nameAndAuthor, type Named } from "./names.ts";
+import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, type Named } from "./names.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
 import { store, typoReach } from "../db.ts";
@@ -293,7 +293,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g) => g !== parsed.text));
   }
   // Nexus orders by text relevance, which can bury the mod everyone means under its own add-ons. Ask once by endorsements.
-  if (o.mode === "exact" && !requestedFilters && run.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= NAMED)) {
+  if (o.mode === "exact" && !requestedFilters && run.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= 0.99)) {
     const signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
     await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal })
       .then((r) => { take(r); remember(r.filter(genericIndex)); }, () => undefined);
@@ -342,9 +342,11 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const entries = dedupe(pool);
   if (o.mode === "exact") {
     const used = (m: ModRecord): number => m.downloads ?? m.likes ?? 0;
+    const titles = pool.map((m) => m.name);
     const results = entries.map(({ mod, alsoOn, listings }): Ranked => {
       const s = scoreMod(mod, ctx);
-      const n = named(mod);
+      let n = named(mod);
+      if (n.score >= NAMED && filedUnder(mod.name, o.query, titles)) n = { ...n, score: 0.77, kind: "extension" };
       const base = n.score === 1 ? 100 : n.score >= NAMED ? n.score * 100 - 3 + Math.min(3, Math.log10(used(mod) + 1) / 2.5) : n.score * 83 + Math.min(3, Math.log10(used(mod) + 1) / 3);
       const reasons = [...(n.kind === "acronym" ? ["title spells out the letters asked for"] : n.kind === "framework" ? ["the base or framework of that name"] : []), ...(n.author?.ok ? [`by ${n.author.wanted}`] : []), ...s.reasons];
       const warnings = [...(n.kind === "extension" ? ["carries the name but is something more, likely an add-on"] : []), ...(n.author && !n.author.ok ? [`not credited to ${n.author.wanted}`] : []), ...s.warnings];
