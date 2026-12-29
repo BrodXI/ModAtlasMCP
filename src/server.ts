@@ -118,12 +118,16 @@ export function createServer(): McpServer {
       enrich: { quick: 0, standard: 20, deep: 45 }[a.depth],
       ...((a.tags || a.category || a.class_id || a.platform || a.provider_sort) ? { providerFilters: { ...(a.tags ? {tags: a.tags} : {}), ...(a.category ? {category: a.category} : {}), ...(a.class_id ? {classId: a.class_id} : {}), ...(a.platform ? {platform: a.platform} : {}), ...(a.provider_sort ? {providerSort: a.provider_sort} : {}) } } : {}),
     };
+    // What the name lookup found out, kept when a short query is then searched as a description.
+    let lookup: string[] = [];
     if (a.style === "exact" || (a.style === "auto" && n <= 4 && !a.concepts?.length)) {
       const { enrich: _e, ...rest } = base;
       const r = await cachedSearch({ ...rest, mode: "exact" });
       if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText(r, { ...a, game: game.name });
+      lookup = r.notes.filter((x) => x.startsWith("No listing found is called"));
     }
-    return searchText(await cachedSearch({ ...base, mode: a.style === "niche" || (a.style === "auto" && n > 4) ? "niche" : "search", ...(a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {}) }), { ...a, game: game.name });
+    const found = await cachedSearch({ ...base, mode: a.style === "niche" || (a.style === "auto" && n > 4) ? "niche" : "search", ...(a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {}) });
+    return searchText({ ...found, notes: [...lookup, ...found.notes] }, { ...a, game: game.name });
   }));
 
   s.registerTool("research_mod", {

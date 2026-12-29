@@ -1,0 +1,466 @@
+{
+ "at": "2026-12-29T19:22:31.086Z",
+ "node": "v22.24.0",
+ "summary": [
+  {
+   "tier": "cold",
+   "questions": 22,
+   "firstCorrect": 18,
+   "p50ms": 878,
+   "p95ms": 13652,
+   "p50bytes": 1541,
+   "totalBytes": 30141
+  },
+  {
+   "tier": "warm",
+   "questions": 22,
+   "firstCorrect": 18,
+   "p50ms": 0,
+   "p95ms": 2,
+   "p50bytes": 1537,
+   "totalBytes": 30097
+  }
+ ],
+ "rows": [
+  {
+   "provider": "modrinth",
+   "query": "Sodium",
+   "tier": "cold",
+   "ms": 221,
+   "bytes": 1626,
+   "rank": 1,
+   "ok": true,
+   "top": "Sodium [modrinth:AANobbMI] by jellysquid3 | Sodium Extra [modrinth:PtjYWJkn] by FlashyReese"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Sodum",
+   "tier": "cold",
+   "ms": 63,
+   "bytes": 643,
+   "rank": 1,
+   "ok": true,
+   "top": "Sodium [modrinth:AANobbMI] by jellysquid3 | Sodium Extra [modrinth:PtjYWJkn] by FlashyReese"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Lithium",
+   "tier": "cold",
+   "ms": 66,
+   "bytes": 595,
+   "rank": 1,
+   "ok": true,
+   "top": "Lithium [modrinth:gvQqBUqZ] by jellysquid3 | Lithium Raycast Fix [modrinth:GLVp5tfO] by RoyanAB"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Iris",
+   "tier": "cold",
+   "ms": 136,
+   "bytes": 1673,
+   "rank": 1,
+   "ok": true,
+   "top": "Iris Shaders [modrinth:YL57xq9U] by coderbot | Iris Bonk [modrinth:28XrxART] by MehVahdJukaar"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Fabric API",
+   "tier": "cold",
+   "ms": 68,
+   "bytes": 1608,
+   "rank": 1,
+   "ok": true,
+   "top": "Fabric API [modrinth:P7dR8mSH] by modmuss50 | Fabric Energy API [modrinth:IxLeqYDN] by 32bitx64bit"
+  },
+  {
+   "provider": "modrinth",
+   "query": "FerriteCore",
+   "tier": "cold",
+   "ms": 63,
+   "bytes": 280,
+   "rank": 1,
+   "ok": true,
+   "top": "FerriteCore [modrinth:uXXizFIs] by malte0811"
+  },
+  {
+   "provider": "modrinth",
+   "query": "JEI",
+   "tier": "cold",
+   "ms": 97,
+   "bytes": 1444,
+   "rank": 1,
+   "ok": true,
+   "top": "Just Enough Items (JEI) [modrinth:u6dRKJwZ] by mezz | JEI / REI Trades [modrinth:4SbUVStJ] by LarsenR"
+  },
+  {
+   "provider": "modrinth",
+   "query": "REI",
+   "tier": "cold",
+   "ms": 73,
+   "bytes": 1479,
+   "rank": 1,
+   "ok": true,
+   "top": "Roughly Enough Items (REI) [modrinth:nfn13YXA] by shedaniel | Universal Enchantment Info (JEI/REI/EMI/RRV) [modrinth:c39iXKSf] by Suel_ki"
+  },
+  {
+   "provider": "github",
+   "query": "Sodium",
+   "tier": "cold",
+   "ms": 878,
+   "bytes": 821,
+   "rank": 1,
+   "ok": true,
+   "top": "sodium [github:CaffeineMC/sodium] by CaffeineMC | ferium [github:gorilla-devs/ferium] by gorilla-devs"
+  },
+  {
+   "provider": "github",
+   "query": "Sodium",
+   "tier": "warm",
+   "ms": 1,
+   "bytes": 819,
+   "rank": 1,
+   "ok": true,
+   "top": "sodium [github:CaffeineMC/sodium] by CaffeineMC | ferium [github:gorilla-devs/ferium] by gorilla-devs"
+  },
+  {
+   "provider": "moddb",
+   "query": "MINERVA",
+   "tier": "cold",
+   "ms": 969,
+   "bytes": 127,
+   "rank": null,
+   "ok": true,
+   "top": ""
+  },
+  {
+   "provider": "moddb",
+   "query": "MINERVA",
+   "tier": "warm",
+   "ms": 1,
+   "bytes": 127,
+   "rank": null,
+   "ok": true,
+   "top": ""
+  },
+  {
+   "provider": "thunderstore",
+   "query": "MoreCompany",
+   "tier": "cold",
+   "ms": 1285,
+   "bytes": 1614,
+   "rank": 1,
+   "ok": true,
+   "top": "MoreCompany [thunderstore:lethal-company/notnotnotswipez-MoreCompany] by notnotnotswipez | NoMoreCompanyLogo [thunderstore:lethal-company/DaXcess-NoMoreCompanyLogo] by DaXcess"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Sodium by jellysquid3",
+   "tier": "cold",
+   "ms": 597,
+   "bytes": 1924,
+   "rank": 2,
+   "ok": false,
+   "top": "Sodium Blockified [modrinth:VBXLh7FK] by TechspertO | Sodium [modrinth:AANobbMI] by jellysquid3"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Sodium",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1624,
+   "rank": 1,
+   "ok": true,
+   "top": "Sodium [modrinth:AANobbMI] by jellysquid3 | Sodium Extra [modrinth:PtjYWJkn] by FlashyReese"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Sodum",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 642,
+   "rank": 1,
+   "ok": true,
+   "top": "Sodium [modrinth:AANobbMI] by jellysquid3 | Sodium Extra [modrinth:PtjYWJkn] by FlashyReese"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Lithium",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 594,
+   "rank": 1,
+   "ok": true,
+   "top": "Lithium [modrinth:gvQqBUqZ] by jellysquid3 | Lithium Raycast Fix [modrinth:GLVp5tfO] by RoyanAB"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Iris",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1671,
+   "rank": 1,
+   "ok": true,
+   "top": "Iris Shaders [modrinth:YL57xq9U] by coderbot | Iris Bonk [modrinth:28XrxART] by MehVahdJukaar"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Fabric API",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1607,
+   "rank": 1,
+   "ok": true,
+   "top": "Fabric API [modrinth:P7dR8mSH] by modmuss50 | Fabric Energy API [modrinth:IxLeqYDN] by 32bitx64bit"
+  },
+  {
+   "provider": "modrinth",
+   "query": "FerriteCore",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 279,
+   "rank": 1,
+   "ok": true,
+   "top": "FerriteCore [modrinth:uXXizFIs] by malte0811"
+  },
+  {
+   "provider": "modrinth",
+   "query": "JEI",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1443,
+   "rank": 1,
+   "ok": true,
+   "top": "Just Enough Items (JEI) [modrinth:u6dRKJwZ] by mezz | JEI / REI Trades [modrinth:4SbUVStJ] by LarsenR"
+  },
+  {
+   "provider": "modrinth",
+   "query": "REI",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1478,
+   "rank": 1,
+   "ok": true,
+   "top": "Roughly Enough Items (REI) [modrinth:nfn13YXA] by shedaniel | Universal Enchantment Info (JEI/REI/EMI/RRV) [modrinth:c39iXKSf] by Suel_ki"
+  },
+  {
+   "provider": "modrinth",
+   "query": "Sodium by jellysquid3",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1922,
+   "rank": 2,
+   "ok": false,
+   "top": "Sodium Blockified [modrinth:VBXLh7FK] by TechspertO | Sodium [modrinth:AANobbMI] by jellysquid3"
+  },
+  {
+   "provider": "gitlab",
+   "query": "Sodium",
+   "tier": "cold",
+   "ms": 1971,
+   "bytes": 808,
+   "rank": null,
+   "ok": false,
+   "top": "Sodium Proxy [gitlab:vipmodzteam/sodium-proxy] by Lil Joem edusma | vanillasodiumoptions [gitlab:openbench/mods/vanillasodiumoptions] by mods"
+  },
+  {
+   "provider": "gitlab",
+   "query": "Sodium",
+   "tier": "warm",
+   "ms": 1,
+   "bytes": 806,
+   "rank": null,
+   "ok": false,
+   "top": "Sodium Proxy [gitlab:vipmodzteam/sodium-proxy] by Lil Joem edusma | vanillasodiumoptions [gitlab:openbench/mods/vanillasodiumoptions] by mods"
+  },
+  {
+   "provider": "thunderstore",
+   "query": "Mimics",
+   "tier": "cold",
+   "ms": 1228,
+   "bytes": 1645,
+   "rank": 1,
+   "ok": true,
+   "top": "Mimics [thunderstore:lethal-company/x753-Mimics] by x753 | FairerMimics [thunderstore:lethal-company/BongoXiaolan-FairerMimics] by BongoXiaolan"
+  },
+  {
+   "provider": "steam",
+   "query": "ArcCW",
+   "tier": "cold",
+   "ms": 3368,
+   "bytes": 2120,
+   "rank": null,
+   "ok": false,
+   "top": "[ArcCW] Half-Life 2 Weapons Reworked [steam:3369348312] by unknown | [ArcCW] Third-Person Inverse Kinematics (and Mag Drop) [steam:3791987804] by unknown"
+  },
+  {
+   "provider": "thunderstore",
+   "query": "BepInExPack",
+   "tier": "cold",
+   "ms": 1133,
+   "bytes": 1465,
+   "rank": 1,
+   "ok": true,
+   "top": "BepInExPack [thunderstore:lethal-company/BepInEx-BepInExPack] by BepInEx | Ketamine Pack [thunderstore:lethal-company/THW-Ketamine_Pack] by THW"
+  },
+  {
+   "provider": "steam",
+   "query": "ARC9",
+   "tier": "cold",
+   "ms": 1549,
+   "bytes": 2151,
+   "rank": 2,
+   "ok": false,
+   "top": "ARC9 Blindfire / \"True Aim\" [steam:3791049238] by unknown | ARC9 Weapon Base [steam:2910505837] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "Wiremod",
+   "tier": "cold",
+   "ms": 2532,
+   "bytes": 1997,
+   "rank": 1,
+   "ok": true,
+   "top": "Wiremod [steam:160250458] by unknown | Tank (Wiremod) [steam:2965753924] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "PAC3",
+   "tier": "cold",
+   "ms": 1502,
+   "bytes": 2028,
+   "rank": 1,
+   "ok": true,
+   "top": "PAC3 [steam:104691717] by unknown | PAC3 - Reupload [steam:2390614747] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "ULX",
+   "tier": "cold",
+   "ms": 724,
+   "bytes": 2057,
+   "rank": 1,
+   "ok": true,
+   "top": "ULX [steam:557962280] by unknown | ULX++ - New Commands and More! [steam:686055179] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "ArcCW",
+   "tier": "warm",
+   "ms": 1,
+   "bytes": 2118,
+   "rank": null,
+   "ok": false,
+   "top": "[ArcCW] Half-Life 2 Weapons Reworked [steam:3369348312] by unknown | [ArcCW] Third-Person Inverse Kinematics (and Mag Drop) [steam:3791987804] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "ARC9",
+   "tier": "warm",
+   "ms": 2,
+   "bytes": 2149,
+   "rank": 2,
+   "ok": false,
+   "top": "ARC9 Blindfire / \"True Aim\" [steam:3791049238] by unknown | ARC9 Weapon Base [steam:2910505837] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "Wiremod",
+   "tier": "warm",
+   "ms": 1,
+   "bytes": 1994,
+   "rank": 1,
+   "ok": true,
+   "top": "Wiremod [steam:160250458] by unknown | Tank (Wiremod) [steam:2965753924] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "PAC3",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 2025,
+   "rank": 1,
+   "ok": true,
+   "top": "PAC3 [steam:104691717] by unknown | PAC3 - Reupload [steam:2390614747] by unknown"
+  },
+  {
+   "provider": "steam",
+   "query": "ULX",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 2055,
+   "rank": 1,
+   "ok": true,
+   "top": "ULX [steam:557962280] by unknown | ULX++ - New Commands and More! [steam:686055179] by unknown"
+  },
+  {
+   "provider": "gta5mods",
+   "query": "Menyoo",
+   "tier": "cold",
+   "ms": 13652,
+   "bytes": 495,
+   "rank": 1,
+   "ok": true,
+   "top": "Menyoo 2.0 (Enhanced & Legacy) [gta5mods:scripts/menyoo-2-0] by MAFINS, ItsJustCurtis, et al."
+  },
+  {
+   "provider": "gta5mods",
+   "query": "Menyoo",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 492,
+   "rank": 1,
+   "ok": true,
+   "top": "Menyoo 2.0 (Enhanced & Legacy) [gta5mods:scripts/menyoo-2-0] by MAFINS, ItsJustCurtis, et al."
+  },
+  {
+   "provider": "thunderstore",
+   "query": "MoreCompny",
+   "tier": "cold",
+   "ms": 17385,
+   "bytes": 1541,
+   "rank": 1,
+   "ok": true,
+   "top": "MoreCompany [thunderstore:lethal-company/notnotnotswipez-MoreCompany] by notnotnotswipez | LoreCompany [thunderstore:lethal-company/JoshingYou-LoreCompany] by JoshingYou"
+  },
+  {
+   "provider": "thunderstore",
+   "query": "MoreCompany",
+   "tier": "warm",
+   "ms": 1,
+   "bytes": 1611,
+   "rank": 1,
+   "ok": true,
+   "top": "MoreCompany [thunderstore:lethal-company/notnotnotswipez-MoreCompany] by notnotnotswipez | NoMoreCompanyLogo [thunderstore:lethal-company/DaXcess-NoMoreCompanyLogo] by DaXcess"
+  },
+  {
+   "provider": "thunderstore",
+   "query": "Mimics",
+   "tier": "warm",
+   "ms": 2,
+   "bytes": 1642,
+   "rank": 1,
+   "ok": true,
+   "top": "Mimics [thunderstore:lethal-company/x753-Mimics] by x753 | FairerMimics [thunderstore:lethal-company/BongoXiaolan-FairerMimics] by BongoXiaolan"
+  },
+  {
+   "provider": "thunderstore",
+   "query": "BepInExPack",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1462,
+   "rank": 1,
+   "ok": true,
+   "top": "BepInExPack [thunderstore:lethal-company/BepInEx-BepInExPack] by BepInEx | Ketamine Pack [thunderstore:lethal-company/THW-Ketamine_Pack] by THW"
+  },
+  {
+   "provider": "thunderstore",
+   "query": "MoreCompny",
+   "tier": "warm",
+   "ms": 0,
+   "bytes": 1537,
+   "rank": 1,
+   "ok": true,
+   "top": "MoreCompany [thunderstore:lethal-company/notnotnotswipez-MoreCompany] by notnotnotswipez | LoreCompany [thunderstore:lethal-company/JoshingYou-LoreCompany] by JoshingYou"
+  }
+ ]
+}
