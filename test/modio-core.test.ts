@@ -102,7 +102,8 @@ test("pagination, quality, and platform/file checks surface failures rather than
 });
 test("all read-only facets hit expected endpoints and exclude sensitive fields",async()=>{
   const {api,calls}=example();for(const view of ["games","topGames","game","mods","popular","mod","media","file","files","dependencies","stats","comments","modTags","tags","team","events","collections","metadata","dependants"] as ModioView[]){
-    const r=await api.inspect({view,gameId:7,modId:55,fileId:88},{});assert.ok(r.data);assert.equal(r.source,"mod.io");assert.equal(r.untrustedContent,true);
+    const gameOnly=["game","tags","mods","popular","collections"].includes(view),catalog=["games","topGames"].includes(view);
+    const r=await api.inspect({view,...(catalog?{}:{gameId:7}),...(!catalog&&!gameOnly?{modId:55}:{}),...(view==="file"?{fileId:88}:{})},{});assert.ok(r.data);assert.equal(r.source,"mod.io");assert.equal(r.untrustedContent,true);
     assert.doesNotMatch(JSON.stringify(r),/secret@example|secret.example|<script>/);
   }
   assert.ok(calls.some(c=>c.params._sort==="-mods_count_total"));assert.ok(calls.some(c=>c.params._sort==="-subscribers_total"));
@@ -147,4 +148,10 @@ test("unsupported universal compatibility filters cannot quietly return unfilter
  const {api,calls}=example();
  for(const q of [{loader:"melonloader"},{gameVersion:"6"}])await assert.rejects(()=>api.search({text:"test",limit:5,...q},game,"bonelab",{}),/no universal/);
  assert.equal(calls.length,0);for(const p of ["switch2","windowsserver","linuxserver"])assert.equal(platformName(p),p);
+});
+
+test("shared MCP options cannot turn unsupported caller constraints into false-positive results",async()=>{
+ const {api,calls}=example();for(const opts of [{view:"mods",gameId:7,loader:"fabric"},{view:"dependencies",gameId:7,modId:55,query:"only this"},{view:"collections",gameId:7,modId:55,query:"silently ignored"},{view:"popular",gameId:7,providerSort:"newest"}]){
+   await assert.rejects(()=>api.inspect(opts as Parameters<typeof api.inspect>[0],{}),/Unsupported filter/);
+ }assert.equal(calls.length,0);
 });

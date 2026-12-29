@@ -90,6 +90,18 @@ export function makeModioApi(read:ModioRead, changes:VisibilityChanges={}) {
    return result;
  };
  const inspect=async(o:ModioOptions,ctx:Ctx)=>{
+   const use:Record<ModioView,string>={
+     games:"query offset limit",topGames:"query offset limit",game:"gameId",
+     mods:"gameId query match ids authorId updatedSince tags providerSort platform offset limit",
+     popular:"gameId query match ids authorId updatedSince tags platform offset limit",
+     mod:"gameId modId platform",media:"gameId modId platform",files:"gameId modId platform offset limit",file:"gameId modId fileId platform",
+     tags:"gameId offset limit",dependencies:"gameId modId platform offset limit",stats:"gameId modId platform",
+     comments:"gameId modId offset limit",metadata:"gameId modId offset limit",modTags:"gameId modId offset limit",events:"gameId modId offset limit",
+     team:"gameId modId offset limit",collections:o.modId===undefined?"gameId query offset limit":"gameId modId offset limit",dependants:"gameId modId offset limit"
+   };
+   if(!Object.hasOwn(use,o.view))throw new ProviderError("unsupported","Unknown mod.io read operation");
+   const allowed=new Set(["view",...use[o.view].split(" ")]);
+   if(Object.entries(o).some(([k,v])=>v!==undefined&&!allowed.has(k)))throw new ProviderError("unsupported","Unsupported filter for mod.io "+o.view+"; no unfiltered request was sent.");
    const {view}=o,limit=bounded(o.limit,15,1,50),off=bounded(o.offset,0,0,1_000_000),plat=platformName(o.platform),q=textFilter(o.query);
    const base={source:"mod.io",untrustedContent:true,platform:plat??null};
    const single=(data:unknown)=>({...base,data,coverage:"single-record",nextOffset:null});
