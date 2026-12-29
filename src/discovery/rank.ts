@@ -112,6 +112,19 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
     else if (!ok) { comp = 0; warnings.push(`no ${c.loader} build listed`); } else comp ??= 0.8;
   }
 
+  if (c.gameVersion && c.loader && comp !== 0) {
+    const list = m.extra.compatibilityPairs;
+    const paired = Array.isArray(list) && list.some((item: unknown) => !!item && typeof item === "object"
+      && "gameVersion" in item && typeof item.gameVersion === "string" && declares([item.gameVersion], c.gameVersion!)
+      && "loader" in item && typeof item.loader === "string" && item.loader.toLowerCase() === c.loader!.toLowerCase());
+    if (paired) {
+      comp = 1;
+      reasons.push("a listed file declares both the requested game version and loader");
+    } else {
+      if (comp !== null) comp = Math.min(comp,0.65);
+      warnings.push("no single release confirmed for both the requested game version and loader");
+    }
+  }
   let fusionWeight = 1;
   if (c.game?.key === "bonelab" && /\bfusion\b/i.test(c.parsed.text)) {
     const evidence = fusionEvidence(m);
@@ -177,6 +190,7 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   total *= fusionWeight * (0.24 + 0.76 * subjectFit);
   if (subjectTitle) total += Math.min(4, (100 - total) * 0.25);
   if (comp === 0) total *= 0.4;
+  else if (comp === null && c.gameVersion && c.loader) total *= 0.93; // less evidence than separately declared fields
   if (m.deprecated) total *= 0.5;
   const share = known / den;
   return { total: Math.round(total * 10) / 10, factors, confidence: share > 0.85 ? "high" : share > 0.6 ? "medium" : "low", reasons, warnings, matched: rel.matched };

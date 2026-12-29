@@ -146,3 +146,14 @@ test("replacement query without original or niche reports missing context rather
   const r=await searchMods({query:"An actively maintained alternative to a discontinued mod",game:findGame("minecraft")!,mode:"search",providers:["modio"]});
   assert.equal(r.results.length,0);assert.match(r.notes[0]??"",/Name the discontinued project/); assert.equal(r.providers.length,0);
 });
+
+test("separate build and loader declarations are not same-file compatibility proof",async()=>{
+  const {scoreMod}=await import("../src/discovery/rank.ts");
+  const {parseRequest}=await import("../src/discovery/concepts.ts");
+  const game=findGame("minecraft")!;
+  const item=mod("Cold Survival","Body temperature survival",{game:"minecraft",gameVersions:["1.21.1","1.20.1"],loaders:["forge","fabric"],extra:{compatibilityPairs:[{gameVersion:"1.21.1",loader:"forge"},{gameVersion:"1.20.1",loader:"fabric"}]}});
+  const ctx={parsed:parseRequest("temperature",game),game,gameVersion:"1.21.1",loader:"fabric",novelty:0,weights:{},idf:new Map()};
+  const mixed=scoreMod(item,ctx);
+  assert.ok(mixed.warnings.some(w=>w.includes("no single release confirmed")));assert.notEqual(mixed.factors.compatibility,1);
+  const match=scoreMod(item,{...ctx,loader:"forge"});assert.equal(match.factors.compatibility,1);assert.ok(match.reasons.some(x=>x.includes("a listed file declares both")));
+});
