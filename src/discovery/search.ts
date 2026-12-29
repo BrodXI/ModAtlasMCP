@@ -191,7 +191,16 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
       return {results:[],parsed,providers:[],candidates:0,corrections,ms:Math.round(performance.now()-t0),notes:["Name the discontinued project or describe what it does to find an actively maintained alternative."]};
     }
   }
-  const { run, skipped } = providersFor(o.game, o.providers);
+  const { run: candidates, skipped } = providersFor(o.game, o.providers);
+  const filters = o.providerFilters;
+  const requestedFilters = !!(filters?.category || filters?.classId || filters?.platform || filters?.providerSort || filters?.tags?.length);
+  const run = candidates.filter((p) => {
+    const supported = !requestedFilters || ((p.id === "modio" || p.id === "curseforge") && (!filters?.platform || p.id === "modio") && (!filters?.classId || p.id === "curseforge"));
+    if (!supported) skipped.push({provider:p.id,reason:"requested provider-specific filters cannot be enforced here; no unfiltered results included"});
+    return supported;
+  });
+  if (requestedFilters && !run.length) notes.push("No enabled provider for this game can enforce every requested filter.");
+  if (filters?.providerSort && run.length) notes.push("Provider sort controls candidate retrieval. The merged results below are ranked by ModAtlas; use the provider catalog view for native ordering.");
   const reports: ProviderReport[] = skipped.map((s) => ({ provider: s.provider, status: "skipped", hits: 0, ms: 0, note: s.reason }));
   const found = new Map<string, ModRecord>();
   const take = (ms: ModRecord[]): number => {

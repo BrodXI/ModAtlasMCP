@@ -157,3 +157,13 @@ test("separate build and loader declarations are not same-file compatibility pro
   assert.ok(mixed.warnings.some(w=>w.includes("no single release confirmed")));assert.notEqual(mixed.factors.compatibility,1);
   const match=scoreMod(item,{...ctx,loader:"forge"});assert.equal(match.factors.compatibility,1);assert.ok(match.reasons.some(x=>x.includes("a listed file declares both")));
 });
+
+test("explicit platform cannot surface unfiltered hits from an unrelated provider",async()=>{
+  const old=PROVIDERS.modrinth;
+  try {
+    PROVIDERS.modrinth={...old,search:async()=>assert.fail("should never query a provider that cannot enforce the requested platform")};
+    const search=await searchMods({query:"Cool mod",game:findGame("minecraft")!,mode:"search",providers:["modrinth"],providerFilters:{platform:"android"}});
+    assert.equal(search.results.length,0);assert.equal(search.providers[0]?.status,"skipped");
+    assert.ok(search.notes.some(x=>x.includes("every requested filter")));
+  }finally{PROVIDERS.modrinth=old;}
+});
