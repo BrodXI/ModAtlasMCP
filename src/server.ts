@@ -51,7 +51,7 @@ const recent = new Map<string, { at: number; r: SearchResult }>();
 /** Pages of one search come from one ranking, so results neither repeat nor shift between pages. */
 async function cachedSearch(o: SearchOptions): Promise<SearchResult> {
   const { signal, onProgress, ...k } = o;
-  const key = JSON.stringify({ ...k, game: o.game.key, cfg: loadConfig() });
+  const key = JSON.stringify({ ...k, game: o.game.key, providerIds: o.game.ids, cfg: loadConfig() });
   const hit = recent.get(key);
   if (hit && Date.now() - hit.at < 600_000) return { ...hit.r, ms: 0 };
   const r = await searchMods(o);
@@ -319,13 +319,13 @@ export function createServer(): McpServer {
 
   s.registerTool("manage_providers", {
     title: "Providers and preferences", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Provider status, index sync, preferences, and bounded CurseForge/mod.io catalogue and metadata inspection (action "inspect", operation and provider_args; see docs). No credentials are entered here. Use "validate" for an existing credential or "remember_locator" for an explicit local CF bookmark.',
+    description: 'Provider status, index sync, preferences, and bounded CurseForge/mod.io catalogue and metadata inspection (action "inspect", operation and provider_args; see docs). No credentials are entered here. Use "validate" for an existing credential or "remember_locator"/"forget_locator" for explicit local CF bookmarks.',
     inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator", "forget_locator"]).default("status"), provider: z.enum(["curseforge", "modio"]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
   }, guard(async (a, x) => {
-    if (a.action === "inspect" || a.action === "validate" || (a.action === "remember_locator" || a.action === "forget_locator")) {
+    if (a.action === "inspect" || a.action === "validate" || a.action === "remember_locator" || a.action === "forget_locator") {
       if (!a.provider) throw new Error("choose provider curseforge or modio");
       const ctx = { signal: AbortSignal.any([x.signal, AbortSignal.timeout(25000)]) };
-      const args = a.provider_args ?? {};
+      const args = { ...(a.game ? {game: a.game} : {}), ...a.provider_args };
       if (a.action === "remember_locator" || a.action === "forget_locator") {
         if (a.provider !== "curseforge" || !args.locator) throw new Error("pass a CurseForge project locator");
         if (a.action === "forget_locator") return forgetCurseForgeLocator(args.locator) ? "Local locator removed." : "Locator was not saved.";

@@ -4,11 +4,12 @@ const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const label = z.string().min(1).max(120);
 /** A fixed, bounded, non-credential input schema. No arbitrary URLs, headers, or HTTP methods. */
 export const providerReadArgs = z.object({
-  gameId: id.optional(), projectId: id.optional(), modId: id.optional(), fileId: id.optional(),
+  gameId: id.optional(), projectId: id.optional(), modId: id.optional(), fileId: id.optional(), game: label.optional(), slug: label.optional(),
+  authorId: id.optional(), primaryAuthorId: id.optional(), gameVersionTypeId: id.optional(), updatedSince: z.number().int().nonnegative().optional(), classesOnly: z.boolean().optional(),
   ids: z.array(id).max(50).optional(), fingerprints: z.array(z.number().int().min(0).max(0xffffffff)).max(50).optional(),
   query: z.string().max(300).optional(), locator: z.string().max(500).optional(),
-  category: label.optional(), classId: label.optional(), platform: label.optional(), providerSort: label.optional(),
-  sort: label.optional(), sortOrder: z.enum(["asc", "desc"]).optional(), match: z.enum(["partial", "exact", "fuzzy"]).optional(),
+  category: z.union([label,id]).optional(), classId: z.union([label,id]).optional(), platform: label.optional(), providerSort: label.optional(),
+  sort: label.optional(), sortOrder: z.enum(["asc", "desc"]).optional(), match: z.enum(["partial", "exact", "fuzzy", "words", "contains"]).optional(),
   gameVersion: label.optional(), loader: label.optional(), tags: z.array(label).max(12).optional(),
   page: z.number().int().min(1).max(200).optional(), pageSize: z.number().int().min(1).max(50).optional(),
   offset: z.number().int().min(0).max(10000).optional(), limit: z.number().int().min(1).max(50).optional(),
