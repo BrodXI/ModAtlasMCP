@@ -1,0 +1,16 @@
+{"community":"bonelab","scenario":"cold","ms":196,"cpuMs":257,"stallMs":12,"peakMb":101,"requests":2,"bytes":432556,"changed":1329,"total":1329,"rows":1329,"dbMb":2.8}
+{"community":"bonelab","scenario":"unchanged","ms":14,"cpuMs":34,"stallMs":14,"peakMb":87,"requests":1,"bytes":137,"changed":0,"total":1329,"rows":1329,"dbMb":2.8}
+{"community":"bonelab","scenario":"one","ms":100,"cpuMs":169,"stallMs":12,"peakMb":101,"requests":2,"bytes":436524,"changed":7,"total":1329,"rows":1329,"dbMb":3}
+{"community":"bonelab","scenario":"full","ms":13,"cpuMs":27,"stallMs":13,"peakMb":87,"requests":1,"bytes":126,"changed":0,"total":1329,"rows":1329,"dbMb":3}
+{"community":"repo","scenario":"cold","ms":1516,"cpuMs":1734,"stallMs":23,"peakMb":145,"requests":4,"bytes":4263921,"changed":7417,"total":7417,"rows":7417,"dbMb":17.6}
+{"community":"repo","scenario":"unchanged","ms":17,"cpuMs":37,"stallMs":17,"peakMb":86,"requests":1,"bytes":242,"changed":0,"total":7417,"rows":7417,"dbMb":17.6}
+{"community":"repo","scenario":"one","ms":620,"cpuMs":803,"stallMs":11,"peakMb":118,"requests":4,"bytes":4277373,"changed":12,"total":7417,"rows":7417,"dbMb":17.6}
+{"community":"repo","scenario":"full","ms":616,"cpuMs":805,"stallMs":10,"peakMb":120,"requests":4,"bytes":4310864,"changed":27,"total":7417,"rows":7417,"dbMb":17.6}
+{"community":"valheim","scenario":"cold","ms":5430,"cpuMs":6049,"stallMs":48,"peakMb":188,"requests":16,"bytes":15499757,"changed":15790,"total":15790,"rows":15790,"dbMb":44.7}
+{"community":"valheim","scenario":"unchanged","ms":14,"cpuMs":27,"stallMs":14,"peakMb":86,"requests":1,"bytes":786,"changed":0,"total":15790,"rows":15790,"dbMb":44.7}
+{"community":"valheim","scenario":"one","ms":1939,"cpuMs":2418,"stallMs":10,"peakMb":159,"requests":16,"bytes":15519394,"changed":7,"total":15790,"rows":15790,"dbMb":44.7}
+{"community":"valheim","scenario":"full","ms":1987,"cpuMs":2456,"stallMs":17,"peakMb":164,"requests":16,"bytes":15827023,"changed":77,"total":15790,"rows":15790,"dbMb":45.2}
+{"community":"lethal-company","scenario":"cold","ms":16037,"cpuMs":16391,"stallMs":79,"peakMb":201,"requests":27,"bytes":35764323,"changed":52933,"total":52933,"rows":52933,"dbMb":147}
+{"community":"lethal-company","scenario":"unchanged","ms":20,"cpuMs":41,"stallMs":20,"peakMb":89,"requests":1,"bytes":1285,"changed":0,"total":52933,"rows":52933,"dbMb":147}
+{"community":"lethal-company","scenario":"one","ms":4387,"cpuMs":5038,"stallMs":129,"peakMb":193,"requests":27,"bytes":35774483,"changed":9,"total":52933,"rows":52933,"dbMb":147}
+{"community":"lethal-company","scenario":"full","ms":4213,"cpuMs":4963,"stallMs":53,"peakMb":195,"requests":27,"bytes":36009814,"changed":267,"total":52933,"rows":52933,"dbMb":148}
