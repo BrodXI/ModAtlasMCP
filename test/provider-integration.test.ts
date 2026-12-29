@@ -67,3 +67,11 @@ test("private compatibility job is retained only until collection",async()=> {
   const l=startJob("compatibility check",async()=>"transient details",true);await waitJob(l,1000);
   assert.ok(getJob(l.job.id));assert.equal(collectJob(l).result,"transient details");assert.equal(getJob(l.job.id),undefined);assert.equal(l.job.result,null);
 });
+
+test("a requested filter reaches exactly the providers that declare it",async()=>{
+  const { scopedFilters } = await import("../src/discovery/search.ts");
+  const { PROVIDERS } = await import("../src/providers/index.ts");
+  const all={tags:["a"],category:"c",classId:"6",platform:"windows",providerSort:"name"};
+  for(const p of Object.values(PROVIDERS)) assert.deepEqual(Object.keys(scopedFilters(p.id,all)).sort(),[...(p.filters??[])].sort(),p.id);
+  assert.deepEqual(scopedFilters("modio",{tags:[]}),{});
+});

@@ -5,7 +5,7 @@ import { store } from "../db.ts";
 import { type GameDef } from "../games.ts";
 import { PROVIDERS, providersFor } from "../providers/index.ts";
 import { syncState } from "../providers/thunderstore.ts";
-import type { ModKind, ModRecord, ProviderId } from "../types.ts";
+import type { FilterName, ModKind, ModRecord, ProviderId } from "../types.ts";
 import { ProviderError } from "../types.ts";
 import { mapPool, uniq } from "../util/pool.ts";
 import { splitName, stemmed, editDistance, isStop, jaccard, normName, similarity, stem, words } from "../util/text.ts";
@@ -107,10 +107,11 @@ export function loaderInText(q: string): string | null {
 const genericIndex = (m: Pick<ModRecord, "provider">): boolean => m.provider !== "curseforge" && m.provider !== "modio";
 
 export function scopedFilters(id: ProviderId, filters: SearchOptions["providerFilters"]) {
-  if (!filters || (id !== "curseforge" && id !== "modio")) return {};
-  const { category, classId, platform, providerSort, tags } = filters;
-  return { ...(category ? { category } : {}), ...(id === "curseforge" && classId ? { classId } : {}), ...(id === "modio" && platform ? { platform } : {}), ...(providerSort ? { providerSort } : {}), ...(tags?.length ? { tags } : {}) };
+  const can = PROVIDERS[id].filters;
+  return Object.fromEntries(wantedFilters(filters).filter((k) => can?.includes(k)).map((k) => [k, filters![k]])) as NonNullable<typeof filters>;
 }
+const wantedFilters = (f: SearchOptions["providerFilters"]): FilterName[] =>
+  (["category", "classId", "platform", "providerSort", "tags"] as const).filter((k) => (k === "tags" ? !!f?.tags?.length : !!f?.[k]));
 export function isExcluded(m: ModRecord, ex: readonly string[]): boolean {
   if (!ex.length) return false;
   const hay = stemmed(`${splitName(m.name)} ${m.name} ${m.author ?? ""} ${m.tags.join(" ")}`);
@@ -203,9 +204,10 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   }
   const { run: candidates, skipped } = providersFor(o.game, o.providers);
   const filters = o.providerFilters;
-  const requestedFilters = !!(filters?.category || filters?.classId || filters?.platform || filters?.providerSort || filters?.tags?.length);
+  const wanted = wantedFilters(filters);
+  const requestedFilters = wanted.length > 0;
   const run = candidates.filter((p) => {
-    const supported = !requestedFilters || ((p.id === "modio" || p.id === "curseforge") && (!filters?.platform || p.id === "modio") && (!filters?.classId || p.id === "curseforge"));
+    const supported = wanted.every((k) => p.filters?.includes(k));
     if (!supported) skipped.push({provider:p.id,reason:"requested provider-specific filters cannot be enforced here; no unfiltered results included"});
     return supported;
   });
@@ -238,7 +240,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     await mapPool(qs, regulated ? 2 : Math.max(qs.length,1), async (text) => {
       if (throttled) { failed++; return; }
       try {
-        const r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text, limit: o.mode === "exact" ? 20 : 30, gameVersion, loader }, o.game, { signal });
+        const r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text, limit: o.mode === "exact" ? 20 : 30, gameVersion, loader, kinds: o.kinds ?? null }, o.game, { signal });
         for (const m of r) if (m.extra.discoveryCoverage === "partial" || m.extra.discoveryCoverage === "stale") {
           const note = m.extra.discoveryNote;
           warnings.add(typeof note === "string" ? note.slice(0, 200) : "partial coverage from provider fallback");

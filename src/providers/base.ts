@@ -1,9 +1,19 @@
 import type { CredentialId } from "../credentials.ts";
 import type { GameDef } from "../games.ts";
-import type { ModKind, ModRecord, ProviderId, ProviderQuery, VersionRecord } from "../types.ts";
+import type { FilterName, ModKind, ModRecord, ProviderId, ProviderQuery, VersionRecord } from "../types.ts";
 import { ProviderError } from "../types.ts";
 import { clip, plain } from "../util/text.ts";
 
+/** The validated arguments of an "inspect" call. Every field is optional; adapters reject what they do not use. */
+export interface ReadArgs {
+  locator?: string | undefined; query?: string | undefined; game?: string | undefined; category?: string | number | undefined; gameVersion?: string | undefined; loader?: string | undefined;
+  kind?: string | undefined; providerSort?: string | undefined; platform?: string | undefined; tags?: string[] | undefined; hashes?: string[] | undefined; page?: number | undefined; limit?: number | undefined; [k: string]: unknown;
+}
+/** Refuses arguments an operation would otherwise silently ignore. */
+export function onlyArgs(args: ReadArgs, ...allowed: string[]): void {
+  const extra = Object.keys(args).filter((k) => args[k] !== undefined && !allowed.includes(k));
+  if (extra.length) throw new ProviderError("unsupported", `this operation does not use ${extra.join(", ")}; it takes ${allowed.join(", ") || "no arguments"}`);
+}
 export interface Ctx { signal?: AbortSignal }
 export interface Provider {
   id: ProviderId;
@@ -15,6 +25,11 @@ export interface Provider {
   coverage: string;
   /** True when searches run against the local index and cost no network round trip once synced. */
   indexed?: boolean;
+  /** Provider-specific search filters this adapter really enforces. Searches that need another one skip it. */
+  filters?: readonly FilterName[];
+  /** Bounded, read-only detail operations offered through manage_providers "inspect": name -> one-line description. */
+  operations?: Readonly<Record<string, string>>;
+  inspect?(operation: string, args: ReadArgs, ctx: Ctx): Promise<unknown>;
   search(q: ProviderQuery, game: GameDef, ctx: Ctx): Promise<ModRecord[]>;
   /** Full details including long text. */
   get(id: string, ctx: Ctx): Promise<ModRecord>;

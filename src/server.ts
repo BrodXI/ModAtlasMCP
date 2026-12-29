@@ -26,7 +26,7 @@ import { getModioAuthStatus, validateConfiguredModio } from "./providers/modio-a
 import { providerReadArgs, providerReadText } from "./provider-read.ts";
 import { syncState } from "./providers/thunderstore.ts";
 import { research, type Section } from "./research.ts";
-import type { ModRecord } from "./types.ts";
+import type { ModRecord, ProviderId } from "./types.ts";
 import { mapPool } from "./util/pool.ts";
 import { isStop, stem, words } from "./util/text.ts";
 
@@ -321,12 +321,21 @@ export function createServer(): McpServer {
 
   s.registerTool("manage_providers", {
     title: "Providers and preferences", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Provider status, index sync, preferences, and bounded CurseForge/mod.io catalogue and metadata inspection (action "inspect", operation and provider_args; see docs). No credentials are entered here. Use "validate" for an existing credential or "remember_locator"/"forget_locator" for explicit local CF bookmarks.',
-    inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator", "forget_locator"]).default("status"), provider: z.enum(["curseforge", "modio"]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
+    description: 'Provider status, index sync, preferences, and bounded read-only detail lookups (action "inspect" with a provider; leave out operation to list what it offers). No credentials are entered here. Use "validate" for an existing credential or "remember_locator"/"forget_locator" for explicit local CF bookmarks.',
+    inputSchema: { action: z.enum(["status", "sync", "set", "inspect", "validate", "remember_locator", "forget_locator"]).default("status"), provider: z.enum(Object.keys(PROVIDERS) as [string, ...string[]]).optional(), operation: z.string().max(40).optional(), provider_args: providerReadArgs.optional(), game: gameArg, disabled_providers: z.array(z.string()).optional(), exclude: z.array(z.string()).max(500).optional().describe("Replaces the permanent exclusion list"), novelty: z.number().min(0).max(1).optional(), allow_nsfw: z.boolean().optional(), scan_dirs: z.array(z.string()).optional(), wait_seconds: wait },
   }, guard(async (a, x) => {
     if (a.action === "inspect" || a.action === "validate" || a.action === "remember_locator" || a.action === "forget_locator") {
-      if (!a.provider) throw new Error("choose provider curseforge or modio");
+      if (!a.provider) throw new Error("choose a provider");
       const ctx = { signal: AbortSignal.any([x.signal, AbortSignal.timeout(25000)]) };
+      const other = PROVIDERS[a.provider as ProviderId];
+      if (a.provider !== "curseforge" && a.provider !== "modio") {
+        if (a.action !== "inspect") throw new Error(`"${a.action}" exists only for curseforge and modio; run mod-atlas setup to add or check another credential`);
+        if (!other.inspect || !other.operations) throw new Error(`${other.label} has no inspect operations; use search_mods or research_mod`);
+        const list = Object.entries(other.operations).map(([k, v]) => `${k}: ${v}`).join("\n");
+        if (!a.operation) return `${other.label} operations\n${list}`;
+        if (!Object.hasOwn(other.operations, a.operation)) throw new Error(`unknown ${other.label} operation "${a.operation}". Available:\n${list}`);
+        return providerReadText(a.provider, await other.inspect(a.operation, { ...(a.game ? { game: a.game } : {}), ...a.provider_args }, ctx));
+      }
       const args = { ...(a.game && a.provider === "curseforge" ? {game: a.game} : {}), ...a.provider_args };
       const requireArgs = (...keys:string[]) => { if (Object.keys(args).some(k => !keys.includes(k))) throw new Error("Unsupported provider_args for this operation"); };
       if (a.action === "remember_locator" || a.action === "forget_locator") {
