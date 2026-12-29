@@ -48,3 +48,29 @@ Both tiers combined, by process: CurseForge 46 ms CPU / 223.68 ms wall (~21% of 
 The first ten targeted tests were run against pristine baseline and the candidate: **one passed / nine failed on baseline** (only real loopback timeout/recovery passed). The candidate corrected all nine. Two additional tests independently check reopening an actual SQLite file with legacy records and ETag/no-store transitions. `test/atlas-reliability.test.ts` uses synthetic identities, controlled HTTP mock outcomes, a real loopback socket for timeouts, and real SQLite. Credential invalidity vs expiration may produce the same upstream 401; no invented diagnostic claims. No destructive fault injection reaches an external host. The 64-bit FTS test initializes the same large SQLite last-insert ID that made an unrelated update throw; statements now preserve 64-bit mutation result IDs.
 
 The transport cannot certify provider data shapes, permit private redistribution, or invent reasons for unavailable data. Those are tested in provider-specific suites. Native OS credential persistence outside the tested platform, actual downstream platform compatibility, and live authenticated data require separate evidence.
+
+## Final independent round
+
+Fresh archive of **6bede1c147a77d881f088a43d47f139b4615e78d**, a separate dependency installation and temporary configuration/database. Windows x64, Node 26.12.1. `npm ci --ignore-scripts`, typecheck and production build all exited 0. **162/162 tests passed** in 19.386 s; zero failures, skips or cancellations. Bundle SHA-256 `045be466156acf7fdc36929a5f3b05d63ea172928110a7f5575ed196234620f5`; 13 notices (14,586 bytes). Ordinary locally installed dependencies preserved the notices.
+
+**Matched continuous runs.** Same corrected driver on baseline 891eecd and final candidate 6bede1c, using `node scripts/qa-atlas-bench.ts --steady` and `node scripts/qa-atlas-bench.ts --modio --steady`. These drive a real MCP client and server with simulated upstream fetches. Normal host pacing and credential-scoped cache persist between requests. These are client measurements, not live provider benchmarks.
+
+| Provider/tier | Baseline p50 / p95 ms | Final p50 / p95 ms | Fetches before → after | No-network trials before → after | Median MCP bytes before → after |
+|---|---:|---:|---:|---:|---:|
+| CurseForge cold | 15.58 / 35.18 | 15.77 / 43.27 | 12 → 12 | 0 → 0 | 371 → 339 |
+| CurseForge repeated | 0.32 / 0.53 | 187.69 / 205.89 | 0 → 12 | 12 → 0 | 370 → 340 |
+| mod.io cold | 15.39 / 60.46 | 14.97 / 55.50 | 13 → 13 | 0 → 0 | 367 → 335 |
+| mod.io repeated | 0.30 / 0.45 | 1.35 / 1.94 | 0 → 0 | 12 → 12 | 366 → 334 |
+
+Every tier: **12/12 correct first results**, on both revisions. The repeated CurseForge penalty is intentional: each query fetches anew, so the 24-query burst enters host pacing (5 requests/s). mod.io's repeated queries avoid network requests, but are ranked again rather than returned from a cross-account result cache.
+
+| Both tiers combined | CPU ms before → after | Wall ms before → after | CPU / wall before → after | Sampled peak RSS MiB before → after |
+|---|---:|---:|---:|---:|
+| CurseForge | 62 → 203 | 211.24 → 1840.49 | 29% → 11% | 117.01 → 117.74 |
+| mod.io | 63 → 47 | 232.31 → 233.93 | 27% → 20% | 117.87 → 117.99 |
+
+CPU includes Node's worker threads. These are small samples on a shared development PC. Repeat on target hardware for precise speed comparisons. A preliminary mod.io test fixture incorrectly returned result_limit=50 when the client requested 2. The adapter correctly rejected it. Timings from that invalid run are excluded; the corrected driver echoes requested pagination and rejects groups with an incorrect first ID.
+
+**Independent integration review:** controlled fixtures on interim 276aee3 showed an unauthorized mod.io search could reintroduce legacy full-text results, missing research credentials were misreported as not-found, a restricted game search called four unrelated catalogs, and truncated responses could be silent. Follow-ups isolated the permission-checked history, preserved failure kinds, scoped catalog discovery, and labeled/escaped untrusted response fields. The final regression suite also covers unsupported filter arguments, absence of platform evidence and pack persistence restrictions.
+
+**Live versus simulated:** an anonymous CFWidget request returned JEI (238222), and the official mod.io catalog refused anonymous access with HTTP 401. Neither was a load test. No live user credentials, email-code exchanges, account changes, uploads or publication were attempted. Local passing tests do not certify every catalog, macOS/Linux native keychains or live authenticated queries.
