@@ -15,9 +15,14 @@ process.emitWarning = ((w: string | Error, ...a: unknown[]) => {
 const { DatabaseSync: Sqlite } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
 const SCHEMA = 3;
+// API Terms §3.1: no saved/cached CurseForge API/Widget payloads or serving past index copies.
+// Existing databases and user-created packs remain intact.
+const isCfUid = (uid: string): boolean => uid.startsWith("curseforge:");
+const noPersistKey = (k: string): boolean => /(?:^|[/:.])(?:api\.curseforge\.com|(?:[a-z0-9-]+\.)?cfwidget\.com|(?:[a-z0-9-]+\.)?forgecdn\.net)(?:[/:?]|$)/i.test(k) || /[?&](?:api_key|access_token|signature|x-amz-signature|token)=/i.test(k);
 
 export class Store {
   db: DatabaseSync;
+  #legacyCf = false;
   #stmts = new Map<string, StatementSync>();
   constructor(file = join(dataDir(), "atlas.db")) {
     this.db = new Sqlite(file);
@@ -43,10 +48,17 @@ export class Store {
       CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS packs(id TEXT PRIMARY KEY, name TEXT, game TEXT, json TEXT NOT NULL, updated INTEGER NOT NULL);
       PRAGMA user_version=${SCHEMA};`);
+    this.#legacyCf = !!this.q("SELECT 1 FROM mods WHERE provider='curseforge' LIMIT 1").get();
   }
   q(sql: string): StatementSync {
     let s = this.#stmts.get(sql);
-    if (!s) this.#stmts.set(sql, (s = this.db.prepare(sql)));
+    if (!s) {
+      s = this.db.prepare(sql);
+      // Native FTS can leave a 64-bit internal last_insert_rowid after a flush. Even an
+      // unrelated UPDATE returns that id; preserve it as bigint on mutation statements.
+      if (/^\s*(?:insert|update|delete|replace)\b/i.test(sql)) s.setReadBigInts(true);
+      this.#stmts.set(sql, s);
+    }
     return s;
   }
   tx<T>(fn: () => T): T {
@@ -69,6 +81,7 @@ export class Store {
   // ---- mods -------------------------------------------------------------
   /** Inserts or refreshes mods. Returns how many rows actually changed. */
   putMods(mods: readonly ModRecord[]): number {
+    mods = mods.filter(m => m.provider !== "curseforge" && !isCfUid(m.uid));
     if (!mods.length) return 0;
     let changed = 0;
     this.tx(() => {
@@ -113,16 +126,19 @@ export class Store {
     return { ...(JSON.parse(r.json) as ModRecord), body: r.body ? gunzipSync(r.body).toString() : null, fetchedAt: new Date(r.seen_at).toISOString() };
   }
   getMod(uid: string): ModRecord | null {
+    if (isCfUid(uid)) return null;
     const r = this.q("SELECT json, body, seen_at FROM mods WHERE uid=?").get(uid) as never;
     return r ? this.#row(r) : null;
   }
   /** When a mod's long text was last fetched, or null. */
   bodyAge(uid: string): number | null {
+    if (isCfUid(uid)) return null;
     const r = this.q("SELECT body_at FROM mods WHERE uid=?").get(uid) as { body_at: number | null } | undefined;
     return r?.body_at ? Date.now() - r.body_at : null;
   }
   /** Drops rows a full catalogue sync no longer contains. */
   prune(provider: ProviderId, game: string, seenBefore: number): number {
+    if (provider === "curseforge") return 0;
     return this.tx(() => {
       const gone = this.q("SELECT rid FROM mods WHERE provider=? AND game=? AND seen_at<?").all(provider, game, seenBefore) as { rid: number }[];
       for (const { rid } of gone) {
@@ -134,7 +150,8 @@ export class Store {
     });
   }
   count(provider?: ProviderId, game?: string | null): number {
-    if (!provider) return (this.q("SELECT count(*) n FROM mods").get() as { n: number }).n;
+    if (provider === "curseforge") return 0;
+    if (!provider) return (this.q("SELECT count(*) n FROM mods WHERE provider<>'curseforge'").get() as { n: number }).n;
     return (this.q("SELECT count(*) n FROM mods WHERE provider=? AND (? IS NULL OR game=?)").get(provider, game ?? null, game ?? null) as { n: number }).n;
   }
   /** BM25 search. `terms` are OR-ed; multi-word terms are matched as phrases. */
@@ -144,7 +161,7 @@ export class Store {
     const prov = o.providers?.length ? `AND m.provider IN (${o.providers.map((p) => `'${p}'`).join(",")})` : "";
     const rows = this.q(
       `SELECT m.json, m.body, m.seen_at FROM mods_fts f JOIN mods m ON m.rid=f.rowid
-       WHERE mods_fts MATCH ? AND (? IS NULL OR m.game=?) ${prov} ORDER BY bm25(mods_fts, 8, 4, 3, 1, 1) LIMIT ?`,
+       WHERE m.provider<>'curseforge' AND mods_fts MATCH ? AND (? IS NULL OR m.game=?) ${prov} ORDER BY bm25(mods_fts, 8, 4, 3, 1, 1) LIMIT ?`,
     ).all(parts.join(o.all ? " AND " : " OR "), o.game ?? null, o.game ?? null, o.limit ?? 200) as never[];
     return rows.map((r) => this.#row(r));
   }
@@ -155,46 +172,58 @@ export class Store {
     const tri = new Set<string>();
     for (let i = 0; i + 3 <= n.length; i++) tri.add(n.slice(i, i + 3));
     const rows = this.q(
-      `SELECT m.json, m.body, m.seen_at FROM names_tri f JOIN mods m ON m.rid=f.rowid WHERE names_tri MATCH ? AND (? IS NULL OR m.game=?) ORDER BY rank LIMIT ?`,
+      `SELECT m.json, m.body, m.seen_at FROM names_tri f JOIN mods m ON m.rid=f.rowid WHERE m.provider<>'curseforge' AND names_tri MATCH ? AND (? IS NULL OR m.game=?) ORDER BY rank LIMIT ?`,
     ).all([...tri].map((t) => `"${t}"`).join(" OR "), o.game ?? null, o.game ?? null, o.limit ?? 60) as never[];
     return rows.map((r) => this.#row(r));
   }
   sameName(name: string, game: string | null): ModRecord[] {
-    return (this.q("SELECT json, body, seen_at FROM mods WHERE norm=? AND (? IS NULL OR game=?) LIMIT 30").all(normName(name), game, game) as never[]).map((r) => this.#row(r));
+    return (this.q("SELECT json, body, seen_at FROM mods WHERE provider<>'curseforge' AND norm=? AND (? IS NULL OR game=?) LIMIT 30").all(normName(name), game, game) as never[]).map((r) => this.#row(r));
   }
   /** Nearest indexed word for a term that matches nothing, or null when the term is fine or hopeless. */
+  knownWord(stemmed: string): boolean {
+    const r = this.q("SELECT doc FROM mods_vocab WHERE term=?").get(stemmed) as { doc: number } | undefined;
+    if (!r || r.doc < 3) return false;
+    return !this.#legacyCf || this.q("SELECT 1 FROM mods_fts f JOIN mods m ON m.rid=f.rowid WHERE m.provider<>'curseforge' AND mods_fts MATCH ? LIMIT 3").all('"' + stemmed.replaceAll('"', '""') + '"').length >= 3;
+  }
   correct(word: string): string | null {
     const w = stem(word.toLowerCase());
     if (w.length < 4 || /\d/.test(w)) return null;
-    const known = this.q("SELECT doc FROM mods_vocab WHERE term=?").get(w) as { doc: number } | undefined;
-    if (known && known.doc >= 3) return null;
+    if (this.knownWord(w)) return null;
     const max = w.length >= 7 ? 2 : 1;
     let best: { t: string; d: number; doc: number } | null = null;
     // The first letter is almost always typed correctly and keeps this scan to one slice of the vocabulary.
     for (const r of this.q("SELECT term, doc FROM mods_vocab WHERE term>=? AND term<? AND doc>=3").iterate(w[0]!, w[0]! + "\uffff") as Iterable<{ term: string; doc: number }>) {
       const d = editDistance(w, r.term, max);
-      if (d <= max && (!best || d < best.d || (d === best.d && r.doc > best.doc))) best = { t: r.term, d, doc: r.doc };
+      if (d <= max && (!this.#legacyCf || this.knownWord(r.term)) && (!best || d < best.d || (d === best.d && r.doc > best.doc))) best = { t: r.term, d, doc: r.doc };
     }
     return best?.t ?? null;
   }
 
   // ---- versions, cache, kv, packs ----------------------------------------
   putVersions(uid: string, v: VersionRecord[]): void {
+    if (isCfUid(uid)) return;
     this.q("INSERT OR REPLACE INTO versions(uid,data,fetched) VALUES(?,?,?)").run(uid, gzipSync(JSON.stringify(v)), Date.now());
   }
   getVersions(uid: string, maxAge = Infinity): VersionRecord[] | null {
+    if (isCfUid(uid)) return null;
     const r = this.q("SELECT data, fetched FROM versions WHERE uid=?").get(uid) as { data: Uint8Array; fetched: number } | undefined;
     return r && Date.now() - r.fetched <= maxAge ? (JSON.parse(gunzipSync(r.data).toString()) as VersionRecord[]) : null;
   }
   cacheGet(key: string): { etag: string | null; body: string; fetched: number; expires: number } | null {
+    if (noPersistKey(key)) return null;
     const r = this.q("SELECT etag, body, fetched, expires FROM http_cache WHERE key=?").get(key) as { etag: string | null; body: Uint8Array; fetched: number; expires: number } | undefined;
     return r ? { ...r, body: gunzipSync(r.body).toString() } : null;
   }
   cachePut(key: string, etag: string | null, body: string, ttl: number): void {
+    if (noPersistKey(key)) return;
     const now = Date.now();
     this.q("INSERT OR REPLACE INTO http_cache(key,etag,body,fetched,expires) VALUES(?,?,?,?,?)").run(key, etag, gzipSync(body, { level: 4 }), now, now + ttl);
   }
+  cacheDelete(key: string): void {
+    if (!noPersistKey(key)) this.q("DELETE FROM http_cache WHERE key=?").run(key);
+  }
   cacheTouch(key: string, ttl: number): void {
+    if (noPersistKey(key)) return;
     this.q("UPDATE http_cache SET expires=? WHERE key=?").run(Date.now() + ttl, key);
   }
   /** Removes responses that expired long enough ago to be useless even as a fallback. */
