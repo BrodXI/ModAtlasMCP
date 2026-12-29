@@ -1,5 +1,6 @@
 import type { GameDef } from "../games.ts";
 import type { ModRecord } from "../types.ts";
+import { attributionSignal, fusionEvidence, matchFocus, searchFocus, type Focus } from "./evidence.ts";
 import type { Parsed } from "./concepts.ts";
 import { splitName, stemmed } from "../util/text.ts";
 
@@ -25,6 +26,7 @@ export interface RankContext {
   adoption?: number;
   weights: Partial<Record<Factor, number>>;
   /** Inverse document frequency per stemmed term, from the candidate pool. */
+  focus?: Focus[];
   idf: Map<string, number>;
 }
 const clamp = (x: number): number => Math.max(0, Math.min(1, x));
@@ -80,6 +82,19 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   const rel = relevance(m, c.parsed, c.idf);
   let r = rel.score;
   if (rel.matched.length) reasons.push(`matches ${rel.matched.slice(0, 5).join(", ")}`);
+  const focus = c.focus ?? searchFocus(c.parsed.text);
+  let subjectFit = 1, subjectTitle = false;
+  for (const f of focus) {
+    const hit = matchFocus(m, f);
+    subjectFit = Math.min(subjectFit, hit);
+    if (f.sourceOnly?.test(m.summary)) { subjectFit *= 0.64; warnings.push("may be a framework rather than standalone gameplay"); }
+    if (hit === 1 && f.facet.every((t) => t.test(m.name))) { r = Math.max(r,0.99); subjectTitle = true; }
+    if (hit === 1) {
+      r = Math.max(r, 0.76);
+      reasons.unshift(`listing describes ${f.label}`);
+      if (f.strong && !f.strong.test([m.name, m.summary, m.body ?? "", ...m.tags].join(" "))) { subjectFit = Math.min(subjectFit, 0.82); warnings.push("described as dark; pitch-black lighting is unconfirmed"); }
+    } else if (hit > 0) warnings.push(`only partial evidence for ${f.label}`);
+  }
   const d = doc(m);
   const bad = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
   if (bad) { r *= 0.25; warnings.push(`mentions "${bad.t}", which you asked to avoid (${bad.why})`); }
@@ -92,8 +107,16 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
     if (ok) reasons.push(`declares support for ${c.gameVersion}`); else warnings.push(`does not list ${c.gameVersion}; declares ${m.gameVersions.slice(-3).join(", ")}`);
   }
   if (c.loader && m.loaders.length) {
-    const ok = m.loaders.includes(c.loader) || (c.loader === "quilt" && m.loaders.includes("fabric"));
-    if (!ok) { comp = 0; warnings.push(`no ${c.loader} build listed`); } else comp ??= 0.8;
+    const ok = m.loaders.includes(c.loader);
+    if (!ok && c.loader === "quilt" && m.loaders.includes("fabric")) { warnings.push("Fabric listed; Quilt compatibility unconfirmed"); }
+    else if (!ok) { comp = 0; warnings.push(`no ${c.loader} build listed`); } else comp ??= 0.8;
+  }
+
+  let fusionWeight = 1;
+  if (c.game?.key === "bonelab" && /\bfusion\b/i.test(c.parsed.text)) {
+    const evidence = fusionEvidence(m);
+    if (evidence.state === "declared") reasons.unshift(evidence.reason);
+    else { warnings.unshift(evidence.reason); fusionWeight = evidence.state === "contradicted" ? 0.18 : evidence.state === "inferred" ? 0.87 : 0.8; }
   }
 
   // Implementation: observable craft signals only. Without at least two there is nothing to judge.
@@ -118,7 +141,7 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   let maint: number | null = null;
   const age = days(m.updatedAt);
   if (m.deprecated) { maint = 0; warnings.push("marked deprecated or discontinued"); }
-  else if (age !== null) {
+  else if (age !== null && Number.isFinite(age) && age >= 0) {
     maint = age < 60 ? 1 : age < 180 ? 0.85 : age < 365 ? 0.65 : age < 730 ? 0.4 : 0.2;
     reasons.push(`updated ${m.updatedAt!.slice(0, 10)}`);
     if (age > 730) warnings.push(`no update in ${Math.floor(age / 365)} years`);
@@ -127,6 +150,7 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   // Originality here means "not what everyone already installs"; reuploads are handled by de-duplication.
   let orig: number | null = null;
   if (m.downloads !== null) orig = clamp(1.05 - Math.log10(m.downloads + 10) / 7);
+  if (attributionSignal(m) === "unofficial") { warnings.push("self-described unofficial release or reupload; original authorship unverified"); }
   if (m.extra.reuploadOf) { orig = 0; warnings.push(`looks like a reupload of ${String(m.extra.reuploadOf)}`); }
 
   const perf: number | null = null; // No provider publishes benchmarks, so this stays unknown instead of guessed.
@@ -150,6 +174,8 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   }
   // Quality cannot rescue something off-topic, broken for the target version, or dead.
   total *= 0.35 + 0.65 * Math.min(1, r / 0.55);
+  total *= fusionWeight * (0.24 + 0.76 * subjectFit);
+  if (subjectTitle) total += Math.min(4, (100 - total) * 0.25);
   if (comp === 0) total *= 0.4;
   if (m.deprecated) total *= 0.5;
   const share = known / den;
@@ -158,6 +184,6 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
 /** Median likes per download. Measured on 2026-12-28 for Thunderstore, Modrinth, Nexus, Steam and GTA5-Mods; the rest are estimates. */
 const RATE: Partial<Record<string, number>> = { thunderstore: 0.00007, modrinth: 0.0017, nexus: 0.025, steam: 0.029, gamebanana: 0.01, gta5mods: 0.005, modworkshop: 0.02, modio: 0.01, curseforge: 0.0001 };
 export function declares(list: readonly string[], want: string): boolean {
-  const n = want.toLowerCase().replace(/^b(uild)?\s*/, "");
-  return list.some((v) => v === n || (!v.includes(".") && v === n.split(".")[0]));
+  const normal = (s: string): string => s.trim().toLowerCase().replace(/^b(?:uild)?\s*(?=\d)/, "");
+  return list.some((v) => normal(v) === normal(want));
 }

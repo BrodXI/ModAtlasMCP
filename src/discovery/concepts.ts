@@ -8,6 +8,11 @@ import { isStop, stem, stemmed, words } from "../util/text.ts";
  */
 interface Concept { on: string; terms: string }
 const C: Record<string, Concept> = {
+  flashlight: { on: "flashlight|flashlights|handheld torch|headlamp", terms: "flashlight|headlamp|handheld torch|weapon light|tactical light" },
+  "forest map": { on: "forest|woodland|woods", terms: "forest|woodland|woods|forest map" },
+  "low-light maps": { on: "pitch black|unlit|pitch dark|complete darkness", terms: "pitch black|unlit|complete darkness|dark forest|darkness" },
+  "abandoned villages": { on: "abandoned village|deserted village|ruined settlement", terms: "abandoned village|zombie village|deserted village|ruined village|abandoned settlement|village ruins" },
+  "Fusion multiplayer": { on: "fusion|fusion multiplayer", terms: "fusion|fusion compatible|fusion support|fusion synced" },
   "psychological horror": { on: "psychological|horror|terrifying|scary|terror|creepy|fear|frightening|dread|nightmare|unsettling|eerie", terms: "psychological horror|horror|sanity|insanity|scary|creepy|terrifying|fear|unsettling|jumpscare|nightmare|haunted|dread" },
   isolation: { on: "isolation|isolated|alone|separated|separation|lonely|solo|split up|being separated", terms: "isolation|alone|isolated|separated|lonely|solitude|lost|solo|walkie|abandoned" },
   "auditory hallucinations": { on: "hallucination|hallucinate|hearing things|fake sounds|voices|whispers|horror|terrifying|separated", terms: "hallucination|hallucinate|fake sound|phantom sound|whisper|voices|hear things|footsteps|ambient horror" },

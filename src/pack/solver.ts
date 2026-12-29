@@ -1,4 +1,4 @@
-import type { VersionRecord } from "../types.ts";
+import type { Dependency, VersionRecord } from "../types.ts";
 import { ProviderError } from "../types.ts";
 import { satisfies } from "../util/version.ts";
 import { mapPool } from "../util/pool.ts";
@@ -14,6 +14,8 @@ export interface SolveOptions {
   /** Every version usable for the target game version and loader, best first. */
   candidates(uid: string): Promise<VersionRecord[]>;
   maxSteps?: number;
+  /** Includes transitive candidates. Prevent a catalog with runaway fan-out from consuming unbounded resources. */
+  maxProjects?: number;
   signal?: AbortSignal;
 }
 export interface Solution {
@@ -22,18 +24,28 @@ export interface Solution {
   dropped: { uid: string; reason: string }[];
   external: { by: string; name: string; note?: string }[];
   steps: number;
+  diagnostics: { uid: string; kind: "cycle" | "unknown" | "unresolved"; detail: string }[];
 }
-interface Constraint { by: string; range: string | null }
-const ok = (v: VersionRecord, cs: readonly Constraint[]): boolean => cs.every((c) => satisfies(v.version, c.range) !== false);
+interface Constraint { by: string; range: string | null; versionId?: string | null | undefined }
+const matches = (v: VersionRecord, d: Pick<Dependency, "range"> & { versionId?: string | null | undefined }): boolean | null =>
+  d.versionId && v.id !== d.versionId ? false : satisfies(v.version, d.range);
+const clashes = (v: VersionRecord, d: Dependency): boolean =>
+  d.kind === "incompatible" ? matches(v,d) !== false : (d.kind === "required" || d.kind === "optional") && matches(v,d) === false;
+const ok = (v: VersionRecord, cs: readonly Constraint[]): boolean => cs.every((c) => matches(v,c) !== false);
 
 export async function solve(rootsIn: readonly Root[], o: SolveOptions): Promise<Solution> {
   let roots = [...new Map(rootsIn.map((r) => [r.uid, r])).values()];
   const dropped: Solution["dropped"] = [];
   const cache = new Map<string, VersionRecord[]>();
+  const requested = new Set<string>();
+  let steps = 0;
   const errors = new Map<string, string>();
   const load = async (uid: string): Promise<VersionRecord[]> => {
     let c = cache.get(uid);
     if (!c) {
+      o.signal?.throwIfAborted();
+      requested.add(uid);
+      if (requested.size > (o.maxProjects ?? 512)) throw new Error("dependency project limit exceeded; narrow the selection");
       c = await o.candidates(uid).catch((e: unknown) => {
         if (e instanceof ProviderError && e.kind === "cancelled") throw e;
         errors.set(uid, (e as Error).message);
@@ -55,7 +67,6 @@ export async function solve(rootsIn: readonly Root[], o: SolveOptions): Promise<
 
   for (;;) {
     await warm(roots.map((r) => r.uid));
-    let steps = 0;
     const chosen = new Map<string, VersionRecord>();
     const cons = new Map<string, Constraint[]>(roots.map((r) => [r.uid, [{ by: "", range: null }]]));
     const pins = new Map(roots.flatMap((r) => (r.pin ? [[r.uid, r.pin]] : [])));
@@ -79,15 +90,15 @@ export async function solve(rootsIn: readonly Root[], o: SolveOptions): Promise<
       for (const v of options) {
         let clash = false;
         for (const d of v.dependencies) {
-          const other = d.uid ? chosen.get(d.uid) : undefined;
+          const other = d.uid === uid ? v : d.uid ? chosen.get(d.uid) : undefined;
           if (!other) continue;
-          if ((d.kind === "incompatible" && satisfies(other.version, d.range) !== false) || (d.kind === "required" && satisfies(other.version, d.range) === false)) { conflict.add(d.uid!); clash = true; }
+          if (clashes(other,d)) { conflict.add(d.uid!); clash = true; }
         }
-        for (const [u, c] of chosen) if (c.dependencies.some((d) => d.kind === "incompatible" && d.uid === uid && satisfies(v.version, d.range) !== false)) { conflict.add(u); clash = true; }
+        for (const [u, c] of chosen) if (c.dependencies.some((d) => d.uid === uid && clashes(v,d))) { conflict.add(u); clash = true; }
         if (clash) continue;
         const touched: string[] = [];
         chosen.set(uid, v);
-        for (const d of v.dependencies) if (d.kind === "required" && d.uid && d.uid !== uid) { cons.set(d.uid, [...(cons.get(d.uid) ?? []), { by: uid, range: d.range }]); touched.push(d.uid); }
+        for (const d of v.dependencies) if (d.kind === "required" && d.uid && d.uid !== uid) { cons.set(d.uid, [...(cons.get(d.uid) ?? []), { by: uid, range: d.range, versionId: d.versionId }]); touched.push(d.uid); }
         const res = await search();
         if (!res) return null;
         chosen.delete(uid);
@@ -101,12 +112,35 @@ export async function solve(rootsIn: readonly Root[], o: SolveOptions): Promise<
     if (!conflict) {
       const requiredBy = new Map<string, Set<string>>();
       const external: Solution["external"] = [];
-      for (const [u, v] of chosen) for (const d of v.dependencies) {
-        if (d.kind !== "required") continue;
-        if (d.uid) requiredBy.set(d.uid, (requiredBy.get(d.uid) ?? new Set()).add(u));
-        else external.push({ by: u, name: d.name, ...(d.note ? { note: d.note } : {}) });
+      const diagnostics: Solution["diagnostics"] = [];
+      for (const [u, v] of chosen) {
+        if (v.unread) diagnostics.push({ uid:u, kind:"unknown", detail:"provider did not return full dependency information" });
+        for (const d of v.dependencies) {
+          if (d.kind === "required") {
+            if (d.uid) requiredBy.set(d.uid, (requiredBy.get(d.uid) ?? new Set()).add(u));
+            else external.push({ by:u, name:d.name, ...(d.note ? {note:d.note} : {}) });
+          }
+          const target = d.uid ? chosen.get(d.uid) : null;
+          if (!d.uid && (d.kind === "required" || d.kind === "incompatible")) diagnostics.push({ uid:u,kind:"unresolved",detail:"unresolved " + d.kind + " dependency: " + d.name });
+          if (target && d.kind !== "embedded" && matches(target,d) === null) diagnostics.push({ uid:u,kind:"unknown",detail:"uninterpreted constraint on " + d.uid + ": " + d.range });
+        }
       }
-      return { chosen, requiredBy, dropped, external, steps };
+      // DFS over the selected releases, not hypothetical candidates. A cycle can be loadable;
+      // report it without promising a dependency-first order inside it.
+      const done = new Set<string>(), active = new Map<string, number>(), stack: string[] = [];
+      const walk = (u: string): void => {
+        if (done.has(u)) return;
+        active.set(u,stack.length); stack.push(u);
+        for (const d of chosen.get(u)!.dependencies) {
+          const t = d.uid;
+          if (!t || d.kind !== "required" || !chosen.has(t)) continue;
+          if (active.has(t)) diagnostics.push({ uid:u,kind:"cycle",detail:[...stack.slice(active.get(t)!),t].join(" -> ") });
+          else walk(t);
+        }
+        stack.pop(); active.delete(u); done.add(u);
+      };
+      for (const u of chosen.keys()) walk(u);
+      return { chosen, requiredBy, dropped, external, steps, diagnostics };
     }
     // Blame the lowest-priority root that leads to the conflict.
     const leads = (root: string): boolean => {

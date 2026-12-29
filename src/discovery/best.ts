@@ -3,7 +3,8 @@ import type { ModRecord, ProviderId, VersionRecord } from "../types.ts";
 import { parseUid } from "../providers/index.ts";
 import { store } from "../db.ts";
 import { mapPool } from "../util/pool.ts";
-import { isStop, jaccard, normName, similarity, splitName, stem, words } from "../util/text.ts";
+import { isStop, normName, splitName, stem, words } from "../util/text.ts";
+import { identityEvidence as evidence, authorId as authorKey, attributionSignal } from "./evidence.ts";
 import { compareVersions } from "../util/version.ts";
 import { declares, relevance } from "./rank.ts";
 import { parseRequest } from "./concepts.ts";
@@ -16,7 +17,7 @@ export interface Listing {
   mod: ModRecord;
   /** Why we believe this is the same mod. */
   same: string;
-  status: "likely original" | "same author" | "other uploader" | "probable copy";
+  status: "likely original" | "same author" | "other uploader" | "probable copy" | "unverified origin" | "self-described unofficial";
   version: VersionRecord | null;
   /** Newest upload of any kind, when it differs from the one that fits. */
   newest: string | null;
@@ -28,32 +29,14 @@ export interface Sources { listings: Listing[]; best: Listing | null; reason: st
 
 /** "Mimics [v2] (Fabric)" and "Mimics" are the same name; loader and version tags are packaging. */
 const bare = (s: string): string => normName(s.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\b(fabric|forge|neoforge|quilt|port|refabricated|bepinex)\b/gi, " ").replace(/\bv?\d+(\.\d+)+\w*/g, " ")) || normName(s);
-const path = (u: string): string => u.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
-const authorKey = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(team|studios?|mods|modding|dev)$/, "");
 const repoOwner = (r: ModRecord): string => authorKey(/^https?:\/\/[^/]+\/([^/]+)\//.exec(r.sourceUrl ?? "")?.[1] ?? "");
 const authors = (m: ModRecord): string => authorKey(m.author ?? "");
 
 const PORT = /\b(re-?fabricated|(fabric|forge|neoforge|quilt|unofficial) (port|version|edition)|port (of|for|to))\b|[[(](fabric|forge|neoforge|quilt)[\])]/i;
-function evidence(a: ModRecord, b: ModRecord): { same: string; strong: boolean; author: boolean } | null {
-  const x = authors(a), y = authors(b);
-  const author = !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 4 && similarity(x, y) > 0.8));
-  if (author) return { same: `same author name (${b.author})`, strong: true, author };
-  if (a.sourceUrl && b.sourceUrl && path(a.sourceUrl) === path(b.sourceUrl)) return { same: `same source repository (${a.sourceUrl})`, strong: true, author };
-  if ((repoOwner(a) && repoOwner(a) === y) || (repoOwner(b) && repoOwner(b) === x)) return { same: "its repository belongs to the other listing's author", strong: true, author };
-  const links = (r: ModRecord, o: ModRecord): boolean => { const b = r.body?.toLowerCase(); return !!b && [o.url, o.sourceUrl, typeof o.extra.slug === "string" ? `https://modrinth.com/mod/${o.extra.slug}` : null].some((u) => !!u && b.includes(path(u))); };
-  if (links(a, b) || links(b, a)) return { same: "one page links to the other", strong: false, author };
-  // Ports usually come from someone else, so the author differs; the page or title says what it is.
-  const port = (r: ModRecord, o: ModRecord): boolean => normName(r.name) !== normName(o.name) && PORT.test(`${r.name}. ${r.summary}`);
-  if (port(b, a) || port(a, b)) return { same: "same name, and it describes itself as a port", strong: false, author };
-  const set = (r: ModRecord): Set<string> => new Set(words(r.summary).filter((w) => !isStop(w)).map(stem));
-  const j = jaccard(set(a), set(b));
-  return j > 0.45 ? { same: `descriptions match (${Math.round(j * 100)}% of words)`, strong: false, author } : null;
-}
-
 const REPO = new Set<ProviderId>(["github", "gitlab"]);
 /** Ordered questions; the first one that separates two listings decides. Popularity is deliberately absent. */
 const RULES: [string, (l: Listing) => number][] = [
-  ["the other is a copy uploaded by someone else", (l) => (l.status === "probable copy" ? 0 : 1)],
+  ["the other is a copy uploaded by someone else", (l) => (l.status === "probable copy" || l.status === "self-described unofficial" ? 0 : 1)],
   ["the listing is not deprecated", (l) => (l.mod.deprecated ? 0 : 1)],
   ["the other is only source code", (l) => (REPO.has(l.mod.provider) && !l.version?.files.length ? 0 : 1)],
   ["it has a version for your setup", (l) => (l.fits === true ? 2 : l.fits === null ? 1 : 0)],
@@ -94,8 +77,8 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
   const key = bare(m.name);
   const pool = new Map<string, ModRecord>([[m.uid, m]]);
   const add = (x: ModRecord | null): void => { if (x && x.game === m.game && !pool.has(x.uid) && (bare(x.name) === key || normName(x.name) === normName(m.name))) pool.set(x.uid, x); };
-  for (const q of r.results) { add(q.mod); for (const u of q.alsoOn) add(store().getMod(u)); }
-  for (const x of store().sameName(m.name, m.game)) add(x);
+  for (const q of r.results) { add(q.mod); for (const other of q.listings ?? []) add(other); for (const u of q.alsoOn) if (!/^(curseforge|modio):/.test(u)) add(store().getMod(u)); }
+  for (const x of store().sameName(m.name, m.game)) if (x.provider !== "curseforge" && x.provider !== "modio") add(x);
   const full = await enrich([...pool.values()].slice(0, 16), o.signal, 10_000);
   const me = full.find((x) => x.uid === m.uid)!;
   const kin: { mod: ModRecord; same: string; strong: boolean }[] = [{ mod: me, same: "the listing you asked about", strong: true }];
@@ -127,8 +110,9 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
     const version = fit ?? vs[0] ?? null;
     const file = version?.files.find((f) => f.primary) ?? version?.files[0];
     const kindred = evidence(first, mod);
-    const copy = mod.provider === first.provider && !kindred?.author && !strong && kindred !== null && /descriptions match/.test(kindred.same);
-    const status: Listing["status"] = mod.uid === first.uid ? "likely original" : kindred?.author || (REPO.has(mod.provider) && strong) ? "same author" : copy ? "probable copy" : "other uploader";
+    const status: Listing["status"] = attributionSignal(mod) === "unofficial" ? "self-described unofficial"
+      : mod.uid === first.uid ? (repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin")
+      : kindred?.author || (REPO.has(mod.provider) && strong) ? "same author" : "other uploader";
     return { mod, same, status, version, newest: vs[0] && version && vs[0].id !== version.id ? vs[0].version : null, fits: o.gameVersion || ld ? (version ? states(version) : null) : null, direct: !!file?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider), verified: !!file && Object.keys(file.hashes).length > 0, deps: !!version && !version.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider), problem };
   });
   const { order, reason } = rankListings(listings, o.game.packFrom);
@@ -163,8 +147,10 @@ export async function findBetter(mod: ModRecord, o: Target & { purpose?: string 
   const vocab = new Set([...words(o.game.name), ...o.game.vocabulary].map(stem));
   const own = new Set(words(m.name).map(stem));
   const telling = words(m.summary.slice(0, 300)).filter((w) => w.length > 3 && !isStop(w) && !own.has(stem(w)) && !vocab.has(stem(w))).slice(0, 10).join(" ");
-  const purpose = o.purpose ?? ([...known.slice(0, 4), telling].filter(Boolean).join(", ") || m.name);
-  const r = await searchMods({ query: purpose, game: o.game, mode: "search", gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, enrich: 0, deadlineMs: 6000, ...(m.kind === "library" ? { kinds: ["library", "mod"] } : {}), ...(o.signal ? { signal: o.signal } : {}) });
+  const restricted = m.provider === "curseforge" || m.provider === "modio";
+  // Don't copy restricted description passages into third-party searches or embedding storage.
+  const purpose = o.purpose ?? ((restricted ? known.slice(0,4) : [...known.slice(0, 4), telling]).filter(Boolean).join(", ") || m.name);
+  const r = await searchMods({ query: purpose, game: o.game, mode: "search", allowEmbeddings: !restricted, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, enrich: 0, deadlineMs: 6000, ...(m.kind === "library" ? { kinds: ["library", "mod"] } : {}), ...(o.signal ? { signal: o.signal } : {}) });
   // Same job = the texts share the words that are rare among everything the search returned, not just any words.
   const bag = (x: ModRecord): Set<string> => new Set(words(`${splitName(x.name)} ${x.summary.slice(0, 400)} ${x.tags.join(" ")}`).filter((w) => w.length > 2 && !isStop(w)).map(stem).filter((w) => !vocab.has(w)));
   const bags = new Map(r.results.map((x) => [x.mod.uid, bag(x.mod)]));
