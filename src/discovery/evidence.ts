@@ -1,8 +1,10 @@
 import type { ModRecord } from "../types.ts";
 import { words } from "../util/text.ts";
+import { abbreviates } from "./names.ts";
 
 export const authorId = (s: string | null): string => (s ?? "").normalize("NFKC").trim().toLowerCase();
-export const titleId = (name: string): string => words(name).join(" ");
+/** "More Company" is "MoreCompany", and "(JEI)" adds nothing to "Just Enough Items". "Cool Mod (Fabric)" is not "Cool Mod". */
+export const titleId = (name: string): string => words(name.replace(/\s*[[(]([A-Za-z0-9]{3,8})[\])]/g, (all, tag: string) => (abbreviates(tag, name.replace(all, ""), true) ? "" : all))).join("");
 export function sourceKey(raw: string | null): string | null {
   if (!raw) return null;
   try {
