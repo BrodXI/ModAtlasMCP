@@ -6,6 +6,7 @@ import { loadConfig, saveConfig, type Config } from "./config.ts";
 import { credentialSource, CREDENTIALS } from "./credentials.ts";
 import { store } from "./db.ts";
 import { bestOption } from "./discovery/best.ts";
+import { parseRequest } from "./discovery/concepts.ts";
 import { WEIGHTS } from "./discovery/rank.ts";
 import { enrich, searchMods, type SearchOptions, type SearchResult } from "./discovery/search.ts";
 import { bestText, dossierText, findingsText, packText, searchText } from "./format.ts";
@@ -66,6 +67,9 @@ async function cachedSearch(o: SearchOptions): Promise<SearchResult> {
 }
 const jobText = (j: Job): string => `job ${j.id} (${j.kind}): ${j.state}${j.state === "running" ? `, ${j.note}${j.total ? ` ${j.done}/${j.total}` : ""}, ${Math.round((Date.now() - j.startedAt) / 1000)}s so far` : ""}`;
 
+/** Wording that only a description uses, or a phrase the concept list recognises as a subject. */
+const describes = (query: string, game: GameDef): boolean => /\b(?:mods|with|without|for|like|that|no|where)\b/i.test(query) || parseRequest(query, game).groups.some((g) => g.source === "expanded");
+
 export function createServer(): McpServer {
   const s = new McpServer({ name: "mod-atlas", version: VERSION }, { instructions: INSTRUCTIONS });
   const READ = { readOnlyHint: true, openWorldHint: true } as const;
@@ -125,8 +129,10 @@ export function createServer(): McpServer {
     if (a.style === "exact" || (a.style === "auto" && n <= 4 && !a.concepts?.length)) {
       const { enrich: _e, ...rest } = base;
       const r = await cachedSearch({ ...rest, mode: "exact" });
-      if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText(r, { ...a, game: game.name });
-      lookup = r.notes.filter((x) => x.startsWith("No listing found is called"));
+      // Only a query that reads as a name can be "not found by that name"; a description was never one.
+      const notes = a.style !== "exact" && describes(a.query, game) ? r.notes.filter((x) => !x.startsWith("No listing found is called")) : r.notes;
+      if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText({ ...r, notes }, { ...a, game: game.name });
+      lookup = notes.filter((x) => x.startsWith("No listing found is called"));
     }
     const found = await cachedSearch({ ...base, mode: a.style === "niche" || (a.style === "auto" && n > 4) ? "niche" : "search", ...(a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {}) });
     return searchText({ ...found, notes: [...lookup, ...found.notes] }, { ...a, game: game.name });

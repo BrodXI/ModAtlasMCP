@@ -11,6 +11,10 @@ export interface NameMatch {
   kind: "exact" | "title" | "acronym" | "framework" | "extension" | "similar";
 }
 export const NAMED = 0.95;
+/** Words that mark a title as a translation of another mod. */
+const TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|pt-?br)\b|перевод|汉化|翻译|한글/i;
+/** "Address Library for SKSE Plugins" is the library itself; the tail only says which script extender loads it. */
+const LOADER_TAIL = /\s+for\s+(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?$/i;
 
 const compact = (s: string): string => words(s).join("");
 /** Words that say "this is the thing itself" when nothing else is left of a title. */
@@ -40,8 +44,16 @@ export function matchName(m: Pick<ModRecord, "name" | "extra">, query: string): 
   const bare = name.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\s+/g, " ").trim();
   if (bare && compact(bare) === q) return { score: 0.99, kind: "title" };
   // "Frostfall - Hypothermia Camping Survival" is what someone typing "frostfall" means.
-  const head = bare.split(/\s+[-–—|]\s+|:\s+/)[0]!;
-  if (head !== bare && compact(head) === q) return { score: 0.98, kind: "title" };
+  const head = bare.split(/\s+[-–—|+]\s+|:\s+/)[0]!;
+  const subtitled = head !== bare && compact(head) === q;
+  if (subtitled) {
+    const tail = bare.slice(head.length);
+    // A translation, or anything filed under another mod's initials ("SKSE - Safeguard"), is not that mod.
+    // A subtitle that spells the initials out ("SMIM - Static Mesh Improvement Mod") is.
+    if ((TRANSLATION.test(name) && !TRANSLATION.test(query)) || (/^[A-Z0-9]{3,8}$/.test(query.trim()) && !abbreviates(query, tail))) return { score: 0.77, kind: "extension" };
+    return { score: 0.98, kind: "title" };
+  }
+  if (LOADER_TAIL.test(bare) && compact(bare.replace(LOADER_TAIL, "")) === q) return { score: 0.96, kind: "framework" };
   const tagged = tags.some((t) => compact(t) === q), qw = words(query);
   // "Menyoo 2.0 (Enhanced & Legacy)": a version is not part of the name.
   if (compact(head.replace(/\s+(?:v\d+|v?\d+(?:\.\d+)+)\w*\s*$/i, "")) === q) return { score: 0.97, kind: "title" };

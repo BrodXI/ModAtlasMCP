@@ -25,6 +25,8 @@ export function frameworks(body: string, self: string): Dependency[] {
   const near = [...body.matchAll(/(?:requirements?|requires?|required|you(?:'ll| will)? need|prerequisites?|dependenc(?:y|ies))\b[\s\S]{0,240}/gi)].map((m) => m[0]).join(" ");
   return FRAMEWORKS.filter(([, re, uid]) => uid !== `gta5mods:${self}` && re.test(near)).map(([name, , uid]) => ({ uid, name, kind: "required", range: null, note: "read from the description; check the page" }));
 }
+/** The crawl under way for a data folder, shared so that one request never starts or waits for it twice. */
+const crawls = new WeakMap<object, { done: Promise<unknown>; patience: number }>();
 export function parseListing(html: string): ModRecord[] {
   return html.split(/<div class="file-list-obj">/).slice(1).flatMap((b) => {
     const m = /<a href="\/((?:scripts|vehicles|weapons|maps|player|misc|tools|paintjobs)\/[^"/]+)" title="([^"]*)"/.exec(b);
@@ -64,13 +66,20 @@ export const gta5mods: Provider = {
   },
   async search(_q, game, ctx) {
     const st = store().kv<{ at: number }>("gta5-sync");
-    const p = Date.now() - (st?.at ?? 0) > FRESH ? this.sync!(game, {}) : null;
-    if (p && !st) {
-      // First use: the crawl takes over a minute, so answer from what has arrived, leaving time to look the name up directly.
-      let timer: NodeJS.Timeout | undefined;
-      await Promise.race([p, new Promise<void>((r) => { ctx.signal?.addEventListener("abort", () => r(), { once: true }); timer = setTimeout(r, ctx.signal ? 8000 : 4000); })]).finally(() => clearTimeout(timer));
+    if (Date.now() - (st?.at ?? 0) > FRESH) {
+      const key = store();
+      let c = crawls.get(key);
+      if (!c) {
+        c = { done: this.sync!(game, {}).catch(() => undefined).finally(() => crawls.delete(key)), patience: Date.now() + 5000 };
+        crawls.set(key, c);
+      }
+      if (!st) {
+        // First use: the crawl takes over a minute, so answer from what has arrived, leaving time to look the name up directly.
+        let timer: NodeJS.Timeout | undefined;
+        const left = Math.max(0, c.patience - Date.now());
+        await Promise.race([c.done, new Promise<void>((r) => { ctx.signal?.addEventListener("abort", () => r(), { once: true }); timer = setTimeout(r, left); })]).finally(() => clearTimeout(timer));
+      }
     }
-    p?.catch(() => undefined);
     // A named mod may not be crawled yet; its address is usually its name, and mod pages are allowed.
     const slug = (_q.text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-");
     if (!slug || slug.length > 60 || slug.split("-").length > 5 || store().searchName(_q.text, { game: game.key, limit: 3 }).some((m) => m.provider === "gta5mods" && normName(m.name) === normName(_q.text))) return [];

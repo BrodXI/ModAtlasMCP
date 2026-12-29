@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Store, store, useStore } from "../src/db.ts";
-import { matchListing } from "../src/discovery/names.ts";
-import { dedupe, searchMods, type Mode } from "../src/discovery/search.ts";
+import { matchListing, matchName } from "../src/discovery/names.ts";
+import { buildIn, parseRequest } from "../src/discovery/concepts.ts";
+import type { Ranked } from "../src/discovery/search.ts";
+import { cover, dedupe, searchMods, type Mode } from "../src/discovery/search.ts";
 import { searchText } from "../src/format.ts";
 import { findGame } from "../src/games.ts";
-import { trimmable } from "../src/pack/build.ts";
+import { offSetting, trimmable } from "../src/pack/build.ts";
 import { record } from "../src/providers/base.ts";
 import { PROVIDERS } from "../src/providers/index.ts";
 import { createServer } from "../src/server.ts";
@@ -152,4 +154,45 @@ test("trimming a pack to size keeps the best picks of a thinly served theme", ()
   const picked = [p("snow", "winter", 63), p("a", "performance", 90), p("b", "performance", 80), p("c", "performance", 70)];
   assert.deepEqual(trimmable(picked, new Set()).map((x) => x.mod.uid), ["c"]);
   assert.deepEqual(trimmable(picked.slice(0, 2), new Set()).map((x) => x.mod.uid), ["snow", "a"]);
+});
+
+test("subtitled translations and add-ons do not pass for the mod named before the dash", () => {
+  const score = (name: string, query: string): number => matchName({ name, extra: {} }, query).score;
+  assert.ok(score("SKSE - Safeguard", "SKSE") < 0.8);
+  assert.ok(score("Alternate Start - Polish translation", "Alternate Start") < 0.8);
+  assert.ok(score("SMIM - Static Mesh Improvement Mod", "SMIM") >= 0.95);
+  assert.ok(score("Frostfall - Hypothermia Camping Survival", "Frostfall") >= 0.95);
+  assert.ok(score("Address Library for SKSE Plugins", "Address Library") >= 0.95);
+  assert.ok(score("Script Hook V + Native Trainer", "Script Hook V") >= 0.95);
+});
+
+test("a description searched after a short name lookup carries no 'no listing is called' note", async () => {
+  await withProvider("gitlab", async () => [mod("gitlab", "minecraft", "a/b", "Horror Pack", { summary: "Scary horror monsters" })], async () => {
+    const server = createServer(), client = new Client({ name: "t", version: "1" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    const r = await client.callTool({ name: "search_mods", arguments: { query: "horror mods", game: "Minecraft", providers: ["gitlab"] } });
+    assert.doesNotMatch((r.content as { text: string }[])[0]!.text, /No listing found is called/);
+    await client.close(); await server.close();
+  });
+});
+
+test("Build 42 is a game version, not building", () => {
+  const p = parseRequest("build 42 survival mods", findGame("project zomboid")!);
+  assert.ok(!p.text.includes("build"));
+  assert.equal(buildIn("B42 vehicles", findGame("project zomboid")!)?.version, "42");
+  assert.equal(buildIn("build 42 houses", findGame("minecraft")!), null);
+});
+
+test("each named theme reaches the first results", () => {
+  const ranked = [["Snow Trees", "snow winter", 10], ["Snow Huts", "snow", 5], ["Snow Fox", "snow", 1], ["Sodium", "performance fps renderer", 1e8]].map(([name, summary, downloads]) => ({ mod: mod("modrinth", "minecraft", String(name), String(name), { summary: String(summary), downloads: Number(downloads) }), alsoOn: [], score: {} })) as unknown as Ranked[];
+  const out = cover(ranked, parseRequest("snowy survival with performance mods", findGame("minecraft")!));
+  assert.ok(out.slice(0, 2).some((r) => r.mod.name === "Sodium"));
+  assert.equal(out.length, ranked.length);
+});
+
+test("a desert title is kept out of a snow pack only", () => {
+  assert.ok(offSetting("snowy survival", "Desert Survival House"));
+  assert.ok(!offSetting("snowy survival", "Snow and Desert Biomes"));
+  assert.ok(!offSetting("desert survival", "Desert Survival House"));
 });

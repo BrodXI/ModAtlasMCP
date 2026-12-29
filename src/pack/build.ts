@@ -114,6 +114,10 @@ const CONDITION = "multiplayer and co-op";
 const NO_MULTIPLAYER = /\b(no (multi-?player|mp)|(single-?player|sp) only|not? (work|compatible|support\w*)[^.]{0,20} (multi-?player|mp)|(doesn'?t|does not) (work|support)[^.]{0,20} (multi-?player|mp))\b/i;
 /** Categories where wide, proven use is the best evidence available; elsewhere it is only a tie-breaker. */
 const FOUNDATION = /performance|quality of life|qol|librar|fixes/i;
+/** A desert house does not belong in a snow pack. Judged on the title only, so biome overhauls covering both stay. */
+const SNOW = /\b(snow\w*|winter|frozen|arctic|blizzard|ice)\b/i;
+const HOT = /\b(desert|jungle|tropical|savanna)\b/i;
+export const offSetting = (experience: string, name: string): boolean => SNOW.test(experience) && HOT.test(name) && !SNOW.test(name);
 /** Developer aids and cheats match gameplay words constantly and almost never belong in a themed pack. */
 const NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen|wynncraft|hypixel|weather changer|change (time|(your )?weather)|2b2t|anarchy|assistant|freecam|auto ?(clicker|totem|farm))\b/i;
 const LIBRARY_NAME = /\b(lib|library|api|core|framework|loader|utils?|config)\b|(lib|api|core|utils)$/i;
@@ -246,6 +250,7 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
     const r = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8000, providers: from, ...(o.signal ? { signal: o.signal } : {}) });
     say(`searched "${c.name}"`, ++searched, cats.length);
     const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf && /^(mod|undefined)$/.test(String(x.mod.extra.projectType)) && !(multiplayer && NO_MULTIPLAYER.test(`${x.mod.name}. ${x.mod.summary}. ${x.mod.body ?? ""}`))
+      && !offSetting(o.experience, x.mod.name)
       && (wants(NOISE) || !NOISE.test(`${x.mod.name}. ${x.mod.summary}`)) && (x.mod.downloads === null || x.mod.downloads >= minDl));
     // A mod that serves several parts of the experience is worth more to the pack than one that echoes a single word.
     if (!FOUNDATION.test(c.name)) for (const x of pool) x.score.total = Math.round((x.score.total + Math.min(3, Math.max(0, fits(x.mod).matched.filter((g) => !GENERIC.has(g) && g !== CONDITION).length - 1)) * 4) * 10) / 10;

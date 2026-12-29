@@ -29,21 +29,33 @@ export const CASES: { provider: string; game: string; q: string; mode: "exact" |
   { provider: "modrinth", game: "minecraft", q: "Complementary Shaders Reimagined", mode: "exact", first: /complementary/i, kinds: ["resource"] },
   { provider: "modrinth", game: "minecraft", q: "Fabulously Optimized", mode: "exact", first: /^fabulously optimized$/i, kinds: ["modpack"] },
   { provider: "nexus", game: "skyrim", q: "SkyUI", mode: "exact", first: /^skyui$/i },
-  { provider: "nexus", game: "skyrim", q: "Address Library", mode: "exact", first: /address library/i },
+  { provider: "nexus", game: "skyrim", q: "Address Library", mode: "exact", first: /^address library( for skse plugins)?$/i },
   { provider: "nexus", game: "fallout 4", q: "Place Everywhere", mode: "exact", first: /^place everywhere$/i },
   { provider: "nexus", game: "blade & sorcery", q: "Medieval MegaPack", mode: "exact", first: /medieval mega ?pack/i },
   { provider: "nexus", game: "skyrim", q: "camping and hypothermia survival", mode: "niche", top: /frostfall|campfire|sunhelm|frostbite|cold|surviv/i },
   { provider: "gamebanana", game: "team fortress 2", q: "scattergun", mode: "exact", first: /scattergun/i },
-  { provider: "modworkshop", game: "payday 2", q: "SuperBLT", mode: "exact", first: /superblt/i },
+  { provider: "modworkshop", game: "payday 2", q: "SuperBLT", mode: "exact", first: /^superblt( 64-bit beta)?$/i },
   { provider: "modworkshop", game: "payday 2", q: "BeardLib", mode: "exact", first: /^beardlib$/i },
   { provider: "moddb", game: "fallout 4", q: "MINERVA", mode: "exact" },
   { provider: "gta5mods", game: "gta v", q: "Menyoo", mode: "exact", first: /menyoo/i },
-  { provider: "gta5mods", game: "gta v", q: "Script Hook V", mode: "exact", first: /script hook v/i },
+  { provider: "gta5mods", game: "gta v", q: "Script Hook V", mode: "exact", first: /^script hook v( \+ native trainer)?$/i },
   { provider: "gitlab", game: "minecraft", q: "Cobblemon", mode: "exact", first: /^cobblemon$/i },
   { provider: "gitlab", game: "minecraft", q: "Sodium", mode: "exact" },
 ];
+/** Written after the fixes and never tuned against. Reported apart, so the tuned questions cannot carry the score. */
+export const HELD_OUT: typeof CASES = [
+  { provider: "modrinth", game: "minecraft", q: "Cloth Config API", mode: "exact", first: /^cloth config( api)?$/i },
+  { provider: "modrinth", game: "minecraft", q: "Mod Menu", mode: "exact", first: /^mod menu$/i },
+  { provider: "modrinth", game: "minecraft", q: "quests and better fps", mode: "niche", top: /^(sodium|embeddium|lithium|ferritecore)$/i, gameVersion: "1.21.1", loader: "fabric" },
+  { provider: "modrinth", game: "minecraft", q: "frozen wasteland with optimisation", mode: "niche", top: /^(sodium|lithium|ferritecore|modernfix)$/i, gameVersion: "1.21.1", loader: "fabric" },
+  { provider: "nexus", game: "skyrim", q: "Unofficial Skyrim Special Edition Patch", mode: "exact", first: /^unofficial skyrim special edition patch( - usse?ep)?$/i },
+  { provider: "nexus", game: "skyrim", q: "Alternate Start", mode: "exact", first: /^alternate start( - live another life)?( - alternate start)?$/i },
+  { provider: "nexus", game: "skyrim", q: "SKSE", mode: "exact", first: /^(skyrim )?script extender.*$|^skse(64)?$/i },
+  { provider: "steam", game: "garrys mod", q: "VJ Base", mode: "exact", first: /^vj base$/i },
+  { provider: "thunderstore", game: "lethal company", q: "LethalLib", mode: "exact", first: /^lethallib$/i },
+];
 const rows = [];
-for (const c of CASES.filter((x) => !only.length || only.includes(x.provider))) {
+for (const c of [...CASES, ...HELD_OUT.map((x) => ({ ...x, heldOut: true }))].filter((x) => !only.length || only.includes(x.provider))) {
   const game = findGame(c.game) ?? (await resolveGame(c.game));
   const run = async () => {
     const before = { ...net }, t = performance.now();
@@ -55,12 +67,13 @@ for (const c of CASES.filter((x) => !only.length || only.includes(x.provider))) 
   };
   const cold = await run(), warm = await run();
   const ok = c.first ? c.first.test(cold.names[0] ?? "") : c.top ? cold.names.some((n) => c.top!.test(n)) : null;
-  rows.push({ provider: c.provider, query: c.q, mode: c.mode, ok, cold, warm, rssMiB: Math.round(process.memoryUsage().rss / 1048576) });
+  rows.push({ heldOut: "heldOut" in c, provider: c.provider, query: c.q, mode: c.mode, ok, cold, warm, rssMiB: Math.round(process.memoryUsage().rss / 1048576) });
   console.log(`${ok === null ? "INFO" : ok ? "ok  " : "MISS"} ${c.provider.padEnd(12)} ${c.q.padEnd(34)} ${String(cold.ms).padStart(6)} / ${String(warm.ms).padStart(5)} ms  ${String(cold.requests).padStart(3)} req ${Math.round(cold.bytes / 1024)} KB  ${cold.names.slice(0, 3).join(" | ") || `(${cold.status}: ${cold.note ?? "no results"})`}`);
 }
 const pct = (v: number[], p: number) => { const s = [...v].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)] ?? 0; };
 const judged = rows.filter((r) => r.ok !== null);
-const summary = { hits: `${judged.filter((r) => r.ok).length}/${judged.length}`, coldP50: pct(rows.map((r) => r.cold.ms), 0.5), coldP95: pct(rows.map((r) => r.cold.ms), 0.95), warmP50: pct(rows.map((r) => r.warm.ms), 0.5), warmP95: pct(rows.map((r) => r.warm.ms), 0.95), requests: rows.reduce((n, r) => n + r.cold.requests, 0), warmRequests: rows.reduce((n, r) => n + r.warm.requests, 0), bytes: rows.reduce((n, r) => n + r.cold.bytes, 0), peakRssMiB: Math.max(...rows.map((r) => r.rssMiB)) };
+const hits = (held: boolean) => `${judged.filter((r) => r.heldOut === held && r.ok).length}/${judged.filter((r) => r.heldOut === held).length}`;
+const summary = { hits: hits(false), heldOut: hits(true), coldP50: pct(rows.map((r) => r.cold.ms), 0.5), coldP95: pct(rows.map((r) => r.cold.ms), 0.95), warmP50: pct(rows.map((r) => r.warm.ms), 0.5), warmP95: pct(rows.map((r) => r.warm.ms), 0.95), requests: rows.reduce((n, r) => n + r.cold.requests, 0), warmRequests: rows.reduce((n, r) => n + r.warm.requests, 0), bytes: rows.reduce((n, r) => n + r.cold.bytes, 0), peakRssMiB: Math.max(...rows.map((r) => r.rssMiB)) };
 writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), summary, rows }, null, 1));
 console.log(JSON.stringify(summary));
 process.exit(0);

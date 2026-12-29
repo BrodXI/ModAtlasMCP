@@ -10,7 +10,7 @@ import type { ErrorKind, FilterName, ModKind, ModRecord, ProviderId } from "../t
 import { ProviderError } from "../types.ts";
 import { mapPool, uniq } from "../util/pool.ts";
 import { splitName, stemmed, editDistance, isStop, jaccard, normName, similarity, stem, words } from "../util/text.ts";
-import { parseRequest, TONES, type Parsed } from "./concepts.ts";
+import { parseRequest, buildIn, TONES, type Parsed } from "./concepts.ts";
 import { poolIdf, scoreMod, type Factor, type RankContext, type Score } from "./rank.ts";
 import { semanticScores } from "./semantic.ts";
 
@@ -191,7 +191,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const db = store();
   const corrections: Record<string, string> = {};
   const notes: string[] = [];
-  const gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? null;
+  const gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? (o.mode !== "exact" ? buildIn(o.query, o.game)?.version : null) ?? null;
   const loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? loaderInText(o.query) : null) ?? null;
   const own = new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
   if (o.mode !== "exact")
@@ -379,8 +379,29 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     if (sem) { semanticPool.forEach((r, i) => { r.score.total = Math.round((r.score.total * 0.75 + sem[i]! * 25) * 10) / 10; }); ranked.sort((a, b) => b.score.total - a.score.total); }
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60);
+  ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
   return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+}
+
+/** Themes too broad to stand for a part of a request. */
+const BROAD = new Set(["survival", "realism", "immersion", "exploration", "persistent world"]);
+/** Themes where the widely used answer is the useful one. */
+const ESTABLISHED = new Set(["performance", "quality of life"]);
+/**
+ * "Snowy survival with performance mods" asks for two things. A single score lets whichever is better described
+ * fill the first page, so each named theme gets its two best listings near the top.
+ */
+export function cover(ranked: Ranked[], parsed: Parsed): Ranked[] {
+  const themes = parsed.groups.filter((g) => g.source === "expanded" && !BROAD.has(g.name));
+  if (themes.length < 2) return ranked;
+  const picks: Ranked[][] = themes.map((g) => {
+    const has = (r: Ranked): boolean => { const t = stemmed(`${r.mod.name} ${r.mod.summary} ${r.mod.tags.join(" ")}`); return g.terms.some((x) => x.w >= 0.75 && t.includes(` ${x.t} `)); };
+    const hits = ranked.filter(has);
+    if (ESTABLISHED.has(g.name)) hits.sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0));
+    return hits.slice(0, 2);
+  });
+  const lead = uniq([0, 1].flatMap((i) => picks.flatMap((p) => (p[i] ? [p[i]!] : []))));
+  return [...lead, ...ranked.filter((r) => !lead.includes(r))];
 }
 
 /** Live mods that look like a continuation of a dead one. */

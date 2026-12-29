@@ -31,5 +31,5 @@ Gaps found before this work, and where they stand. References were read for beha
 | Nexus browser-session download | UberMorgott/nexusmods-mcp-server | missing | deliberately not built |
 | GameBanana categories and files | mrfentmen/gamebanana-mcp, GlossMod/gamebanana-mcp (no licence) | missing | covered |
 | Thunderstore history and profiles | r2modmanPlus (MIT), Gale (GPL-3.0, formats only) | partial | covered |
-| Mod Organizer 2 profiles | | missing | still missing |
+| Mod Organizer 2 profiles | | reads `modlist.txt` | unchanged; no deeper profile or deployment reading |
 | Account actions (subscribe, upload, endorse) | various | missing | out of scope (read-only) |

@@ -86,6 +86,12 @@ function negatives(text: string): { rest: string; neg: string[] } {
   return { rest, neg };
 }
 
+/** "Build 42" and "B42" name a release of the game, not the activity of building. */
+export function buildIn(query: string, game: GameDef | null): { version: string; matched: string } | null {
+  if (game?.engine !== "zomboid") return null;
+  const m = /\b(?:build\s*|b)(\d{2}(?:\.\d+)*)\b/i.exec(query);
+  return m ? { version: m[1]!, matched: m[0] } : null;
+}
 export function parseRequest(query: string, game: GameDef | null, concepts: readonly string[] = [], expand = true): Parsed {
   let text = query;
   let g = game;
@@ -94,6 +100,8 @@ export function parseRequest(query: string, game: GameDef | null, concepts: read
     g ??= found.game;
     text = text.replace(new RegExp(found.matched.split(" ").map((w) => w.replace(/[^\w]/g, "\\$&")).join("\\W+"), "i"), " ");
   }
+  const build = buildIn(text, g);
+  if (build) text = text.replace(build.matched, " ");
   const { rest, neg } = negatives(text);
   const vocab = new Set([...(g?.vocabulary ?? []), ...(g ? words(g.name) : [])].map(stem));
   const avoid: Parsed["avoid"] = [];
