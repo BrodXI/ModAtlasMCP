@@ -88,6 +88,18 @@ export async function latestLoader(loader: string | null, gameVersion: string | 
 }
 
 interface Candidate extends Ranked { category: string }
+/** What may be cut to reach the size, weakest first. Each part of the request keeps its best two picks (the first
+ * may yet prove incompatible) while anything else is left, or trimming by score alone empties a thinly served theme. */
+export function trimmable<T extends { category: string; score: { total: number }; mod: { uid: string } }>(picked: readonly T[], needed: ReadonlySet<string>): T[] {
+  const kept = new Map<string, number>(), lead = new Set<T>();
+  for (const p of [...picked].sort((a, b) => b.score.total - a.score.total)) {
+    const n = kept.get(p.category) ?? 0;
+    if (n < 2) { lead.add(p); kept.set(p.category, n + 1); }
+  }
+  const spare = picked.filter((p) => !needed.has(p.mod.uid)).sort((a, b) => a.score.total - b.score.total);
+  const rest = spare.filter((p) => !lead.has(p));
+  return rest.length ? rest : spare;
+}
 type Categories = NonNullable<BuildOptions["categories"]>;
 /** Concepts in the request; stray words only count when nothing recognisable was asked for. */
 function themes(o: BuildOptions): ReturnType<typeof parseRequest>["groups"] {
@@ -318,7 +330,8 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
         // Lowest-scoring picks go first; their dependencies follow automatically on the next resolve.
         const over = r.entries.length - target;
         const needed = new Set(r.entries.flatMap((e) => e.dependsOn));
-        const cut = [...picked].filter((p) => !needed.has(p.mod.uid)).sort((a, b) => a.score.total - b.score.total).slice(0, Math.max(1, Math.ceil(over * 0.6)));
+        const spare = trimmable(picked, needed);
+        const cut = spare.slice(0, Math.max(1, Math.ceil(over * 0.6)));
         if (!cut.length) break;
         for (const c of cut) drop(c.mod.uid, "trimmed to reach the requested size");
       } else {

@@ -8,6 +8,7 @@ import { matchListing } from "../src/discovery/names.ts";
 import { dedupe, searchMods, type Mode } from "../src/discovery/search.ts";
 import { searchText } from "../src/format.ts";
 import { findGame } from "../src/games.ts";
+import { trimmable } from "../src/pack/build.ts";
 import { record } from "../src/providers/base.ts";
 import { PROVIDERS } from "../src/providers/index.ts";
 import { createServer } from "../src/server.ts";
@@ -144,4 +145,11 @@ test("a request naming two subjects keeps listings covering one, labelled, when 
     assert.match(r.results[0]!.score.warnings[0]!, /dark forest/);
     assert.match(r.notes.join(), /only some of it/);
   });
+});
+
+test("trimming a pack to size keeps the best picks of a thinly served theme", () => {
+  const p = (uid: string, category: string, total: number) => ({ category, score: { total }, mod: { uid } });
+  const picked = [p("snow", "winter", 63), p("a", "performance", 90), p("b", "performance", 80), p("c", "performance", 70)];
+  assert.deepEqual(trimmable(picked, new Set()).map((x) => x.mod.uid), ["c"]);
+  assert.deepEqual(trimmable(picked.slice(0, 2), new Set()).map((x) => x.mod.uid), ["snow", "a"]);
 });
