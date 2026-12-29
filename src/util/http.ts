@@ -20,7 +20,7 @@ const LIMITS: Record<string, Limit> = {
   "ccdn.thunderstore.io": { perSec: 10, burst: 20, parallel: 6 },
   "cdn.modrinth.com": { perSec: 20, burst: 40, parallel: 10 },
   "api.nexusmods.com": { perSec: 5, burst: 12, parallel: 6 },
-  "steamcommunity.com": { perSec: 1, burst: 8, parallel: 3 },
+  "steamcommunity.com": { perSec: 0.3, burst: 8, parallel: 3 }, // observed: refused after a few dozen quick page reads
   "api.steampowered.com": { perSec: 4, burst: 10, parallel: 4 },
   "gamebanana.com": { perSec: 3, burst: 8, parallel: 4 },
   "www.moddb.com": { perSec: 1, burst: 3, parallel: 2 },
@@ -43,6 +43,8 @@ function host(h: string): Host {
   }
   return s;
 }
+/** Milliseconds left in the quiet period a host asked for, so a long job can wait it out instead of failing into it. */
+export const quietFor = (h: string): number => Math.max(0, (hosts.get(h)?.limitedUntil ?? 0) - Date.now());
 /** Test hook. */
 export function resetHosts(): void { hosts.clear(); inflight.clear(); transient.clear(); transientBytes = 0; }
 

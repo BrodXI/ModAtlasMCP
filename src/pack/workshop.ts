@@ -1,12 +1,45 @@
 import { gameByKey, type GameDef } from "../games.ts";
 import { store } from "../db.ts";
 import { expandCollection, workshopId } from "../providers/steam.ts";
+import { ProviderError } from "../types.ts";
 import { verdict } from "../analysis/compat.ts";
+import { quietFor } from "../util/http.ts";
 import { uniq } from "../util/pool.ts";
 import { checkEntries, resolveEntries } from "./build.ts";
 import type { ImportOptions, Importer } from "./import.ts";
 import { newPackId, savePack, type Pack } from "./model.ts";
 
+/**
+ * Measured 2026-12-29 without a key: Steam refused item pages after 20 reads, and the next 20 were accepted about ten minutes later.
+ * A short wait is worth it; a long one is not, so the import saves what it has and a later import continues.
+ */
+export const patience = { pauseMs: 65_000, rounds: 3, longestMs: 120_000 };
+const pause = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((ok, fail) => {
+  const stop = (): void => { clearTimeout(t); fail(signal!.reason); };
+  const t = setTimeout(() => { signal?.removeEventListener("abort", stop); ok(); }, ms);
+  signal?.addEventListener("abort", stop, { once: true });
+});
+/** Repeats a read that left gaps, or was refused outright, for as long as rounds make progress. Answers already read come from the cache. */
+async function complete<T>(read: () => Promise<T>, gaps: (r: T) => number, note: (why: string) => void, signal?: AbortSignal): Promise<T> {
+  let best: { r: T; left: number } | null = null;
+  for (let round = 0, stalled = 0; ; round++) {
+    if (round && !best) stalled++;
+    try {
+      const r = await read(), left = gaps(r);
+      stalled = !best || left < best.left ? 0 : stalled + 1;
+      best = { r, left };
+      if (!left || stalled >= 2 || round >= patience.rounds) return r;
+      note(`${left} unread`);
+    } catch (e) {
+      if (!(e instanceof ProviderError && e.kind === "rate_limit") || round >= patience.rounds) { if (best) return best.r; throw e; }
+      note("request refused");
+    }
+    // Asking during the quiet period fails without reaching Steam, so wait until it ends, or stop if that is far off.
+    const quiet = quietFor("steamcommunity.com");
+    if (quiet > patience.longestMs) { if (best) return best.r; throw new ProviderError("rate_limit", `Steam asked for fewer requests; try the import again in ${Math.ceil(quiet / 60_000)} minutes`); }
+    await pause(Math.max(patience.pauseMs * 2 ** stalled, quiet + 1000), signal);
+  }
+}
 const list = (l: string[], n = 12): string => l.slice(0, n).join(", ") + (l.length > n ? ` and ${l.length - n} more` : "");
 
 /** Games Mod Atlas has no entry for still have a Workshop. This remembers enough for later pack actions to find them. */
@@ -22,7 +55,7 @@ function workshopGame(key: string | null): GameDef | null {
 export async function importCollection(source: string, o: ImportOptions = {}): Promise<Pack> {
   const say = o.onProgress ?? (() => undefined), ctx = o.signal ? { signal: o.signal } : {};
   say("reading the collection");
-  const c = await expandCollection(source, ctx);
+  const c = await complete(() => expandCollection(source, ctx), (x) => x.missing.filter((m) => m.state === "unread").length, (why) => say(`waiting for Steam to answer again (items: ${why})`), o.signal);
   if (!c.items.length) throw new Error(`${c.name} has no publicly available items`);
   const game = workshopGame(c.game);
   if (!game) throw new Error(`could not tell which game ${c.name} is for`);
@@ -45,7 +78,10 @@ export async function importCollection(source: string, o: ImportOptions = {}): P
 
   const label = new Map(c.collections.map((x) => [x.id, x.name]));
   const opts = { game, gameVersion, loader: null, ...ctx };
-  const r = await resolveEntries(mine.map((i) => ({ uid: i.mod.uid, role: "pick" as const, category: label.get(i.via) ?? c.name })), { ...opts, onProgress: say });
+  const roots = mine.map((i) => ({ uid: i.mod.uid, role: "pick" as const, category: label.get(i.via) ?? c.name }));
+  const r = await complete(() => resolveEntries(roots, { ...opts, onProgress: say }), (x) => [...x.versions.values()].filter((v) => v.unread).length, (why) => say(`waiting for Steam to answer again (requirement lists: ${why})`), o.signal);
+  const unread = [...r.versions.values()].filter((v) => v.unread).length;
+  if (unread) changes.push(`${unread} item(s) have requirements that could not be read because Steam limits page reads; import again in about ten minutes to continue`);
   for (const d of r.dropped) changes.push(`could not keep ${r.mods.get(d.uid)?.name ?? mine.find((i) => i.mod.uid === d.uid)?.mod.name ?? d.uid}: ${d.reason}`);
   const added = r.entries.filter((e) => e.role === "dependency");
   if (added.length) changes.push(`added ${added.length} required item(s) the collection does not list: ${list(added.map((e) => e.name))}`);
