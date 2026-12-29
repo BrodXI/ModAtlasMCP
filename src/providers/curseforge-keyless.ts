@@ -13,6 +13,11 @@ const SEGMENT = /^[a-z0-9][a-z0-9_-]{0,119}$/i;
 const ID = /^[1-9]\d{0,11}$/;
 const RESERVED = new Set(["author", "authors", "members", "search", "api", "projects", "legacy", "profile"]);
 const LOADERS = new Set(["forge", "neoforge", "fabric", "quilt", "liteloader", "rift", "cauldron"]);
+const isGameVersion = (s: string): boolean => !LOADERS.has(s.toLowerCase()) && !/^(client|server)$/i.test(s);
+type DiscoveryQuery = ProviderQuery & { classId?: string; category?: string; providerSort?: string; platform?: string };
+function projectGameSlug(game: GameDef & { curseforgeSlug?: string }): string {
+  return game.curseforgeSlug ?? (game.ids.curseforge && !ID.test(game.ids.curseforge) ? game.ids.curseforge : game.key);
+}
 const staleAfter = 24 * 3600_000;
 const fail = (message: string): never => { throw new ProviderError("unsupported", message); };
 const bad = (message: string): never => { throw new ProviderError("bad_response", message); };
@@ -101,11 +106,11 @@ function versions(p: Project): VersionRecord[] {
     if (!id || !name) return bad("CFWidget returned a file without a valid identity.");
     const labels = stringList(f.versions), channel = str(f.type).toLowerCase();
     return {
-id: String(id), version: str(f.display) || name, publishedAt: iso(str(f.uploaded_at)),
+      id: String(id), version: str(f.display) || name, publishedAt: iso(str(f.uploaded_at)),
       channel: (channel === "release" || channel === "beta" || channel === "alpha") ? channel : "unknown",
-      gameVersions: labels.filter(v => !LOADERS.has(v.toLowerCase()) && /^\d/.test(v)), loaders: labels.map(v => v.toLowerCase()).filter(v => LOADERS.has(v)),
+      gameVersions: labels.filter(isGameVersion), loaders: labels.map(v => v.toLowerCase()).filter(v => LOADERS.has(v)),
       unread: true, dependencies: [], files: [{ filename: name, url: null, size: count(f.filesize), hashes: {}, primary: true }], downloads: null, changelog: null
-} satisfies VersionRecord;
+    } satisfies VersionRecord;
   }).sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
 }
 const unique = (vs: string[]) => [...new Set(vs)];
@@ -119,20 +124,20 @@ function asRecord(p: Project): ModRecord {
     if (date && (!latest || date > latest)) latest = date;
     for (const v of stringList(f.versions)) {
       if (LOADERS.has(v.toLowerCase())) loaders.add(v.toLowerCase());
-      else if (/^\d/.test(v)) gameVersions.add(v);
+      else if (isGameVersion(v)) gameVersions.add(v);
     }
   }
   const owner = members.find(m => /^(owner|project owner)$/i.test(str(m.title ?? m.role))) ?? members[0];
   const tags = stringList(w.categories); const projectType = str(w.type);
   return record({
-provider: "curseforge", id: String(p.id), name: p.name, game: p.game, author: str(owner?.username) || null, url: "https://www.curseforge.com/" + p.key,
+    provider: "curseforge", id: String(p.id), name: p.name, game: p.game, author: str(owner?.username) || null, url: "https://www.curseforge.com/" + p.key,
     summary: str(w.summary, 700), body: str(w.description, 60_000) || null, tags: unique([...tags, ...(projectType ? [projectType] : [])]),
     downloads: count(obj(w.downloads).total), createdAt: iso(str(w.created_at)), updatedAt: latest,
     gameVersions: [...gameVersions], loaders: [...loaders],
     extra: {
-slug: p.key.split("/")[2], projectPath: p.key, discoverySource: "cfwidget", ...observed(w.last_fetch),
+      slug: p.key.split("/")[2], projectPath: p.key, discoverySource: "cfwidget", ...observed(w.last_fetch),
       discoveryNote: "Partial third-party metadata. Global coverage, dependencies, direct downloads and distribution rights are unknown."
-}
+    }
   });
 }
 
@@ -191,8 +196,11 @@ function relevance(key: string, text: string): number {
   if (parts.length && parts.every(x => terms.has(x))) return 80;
   const d = editDistance(a, b, 2); return d === 1 && b.length >= 3 ? 72 : d === 2 && b.length >= 6 ? 65 : 0;
 }
-function filters(p: Project, q: ProviderQuery, game: GameDef): boolean {
-  if (p.game !== game.key && p.game !== game.ids.curseforge) return false;
+function filters(p: Project, q: DiscoveryQuery, game: GameDef): boolean {
+  if (p.game !== projectGameSlug(game)) return false;
+  const className = str(p.data.type).toLowerCase(), section = p.key.split("/")[1]!;
+  if (q.classId && ![className, section].includes(q.classId.toLowerCase())) return false;
+  if (q.category && !stringList(p.data.categories).some(c => c.toLowerCase() === q.category?.toLowerCase())) return false;
   if (q.gameVersion || q.loader) {
     if (!Array.isArray(p.data.files) || !p.data.files.some(row => {
       const f = obj(row), labels = stringList(f.versions);
@@ -203,10 +211,15 @@ function filters(p: Project, q: ProviderQuery, game: GameDef): boolean {
   const tags = stringList(p.data.categories).concat(str(p.data.type)).map(x => x.toLowerCase());
   return !q.tags?.length || q.tags.every(t => tags.includes(t.toLowerCase()));
 }
-export async function searchCurseForgeKeyless(q: ProviderQuery, game: GameDef, ctx: Ctx): Promise<ModRecord[]> {
+export async function searchCurseForgeKeyless(q: DiscoveryQuery, game: GameDef, ctx: Ctx): Promise<ModRecord[]> {
   check(ctx); const text = q.text.trim().slice(0, 1000), direct = locator(text), mr = modrinthRef(text);
   if (!text) return fail("A query or exact project reference is required for limited keyless CurseForge discovery.");
-  const gameSlug = game.ids.curseforge ?? game.key;
+  if (q.platform || (q.classId && /^\d+$/.test(q.classId)) || (q.category && /^\d+$/.test(q.category)))
+    return fail("CFWidget does not expose platform or numeric class/category IDs. Use a class/path section or category name, or use authorized CurseForge Core.");
+  const sort = (q.providerSort || q.sort || "relevance").replace(/[-_ ]/g, "").toLowerCase();
+  if (!["relevance","downloads","totaldownloads","updated","lastupdated","name","author"].includes(sort))
+    return fail("That ordering is unavailable without authorized CurseForge Core. Local page sorting supports name, author, last updated or downloads.");
+  const gameSlug = projectGameSlug(game);
   const known = direct ? [direct] : bookmarks().map(k => ({ k, s: (!k.includes("/") || k.startsWith(gameSlug + "/")) ? relevance(k, text) : 0 }))
     .filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.k.localeCompare(b.k)).map(x => x.k);
   if (!known.length && !mr && gameSlug === "minecraft" && SEGMENT.test(text) && !RESERVED.has(text.toLowerCase()))
@@ -231,7 +244,9 @@ export async function searchCurseForgeKeyless(q: ProviderQuery, game: GameDef, c
   }
   if (interruption && !results.length) throw interruption;
   if (!results.length) return fail("No verified matches in this partial keyless scope. CFWidget has no global search. Supply an exact project URL or ID, bookmark a locator, or configure a CurseForge API key.");
-  if (q.sort === "updated") results.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
-  if (q.sort === "downloads") results.sort((a, b) => (b.downloads ?? -1) - (a.downloads ?? -1));
+  if (sort === "updated" || sort === "lastupdated") results.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+  if (sort === "name") results.sort((a,b)=>a.name.localeCompare(b.name));
+  if (sort === "author") results.sort((a,b)=>(a.author??"").localeCompare(b.author??""));
+  if (sort === "downloads" || sort === "totaldownloads") results.sort((a, b) => (b.downloads ?? -1) - (a.downloads ?? -1));
   return results.map(r => ({ ...r, game: game.key, extra: { ...r.extra, discoveryNote: "Partial keyless discovery: a direct project lookup or up to four personal locator matches verified live. No global catalogue or global sort." + (interruption ? " Some lookups did not complete (" + interruption.kind + ")." : "") } }));
 }

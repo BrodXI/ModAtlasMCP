@@ -117,3 +117,23 @@ test("do not resolve cross-platform matches from third-party-domain suffixes or 
   const ref = "modrinth:atlas123"; stub(() => ({ id: "atlas123", slug: "atlas123", title: "JourneyMap", body: "https://www.curseforge.com.evil.test/minecraft/mc-mods/journeymap" }));
   await assert.rejects(getCurseForgeKeyless(ref, {}), err("unsupported")); assert.equal(seen.length, 1);
 });
+
+test("category and class filters never silently broaden; unobservable filters/sorts refuse before I/O", async () => {
+  stub(()=>project);
+  assert.equal((await searchCurseForgeKeyless({text:url,limit:3,classId:"mc-mods",category:"Map and Information"},game,{})).length,1);
+  await assert.rejects(searchCurseForgeKeyless({text:url,limit:1,classId:"modpacks"},game,{}),err("unsupported"));
+  await assert.rejects(searchCurseForgeKeyless({text:url,limit:1,category:"Libraries"},game,{}),err("unsupported"));
+  const n=seen.length;
+  for(const filter of [{classId:"6"},{category:"123"},{providerSort:"rating"},{platform:"Quest"}])
+    await assert.rejects(searchCurseForgeKeyless({text:url,limit:1,...filter},game,{}),err("unsupported"));
+  assert.equal(seen.length,n);
+});
+test("numeric Core game IDs do not eliminate bookmarked slugs; optional canonical slug permits aliases", async () => {
+  const key="wow/addons/forest-map";rememberCurseForgeLocator(key);
+  const wow={...game,key:"world-of-warcraft",ids:{curseforge:"1"},curseforgeSlug:"wow"};
+  stub(()=>({...project,game:"wow",urls:{curseforge:"https://www.curseforge.com/"+key},files:[{...project.files[0],versions:["Retail","Classic","Client","Server"]}]}));
+  const [r]=await searchCurseForgeKeyless({text:"forest-map",limit:3,gameVersion:"Classic"},wow,{});
+  assert.equal(r?.game,"world-of-warcraft");assert.deepEqual(r.gameVersions,["Retail","Classic"]);
+  const [v]=await versionsCurseForgeKeyless(key,{});assert.deepEqual(v?.gameVersions,["Retail","Classic"]);
+  assert.equal((await searchCurseForgeKeyless({text:"forest-map",limit:3},{...game,key:"wow",ids:{curseforge:"1"}},{}))[0]?.game,"wow");
+});
