@@ -15,7 +15,7 @@ process.emitWarning = ((w: string | Error, ...a: unknown[]) => {
 const { DatabaseSync: Sqlite } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
 const SCHEMA = 3;
-// API Terms ง3.1: no saved/cached CurseForge API/Widget payloads or serving past index copies.
+// API Terms ยง3.1: no saved/cached CurseForge API/Widget payloads or serving past index copies.
 // Existing databases and user-created packs remain intact.
 // mod.io has its own bounded public-only history with expiry/revocation. The unrestricted
 // legacy full-text catalog must never extend or override that provider's visibility rules.

@@ -3,7 +3,7 @@ import { words } from "../util/text.ts";
 
 export const authorId = (s: string | null): string => (s ?? "").normalize("NFKC").trim().toLowerCase();
 export const titleId = (name: string): string => words(name).join(" ");
-function sourceKey(raw: string | null): string | null {
+export function sourceKey(raw: string | null): string | null {
   if (!raw) return null;
   try {
     const u = new URL(raw);
@@ -16,8 +16,8 @@ function sourceKey(raw: string | null): string | null {
   } catch { return null; }
 }
 export function identityKey(m: ModRecord): string | null {
-  const source = sourceKey(m.sourceUrl), author = authorId(m.author), title = titleId(m.name);
-  return m.game && source && author && title ? JSON.stringify([m.game, title, author, source]) : null;
+  const author = authorId(m.author), title = titleId(m.name);
+  return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
 }
 export function identityEvidence(a: ModRecord, b: ModRecord): { same: string; strong: boolean; author: boolean } | null {
   if (a.game && b.game && a.game !== b.game) return null;
@@ -25,9 +25,11 @@ export function identityEvidence(a: ModRecord, b: ModRecord): { same: string; st
   if (a.uid === b.uid) return { same: "identical provider project ID", strong: true, author };
   // A distinct native project ID can be a fork, port, or reupload. Preserve it.
   if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name)) return null;
-  const source = sourceKey(a.sourceUrl);
-  if (author && source && source === sourceKey(b.sourceUrl)) return { same: "same title, credited author and source repository", strong: true, author };
-  return null;
+  if (!author) return null;
+  // Most sites publish no repository, so a missing one is not evidence against; two different ones are.
+  const x = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
+  if (x && y) return x === y ? { same: "same title, credited author and source repository", strong: true, author } : null;
+  return { same: `same title and credited author (${b.author})`, strong: true, author };
 }
 
 /** Explicit self-description only; never treat names, age, similarity or popularity as proof of theft. */

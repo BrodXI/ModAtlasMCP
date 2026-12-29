@@ -197,7 +197,9 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
 }
 /** Median likes per download. Measured on 2026-12-28 for Thunderstore, Modrinth, Nexus, Steam and GTA5-Mods; the rest are estimates. */
 const RATE: Partial<Record<string, number>> = { thunderstore: 0.00007, modrinth: 0.0017, nexus: 0.025, steam: 0.029, gamebanana: 0.01, gta5mods: 0.005, modworkshop: 0.02, modio: 0.01, curseforge: 0.0001 };
+/** A bare major such as Project Zomboid's "Build 42" covers 42.13. "1" says nothing: every Minecraft release starts with it. */
 export function declares(list: readonly string[], want: string): boolean {
   const normal = (s: string): string => s.trim().toLowerCase().replace(/^b(?:uild)?\s*(?=\d)/, "");
-  return list.some((v) => normal(v) === normal(want));
+  const n = normal(want), major = n.split(".")[0]!;
+  return list.some((v) => { const d = normal(v); return d === n || (d === major && d !== "1"); });
 }

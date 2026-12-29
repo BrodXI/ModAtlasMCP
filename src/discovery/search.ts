@@ -1,4 +1,4 @@
-import { identityKey, matchFocus, searchFocus, titleId } from "./evidence.ts";
+import { identityKey, matchFocus, searchFocus, sourceKey, titleId } from "./evidence.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
 import { store } from "../db.ts";
@@ -81,7 +81,11 @@ export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[]; l
     const bucket = groups.get(key);
     if (bucket) bucket.push(m); else groups.set(key,[m]);
   }
-  for (const group of groups.values()) {
+  for (const all of groups.values()) {
+    // Different repositories mean different projects; a listing without one cannot be assigned to either.
+    const sources = new Set(all.map((m) => sourceKey(m.sourceUrl)).filter((s) => s !== null));
+    if (sources.size > 1) for (const m of all) if (!sourceKey(m.sourceUrl)) unique.push([m]);
+    for (const group of sources.size > 1 ? [...sources].map((s) => all.filter((m) => sourceKey(m.sourceUrl) === s)) : [all])
     // Two distinct native IDs on one provider make even this corroboration ambiguous.
     if (new Set(group.map((m) => m.provider)).size !== group.length) for (const m of group) unique.push([m]);
     else unique.push(group);
@@ -91,6 +95,12 @@ export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[]; l
     const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || a.uid.localeCompare(b.uid));
     return { mod: mod!, alsoOn: listings.map((x) => x.uid), listings };
   });
+}
+
+/** Forge, fabric and quilt are also things people build and craft, so they need wording that means the loader. */
+export function loaderInText(q: string): string | null {
+  const m = /\b(neoforge)\b|\b(fabric|quilt|forge)\s+(?:v?\d+\.\d|mods\b|modpacks?\b|(?:mod\s*)?loader\b)|\b\d+\.\d+(?:\.\d+)?\s+(fabric|quilt|forge)\b|\b(?:for|on)\s+(fabric|quilt|forge)\s*(?:$|[,.;)])/i.exec(q);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? m?.[4])?.toLowerCase() ?? null;
 }
 
 /** These catalogs implement their own freshness, permission and filter-aware lookup. */
@@ -174,7 +184,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const corrections: Record<string, string> = {};
   const notes: string[] = [];
   const gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? null;
-  const loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(neoforge|fabric|quilt|forge)\b/i.exec(o.query)?.[1]?.toLowerCase() : null) ?? null;
+  const loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? loaderInText(o.query) : null) ?? null;
   let query = o.query;
   const own = new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
   if (o.mode !== "exact")

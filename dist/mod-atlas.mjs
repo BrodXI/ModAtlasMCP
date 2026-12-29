@@ -443,7 +443,7 @@ import { createHmac, randomBytes } from "node:crypto";
 function host(h) {
   let s = hosts.get(h);
   if (!s) {
-    let l = LIMITS[h] ?? DEFAULT;
+    let l = limitFor(h);
     hosts.set(h, s = { l, tokens: l.burst, at: Date.now(), active: 0, wait: [], fails: 0, openUntil: 0, limited: 0, limitedUntil: 0 });
   }
   return s;
@@ -481,7 +481,7 @@ function toError(e, outer) {
   return err2.name === "TimeoutError" || err2.name === "AbortError" ? new ProviderError("timeout", "no answer in time") : new ProviderError("down", "provider connection failed");
 }
 function statusError(status, body) {
-  return /just a moment\.\.\.|cf-chl|challenge-platform/i.test(body) ? new ProviderError("rate_limit", "the site answered with a bot challenge; Mod Atlas does not bypass these, try again later", status) : status === 401 || status === 403 ? new ProviderError("auth", `HTTP ${status}`, status) : status === 404 || status === 410 ? new ProviderError("not_found", `HTTP ${status}`, status) : status === 429 ? new ProviderError("rate_limit", "HTTP 429: rate limited", status) : status >= 500 && status !== 501 ? new ProviderError("down", `HTTP ${status}`, status) : new ProviderError("bad_response", `HTTP ${status}`, status);
+  return /just a moment\.\.\.|cf-chl|challenge-platform/i.test(body) ? new ProviderError("rate_limit", "the site answered with a bot challenge; Mod Atlas does not bypass these, try again later", status) : status === 401 || status === 403 ? new ProviderError("auth", `HTTP ${status}${/rate limit/i.test(body) ? ": rate limit reached" : ""}`, status) : status === 404 || status === 410 ? new ProviderError("not_found", `HTTP ${status}`, status) : status === 429 ? new ProviderError("rate_limit", "HTTP 429: rate limited", status) : status >= 500 && status !== 501 ? new ProviderError("down", `HTTP ${status}`, status) : new ProviderError("bad_response", `HTTP ${status}`, status);
 }
 async function rawFetch(url3, o = {}) {
   let h = host(new URL(url3).host), confidential = isPrivate(new URL(url3), o), retries = Number.isFinite(o.retries) ? Math.max(0, Math.min(4, Math.trunc(o.retries))) : o.private ? 0 : 2;
@@ -501,13 +501,19 @@ async function rawFetch(url3, o = {}) {
     }
     let err2, wait = 300 * 2 ** attempt + Math.random() * 200;
     try {
-      let sig3 = AbortSignal.timeout(o.timeout ?? 15e3), res = await fetch(url3, {
+      let sig3 = AbortSignal.timeout(o.timeout ?? 15e3), init = {
         method: o.method ?? "GET",
         body: o.body ?? null,
         redirect: confidential ? "manual" : "follow",
         headers: { "user-agent": USER_AGENT, accept: "application/json, text/html;q=0.8, */*;q=0.5", ...o.headers },
         signal: o.signal ? AbortSignal.any([sig3, o.signal]) : sig3
-      });
+      }, res = await fetch(url3, init);
+      for (let hop = 0, at = url3; confidential && !o.private && init.method === "GET" && [301, 302, 303, 307, 308].includes(res.status) && hop < 3; hop++) {
+        let to = res.headers.get("location"), next2 = to && URL.canParse(to, at) ? new URL(to, at) : null;
+        if (!next2 || next2.origin !== new URL(at).origin || next2.username || next2.password) break;
+        await res.body?.cancel().catch(() => {
+        }), res = await fetch(at = next2.href, init);
+      }
       if (res.ok || res.status === 304)
         return h.fails = 0, h.limited = 0, res;
       if (confidential && res.status >= 300 && res.status < 400)
@@ -591,7 +597,7 @@ function request(url3, o, json3) {
         } catch {
           throw new ProviderError("bad_response", "provider did not return JSON");
         }
-      let now2 = Date.now(), etag = res.headers.get("etag"), forbidStore = /\b(?:no-store|no-cache|private)\b/i.test(res.headers.get("cache-control") ?? "") || res.headers.has("set-cookie");
+      let now2 = Date.now(), etag = res.headers.get("etag"), forbidStore = /\bno-store\b/i.test(res.headers.get("cache-control") ?? "");
       return hit && forbidStore && (confidential ? transient.delete(key) && (transientBytes -= Buffer.byteLength(hit.body)) : db2?.cacheDelete(key)), ttl > 0 && !forbidStore && (confidential ? remember(key, { body: text3, etag, fetched: now2, expires: now2 + ttl }) : db2?.cachePut(key, etag, text3, ttl)), { text: text3, ...json3 ? { parsed } : {}, fromCache: !1, stale: !1, fetchedAt: now2 };
     } catch (e) {
       let err2 = toError(e, stop.signal);
@@ -624,7 +630,7 @@ function qs(o) {
   for (let [k, v] of Object.entries(o)) v != null && v !== "" && p.set(k, String(v));
   return p.toString();
 }
-var USER_AGENT, sleep, LIMITS, DEFAULT, hosts, secretName, sessionSalt, transient, transientBytes, inflight, cfNoCache, init_http = __esm({
+var USER_AGENT, sleep, LIMITS, limitFor, DEFAULT, hosts, secretName, sessionSalt, transient, transientBytes, inflight, cfNoCache, init_http = __esm({
   "src/util/http.ts"() {
     "use strict";
     init_db();
@@ -655,7 +661,7 @@ var USER_AGENT, sleep, LIMITS, DEFAULT, hosts, secretName, sessionSalt, transien
       "api.cfwidget.com": { perSec: 2, burst: 6, parallel: 3 },
       "api.mod.io": { perSec: 1, burst: 20, parallel: 4 }
       // documented: 60/min per token
-    }, DEFAULT = { perSec: 3, burst: 6, parallel: 4 }, hosts = /* @__PURE__ */ new Map();
+    }, limitFor = (h) => LIMITS[/^[gu]-\d+\.modapi\.io$/i.test(h) ? "api.mod.io" : h] ?? DEFAULT, DEFAULT = { perSec: 3, burst: 6, parallel: 4 }, hosts = /* @__PURE__ */ new Map();
     secretName = /(?:^(?:key|sig|token|code)$|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|cookie|email|security[_-]?code|client[_-]?secret|signature|password)/i;
     sessionSalt = randomBytes(32), transient = /* @__PURE__ */ new Map(), transientBytes = 0;
     inflight = /* @__PURE__ */ new Map();
@@ -37672,16 +37678,16 @@ function sourceKey(raw) {
   }
 }
 function identityKey(m) {
-  let source = sourceKey(m.sourceUrl), author = authorId(m.author), title = titleId(m.name);
-  return m.game && source && author && title ? JSON.stringify([m.game, title, author, source]) : null;
+  let author = authorId(m.author), title = titleId(m.name);
+  return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
 }
 function identityEvidence(a, b) {
   if (a.game && b.game && a.game !== b.game) return null;
   let author = !!authorId(a.author) && authorId(a.author) === authorId(b.author);
   if (a.uid === b.uid) return { same: "identical provider project ID", strong: !0, author };
-  if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name)) return null;
-  let source = sourceKey(a.sourceUrl);
-  return author && source && source === sourceKey(b.sourceUrl) ? { same: "same title, credited author and source repository", strong: !0, author } : null;
+  if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name) || !author) return null;
+  let x2 = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
+  return x2 && y ? x2 === y ? { same: "same title, credited author and source repository", strong: !0, author } : null : { same: `same title and credited author (${b.author})`, strong: !0, author };
 }
 function attributionSignal(m) {
   let heading = (m.name + ". " + m.summary).slice(0, 900);
@@ -37807,8 +37813,11 @@ function scoreMod(m, c) {
 }
 var RATE = { thunderstore: 7e-5, modrinth: 17e-4, nexus: 0.025, steam: 0.029, gamebanana: 0.01, gta5mods: 5e-3, modworkshop: 0.02, modio: 0.01, curseforge: 1e-4 };
 function declares(list4, want) {
-  let normal = (s) => s.trim().toLowerCase().replace(/^b(?:uild)?\s*(?=\d)/, "");
-  return list4.some((v) => normal(v) === normal(want));
+  let normal = (s) => s.trim().toLowerCase().replace(/^b(?:uild)?\s*(?=\d)/, ""), n = normal(want), major = n.split(".")[0];
+  return list4.some((v) => {
+    let d = normal(v);
+    return d === n || d === major && d !== "1";
+  });
 }
 
 // src/analysis/compat.ts
@@ -39595,14 +39604,22 @@ function dedupe(mods) {
     let bucket = groups.get(key);
     bucket ? bucket.push(m) : groups.set(key, [m]);
   }
-  for (let group of groups.values())
-    if (new Set(group.map((m) => m.provider)).size !== group.length) for (let m of group) unique3.push([m]);
-    else unique3.push(group);
+  for (let all of groups.values()) {
+    let sources = new Set(all.map((m) => sourceKey(m.sourceUrl)).filter((s) => s !== null));
+    if (sources.size > 1) for (let m of all) sourceKey(m.sourceUrl) || unique3.push([m]);
+    for (let group of sources.size > 1 ? [...sources].map((s) => all.filter((m) => sourceKey(m.sourceUrl) === s)) : [all])
+      if (new Set(group.map((m) => m.provider)).size !== group.length) for (let m of group) unique3.push([m]);
+      else unique3.push(group);
+  }
   let info = (x2) => (x2.deprecated ? -5 : 0) + (x2.gameVersions.length ? 2 : 0) + (x2.body ? 1 : 0) + (x2.provider === "github" || x2.provider === "gitlab" ? -2 : 0);
   return unique3.map((group) => {
     let [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || a.uid.localeCompare(b.uid));
     return { mod, alsoOn: listings.map((x2) => x2.uid), listings };
   });
+}
+function loaderInText(q) {
+  let m = /\b(neoforge)\b|\b(fabric|quilt|forge)\s+(?:v?\d+\.\d|mods\b|modpacks?\b|(?:mod\s*)?loader\b)|\b\d+\.\d+(?:\.\d+)?\s+(fabric|quilt|forge)\b|\b(?:for|on)\s+(fabric|quilt|forge)\s*(?:$|[,.;)])/i.exec(q);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? m?.[4])?.toLowerCase() ?? null;
 }
 var genericIndex = (m) => m.provider !== "curseforge" && m.provider !== "modio";
 function scopedFilters(id3, filters2) {
@@ -39669,7 +39686,7 @@ function lexicon() {
   return spelling;
 }
 async function searchMods(o) {
-  let t0 = performance.now(), cfg = loadConfig(), db2 = store(), corrections = {}, notes = [], gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? null, loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(neoforge|fabric|quilt|forge)\b/i.exec(o.query)?.[1]?.toLowerCase() : null) ?? null, query = o.query, own2 = /* @__PURE__ */ new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
+  let t0 = performance.now(), cfg = loadConfig(), db2 = store(), corrections = {}, notes = [], gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? null, loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? loaderInText(o.query) : null) ?? null, query = o.query, own2 = /* @__PURE__ */ new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
   if (o.mode !== "exact")
     for (let w of new Set(words(query))) {
       if (isStop(w) || own2.has(w)) continue;

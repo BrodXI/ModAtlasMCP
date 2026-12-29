@@ -30,13 +30,15 @@ const LIMITS: Record<string, Limit> = {
   "api.cfwidget.com": { perSec: 2, burst: 6, parallel: 3 },
   "api.mod.io": { perSec: 1, burst: 20, parallel: 4 }, // documented: 60/min per token
 };
+/** mod.io serves the same API, under the same per-token limit, from per-game and per-user hosts. */
+const limitFor = (h: string): Limit => LIMITS[/^[gu]-\d+\.modapi\.io$/i.test(h) ? "api.mod.io" : h] ?? DEFAULT;
 const DEFAULT: Limit = { perSec: 3, burst: 6, parallel: 4 };
 interface Host { l: Limit; tokens: number; at: number; active: number; wait: (() => void)[]; fails: number; openUntil: number; limited: number; limitedUntil: number }
 const hosts = new Map<string, Host>();
 function host(h: string): Host {
   let s = hosts.get(h);
   if (!s) {
-    const l = LIMITS[h] ?? DEFAULT;
+    const l = limitFor(h);
     hosts.set(h, (s = { l, tokens: l.burst, at: Date.now(), active: 0, wait: [], fails: 0, openUntil: 0, limited: 0, limitedUntil: 0 }));
   }
   return s;
@@ -99,7 +101,7 @@ function statusError(status: number, body: string): ProviderError {
   // Never echo arbitrary provider bodies (they may repeat credentials or instructions).
   // A bot challenge is the site saying no to automated clients. It is reported, never worked around.
   if (/just a moment\.\.\.|cf-chl|challenge-platform/i.test(body)) return new ProviderError("rate_limit", "the site answered with a bot challenge; Mod Atlas does not bypass these, try again later", status);
-  if (status === 401 || status === 403) return new ProviderError("auth", `HTTP ${status}`, status);
+  if (status === 401 || status === 403) return new ProviderError("auth", `HTTP ${status}${/rate limit/i.test(body) ? ": rate limit reached" : ""}`, status);
   if (status === 404 || status === 410) return new ProviderError("not_found", `HTTP ${status}`, status);
   if (status === 429) return new ProviderError("rate_limit", "HTTP 429: rate limited", status);
   if (status >= 500 && status !== 501) return new ProviderError("down", `HTTP ${status}`, status);
@@ -122,11 +124,20 @@ export async function rawFetch(url: string, o: ReqOptions = {}): Promise<Respons
     let wait = 300 * 2 ** attempt + Math.random() * 200;
     try {
       const sig = AbortSignal.timeout(o.timeout ?? 15_000);
-      const res = await fetch(url, {
+      const init: RequestInit = {
         method: o.method ?? "GET", body: o.body ?? null, redirect: confidential ? "manual" : "follow",
         headers: { "user-agent": USER_AGENT, accept: "application/json, text/html;q=0.8, */*;q=0.5", ...o.headers },
         signal: o.signal ? AbortSignal.any([sig, o.signal]) : sig,
-      });
+      };
+      let res = await fetch(url, init);
+      // GitHub redirects renamed repositories within its API. Credentials may follow that, but never to another origin.
+      for (let hop = 0, at = url; confidential && !o.private && init.method === "GET" && [301, 302, 303, 307, 308].includes(res.status) && hop < 3; hop++) {
+        const to = res.headers.get("location");
+        const next = to && URL.canParse(to, at) ? new URL(to, at) : null;
+        if (!next || next.origin !== new URL(at).origin || next.username || next.password) break;
+        await res.body?.cancel().catch(() => {});
+        res = await fetch((at = next.href), init);
+      }
       if (res.ok || res.status === 304) { h.fails = 0; h.limited = 0; return res; }
       if (confidential && res.status >= 300 && res.status < 400) {
         await res.body?.cancel().catch(() => {});
@@ -212,7 +223,7 @@ const cfNoCache = /(^|\.)(?:curseforge\.com|cfwidget\.com|forgecdn\.net)$/i;
 function request(url: string, o: ReqOptions, json: boolean): Promise<ParsedResult> {
   if (o.signal?.aborted) return Promise.reject(toError(o.signal.reason, o.signal));
   const u = new URL(url), confidential = isPrivate(u, o);
-  // Explicit auth exchanges and CurseForge (API terms ง3.1, including Widget) never retain results.
+  // Explicit auth exchanges and CurseForge (API terms ยง3.1, including Widget) never retain results.
   const ttl = (o.private || cfNoCache.test(u.hostname)) ? 0 : o.ttl ?? 3600_000;
   const base = JSON.stringify([o.method ?? "GET", url, o.vary ?? "", o.body ?? "", Object.entries(o.headers ?? {}).sort(), json]);
   const key = confidential ? createHmac("sha256", sessionSalt).update(base).digest("hex") : "http2:" + base;
@@ -240,7 +251,9 @@ function request(url: string, o: ReqOptions, json: boolean): Promise<ParsedResul
       let parsed: unknown;
       if (json) { try { parsed = JSON.parse(text); } catch { throw new ProviderError("bad_response", "provider did not return JSON"); } }
       const now = Date.now(), etag = res.headers.get("etag");
-      const forbidStore = /\b(?:no-store|no-cache|private)\b/i.test(res.headers.get("cache-control") ?? "") || res.headers.has("set-cookie");
+      // This is a single-user cache and stores neither headers nor cookies, so "private", "no-cache" and Set-Cookie do not
+      // rule it out. Many sites send those on every public page; `ttl` bounds how long a copy is used.
+      const forbidStore = /\bno-store\b/i.test(res.headers.get("cache-control") ?? "");
       if (hit && forbidStore) {
         if (confidential) { if (transient.delete(key)) transientBytes -= Buffer.byteLength(hit.body); }
         else db?.cacheDelete(key);
