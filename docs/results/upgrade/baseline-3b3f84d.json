@@ -1,24 +1,26 @@
 {
- "at": "2026-12-29T19:15:59.963Z",
+ "at": "2026-12-29T20:43:47.551Z",
  "summary": {
-  "hits": "16/19",
-  "coldP50": 439,
-  "coldP95": 15004,
+  "hits": "15/19",
+  "heldOut": "5/9",
+  "coldP50": 287,
+  "coldP95": 15003,
   "warmP50": 5,
-  "warmP95": 5018,
-  "requests": 79,
-  "warmRequests": 20,
-  "bytes": 3469015,
-  "peakRssMiB": 121
+  "warmP95": 15005,
+  "requests": 105,
+  "warmRequests": 30,
+  "bytes": 6568594,
+  "peakRssMiB": 168
  },
  "rows": [
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "Sodium",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 227,
+    "ms": 182,
     "requests": 1,
     "bytes": 28097,
     "names": [
@@ -45,15 +47,16 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 103
+   "rssMiB": 105
   },
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "Lithium",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 54,
+    "ms": 62,
     "requests": 1,
     "bytes": 12265,
     "names": [
@@ -63,7 +66,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 3,
+    "ms": 4,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -72,15 +75,16 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 93
+   "rssMiB": 107
   },
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "Iris",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 101,
+    "ms": 114,
     "requests": 2,
     "bytes": 63757,
     "names": [
@@ -107,15 +111,16 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 96
+   "rssMiB": 110
   },
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "Fabric API",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 53,
+    "ms": 57,
     "requests": 1,
     "bytes": 28290,
     "names": [
@@ -142,15 +147,16 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 96
+   "rssMiB": 111
   },
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "FerriteCore",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 48,
+    "ms": 47,
     "requests": 1,
     "bytes": 1212,
     "names": [
@@ -160,7 +166,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 2,
+    "ms": 3,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -169,17 +175,18 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 96
+   "rssMiB": 111
   },
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "snowy survival with temperature",
    "mode": "niche",
    "ok": true,
    "cold": {
-    "ms": 178,
+    "ms": 172,
     "requests": 10,
-    "bytes": 282157,
+    "bytes": 282385,
     "names": [
      "Ice Age Survival",
      "Real Temperature",
@@ -191,7 +198,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 27,
+    "ms": 26,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -204,15 +211,16 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 107
+   "rssMiB": 121
   },
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "Complementary Shaders Reimagined",
    "mode": "exact",
    "ok": false,
    "cold": {
-    "ms": 104,
+    "ms": 118,
     "requests": 3,
     "bytes": 60428,
     "names": [],
@@ -220,22 +228,23 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 4,
+    "ms": 5,
     "requests": 0,
     "bytes": 0,
     "names": [],
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 108
+   "rssMiB": 124
   },
   {
+   "heldOut": false,
    "provider": "modrinth",
    "query": "Fabulously Optimized",
    "mode": "exact",
    "ok": false,
    "cold": {
-    "ms": 99,
+    "ms": 112,
     "requests": 3,
     "bytes": 27963,
     "names": [],
@@ -250,17 +259,18 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 108
+   "rssMiB": 124
   },
   {
+   "heldOut": false,
    "provider": "nexus",
    "query": "SkyUI",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 371,
+    "ms": 362,
     "requests": 1,
-    "bytes": 23342,
+    "bytes": 23662,
     "names": [
      "SkyUI",
      "SkyUI - VR",
@@ -285,17 +295,18 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 108
+   "rssMiB": 124
   },
   {
+   "heldOut": false,
    "provider": "nexus",
    "query": "Address Library",
    "mode": "exact",
-   "ok": true,
+   "ok": false,
    "cold": {
-    "ms": 750,
+    "ms": 605,
     "requests": 3,
-    "bytes": 60550,
+    "bytes": 60586,
     "names": [
      "VR Address Library for SKSEVR",
      "Address Library for SKSE Plugins",
@@ -307,7 +318,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 9,
+    "ms": 12,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -320,17 +331,18 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 110
+   "rssMiB": 125
   },
   {
+   "heldOut": false,
    "provider": "nexus",
    "query": "Place Everywhere",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 298,
+    "ms": 272,
     "requests": 1,
-    "bytes": 19430,
+    "bytes": 19190,
     "names": [
      "Place Everywhere",
      "Place Everywhere - RU",
@@ -342,7 +354,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 4,
+    "ms": 5,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -355,15 +367,16 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 110
+   "rssMiB": 125
   },
   {
+   "heldOut": false,
    "provider": "nexus",
    "query": "Medieval MegaPack",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 828,
+    "ms": 842,
     "requests": 1,
     "bytes": 13399,
     "names": [
@@ -377,7 +390,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 3,
+    "ms": 5,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -390,21 +403,22 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 110
+   "rssMiB": 125
   },
   {
+   "heldOut": false,
    "provider": "nexus",
    "query": "camping and hypothermia survival",
    "mode": "niche",
    "ok": true,
    "cold": {
-    "ms": 674,
+    "ms": 776,
     "requests": 8,
-    "bytes": 246637,
+    "bytes": 247142,
     "names": [
      "Survival Weather and Undiscovered Icons - Untarnished UI",
      "Nirnfeel Immersion Overhaul Survival Needs Camping Bandoliers Spell Learning Potions Weapons Drugs Moving Vehicles",
-     "Longwinter",
+     "Survival Cold Only",
      "Survival Teas",
      "Temperature Gauge"
     ],
@@ -412,28 +426,29 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 35,
+    "ms": 41,
     "requests": 0,
     "bytes": 0,
     "names": [
      "Survival Weather and Undiscovered Icons - Untarnished UI",
      "Nirnfeel Immersion Overhaul Survival Needs Camping Bandoliers Spell Learning Potions Weapons Drugs Moving Vehicles",
-     "Longwinter",
+     "Survival Cold Only",
      "Survival Teas",
      "Temperature Gauge"
     ],
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 114
+   "rssMiB": 130
   },
   {
+   "heldOut": false,
    "provider": "gamebanana",
    "query": "scattergun",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 2879,
+    "ms": 35,
     "requests": 1,
     "bytes": 77042,
     "names": [
@@ -460,17 +475,18 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 115
+   "rssMiB": 131
   },
   {
+   "heldOut": false,
    "provider": "modworkshop",
    "query": "SuperBLT",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 2113,
+    "ms": 936,
     "requests": 2,
-    "bytes": 187578,
+    "bytes": 187579,
     "names": [
      "SuperBLT 64-bit Beta",
      "SuperBLT for Linux",
@@ -482,7 +498,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 11,
+    "ms": 14,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -495,17 +511,18 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 117
+   "rssMiB": 133
   },
   {
+   "heldOut": false,
    "provider": "modworkshop",
    "query": "BeardLib",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 937,
+    "ms": 496,
     "requests": 1,
-    "bytes": 86447,
+    "bytes": 86429,
     "names": [
      "BeardLib",
      "BeardLib Editor",
@@ -517,7 +534,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 7,
+    "ms": 8,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -530,38 +547,40 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 118
+   "rssMiB": 138
   },
   {
+   "heldOut": false,
    "provider": "moddb",
    "query": "MINERVA",
    "mode": "exact",
    "ok": null,
    "cold": {
-    "ms": 439,
+    "ms": 437,
     "requests": 2,
-    "bytes": 143662,
+    "bytes": 143689,
     "names": [],
     "status": "ok",
     "corrections": {}
    },
    "warm": {
-    "ms": 1,
+    "ms": 2,
     "requests": 0,
     "bytes": 0,
     "names": [],
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 121
+   "rssMiB": 142
   },
   {
+   "heldOut": false,
    "provider": "gta5mods",
    "query": "Menyoo",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 15004,
+    "ms": 15003,
     "requests": 19,
     "bytes": 1111203,
     "names": [
@@ -572,9 +591,9 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 15003,
+    "ms": 15005,
     "requests": 15,
-    "bytes": 933295,
+    "bytes": 933356,
     "names": [
      "Ultra Ramp [Menyoo]",
      "Stunts Park [Menyoo]",
@@ -585,9 +604,10 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 109
+   "rssMiB": 123
   },
   {
+   "heldOut": false,
    "provider": "gta5mods",
    "query": "Script Hook V",
    "mode": "exact",
@@ -595,31 +615,37 @@
    "cold": {
     "ms": 15005,
     "requests": 15,
-    "bytes": 933057,
+    "bytes": 933104,
     "names": [],
     "status": "ok",
     "corrections": {}
    },
    "warm": {
-    "ms": 5018,
-    "requests": 5,
-    "bytes": 305018,
-    "names": [],
-    "status": "failed",
-    "note": "the site asked for fewer requests; waiting 60s before asking again",
+    "ms": 15007,
+    "requests": 15,
+    "bytes": 902989,
+    "names": [
+     "ScriptHookV Mod Enabler",
+     "ScriptHookVExtended",
+     "Community Script Hook V .NET",
+     "LUA Plugin for Script Hook V",
+     "Script Hook V + Native Trainer"
+    ],
+    "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 121
+   "rssMiB": 131
   },
   {
+   "heldOut": false,
    "provider": "gitlab",
    "query": "Cobblemon",
    "mode": "exact",
    "ok": true,
    "cold": {
-    "ms": 813,
+    "ms": 734,
     "requests": 1,
-    "bytes": 21381,
+    "bytes": 82466,
     "names": [
      "Cobblemon",
      "Cobblemon",
@@ -644,17 +670,18 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 121
+   "rssMiB": 131
   },
   {
+   "heldOut": false,
    "provider": "gitlab",
    "query": "Sodium",
    "mode": "exact",
    "ok": null,
    "cold": {
-    "ms": 923,
-    "requests": 2,
-    "bytes": 41118,
+    "ms": 1116,
+    "requests": 3,
+    "bytes": 101902,
     "names": [
      "Sodium Proxy",
      "vanillasodiumoptions"
@@ -663,7 +690,7 @@
     "corrections": {}
    },
    "warm": {
-    "ms": 5,
+    "ms": 4,
     "requests": 0,
     "bytes": 0,
     "names": [
@@ -673,7 +700,333 @@
     "status": "ok",
     "corrections": {}
    },
-   "rssMiB": 121
+   "rssMiB": 131
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "Cloth Config API",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 121,
+    "requests": 1,
+    "bytes": 6429,
+    "names": [
+     "Cloth Config API",
+     "Cloth Config API Forge",
+     "Cloth Config API Vintage",
+     "Fabric API"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Cloth Config API",
+     "Cloth Config API Forge",
+     "Cloth Config API Vintage",
+     "Fabric API"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "Mod Menu",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 57,
+    "requests": 2,
+    "bytes": 26334,
+    "names": [
+     "Mod Menu",
+     "Mine Menu",
+     "Mod Menu Command",
+     "Menu Music",
+     "Quick Menu"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 4,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Mod Menu",
+     "Mine Menu",
+     "Mod Menu Command",
+     "Menu Music",
+     "Quick Menu"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 131
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "quests and better fps",
+   "mode": "niche",
+   "ok": false,
+   "cold": {
+    "ms": 146,
+    "requests": 8,
+    "bytes": 297906,
+    "names": [
+     "Better Lore",
+     "Mebahel's RPG - Villager Quests and Companions",
+     "ShowLore",
+     "Ice Age Survival",
+     "Open Quests Community Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 30,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Better Lore",
+     "Mebahel's RPG - Villager Quests and Companions",
+     "ShowLore",
+     "Ice Age Survival",
+     "Open Quests Community Pack"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 132
+  },
+  {
+   "heldOut": true,
+   "provider": "modrinth",
+   "query": "frozen wasteland with optimisation",
+   "mode": "niche",
+   "ok": false,
+   "cold": {
+    "ms": 83,
+    "requests": 3,
+    "bytes": 28309,
+    "names": [
+     "FrostBound",
+     "Stupor Snowstorms",
+     "Frozen Enchants",
+     "Overlooked Optimizations",
+     "Kinda Winter Mode - Vanilla Foliage"
+    ],
+    "status": "ok",
+    "corrections": {
+     "optimisation": "optimization"
+    }
+   },
+   "warm": {
+    "ms": 30,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "FrostBound",
+     "Stupor Snowstorms",
+     "Frozen Enchants",
+     "Overlooked Optimizations",
+     "Kinda Winter Mode - Vanilla Foliage"
+    ],
+    "status": "ok",
+    "corrections": {
+     "optimisation": "optimization"
+    }
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "Unofficial Skyrim Special Edition Patch",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 376,
+    "requests": 1,
+    "bytes": 86136,
+    "names": [
+     "Unofficial Skyrim Special Edition Patch - USSEP",
+     "Unofficial Skyrim Special Edition Patch - German - Deutsch",
+     "Unofficial Skyrim Special Edition Patch - Russian Localisation",
+     "Unofficial Skyrim Special Edition Patch - Spanish",
+     "Unofficial Skyrim Special Edition Patch - Traduzione Italiana"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 13,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Unofficial Skyrim Special Edition Patch - USSEP",
+     "Unofficial Skyrim Special Edition Patch - German - Deutsch",
+     "Unofficial Skyrim Special Edition Patch - Russian Localisation",
+     "Unofficial Skyrim Special Edition Patch - Spanish",
+     "Unofficial Skyrim Special Edition Patch - Traduzione Italiana"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "Alternate Start",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 287,
+    "requests": 1,
+    "bytes": 24968,
+    "names": [
+     "Alternate Start - LAL Extension - New Beginnings SSE Polish Translation",
+     "Alternate Start - Live Another Life Czech",
+     "Alternate Start - The Last Dwemer - Spanish",
+     "Alternate Start ELFX - Hardcore Void Fix",
+     "Alternate Start Reborn"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 9,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "Alternate Start - LAL Extension - New Beginnings SSE Polish Translation",
+     "Alternate Start - Live Another Life Czech",
+     "Alternate Start - The Last Dwemer - Spanish",
+     "Alternate Start ELFX - Hardcore Void Fix",
+     "Alternate Start Reborn"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "nexus",
+   "query": "SKSE",
+   "mode": "exact",
+   "ok": false,
+   "cold": {
+    "ms": 616,
+    "requests": 2,
+    "bytes": 48683,
+    "names": [
+     "SKSE - Safeguard",
+     "SKS - Hermaeus Mora REBORN - ALPHA",
+     "SUP SKSE",
+     "SKSE-Bridge",
+     "Stance SKSE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 8,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "SKSE - Safeguard",
+     "SKS - Hermaeus Mora REBORN - ALPHA",
+     "SUP SKSE",
+     "SKSE-Bridge",
+     "Stance SKSE"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 134
+  },
+  {
+   "heldOut": true,
+   "provider": "steam",
+   "query": "VJ Base",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 1505,
+    "requests": 2,
+    "bytes": 588595,
+    "names": [
+     "VJ Base",
+     "[VJ Base] SMOD: Outbreak Resurrection SNPCs",
+     "VJ Base Blood",
+     "VJ Base Legacy",
+     "Vj base Cof Blood"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 10,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "VJ Base",
+     "[VJ Base] SMOD: Outbreak Resurrection SNPCs",
+     "VJ Base Blood",
+     "VJ Base Legacy",
+     "Vj base Cof Blood"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 139
+  },
+  {
+   "heldOut": true,
+   "provider": "thunderstore",
+   "query": "LethalLib",
+   "mode": "exact",
+   "ok": true,
+   "cold": {
+    "ms": 1174,
+    "requests": 5,
+    "bytes": 1869444,
+    "names": [
+     "LethalLib",
+     "LethalLibKR",
+     "LethalMin",
+     "LethalLibPrefabGuard",
+     "YetAnotherLethalLibrary"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "warm": {
+    "ms": 7,
+    "requests": 0,
+    "bytes": 0,
+    "names": [
+     "LethalLib",
+     "LethalLibKR",
+     "LethalMin",
+     "LethalLibPrefabGuard",
+     "YetAnotherLethalLibrary"
+    ],
+    "status": "ok",
+    "corrections": {}
+   },
+   "rssMiB": 168
   }
  ]
 }

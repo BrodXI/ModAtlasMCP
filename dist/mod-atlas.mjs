@@ -38187,7 +38187,7 @@ init_text();
 
 // src/discovery/names.ts
 init_text();
-var NAMED = 0.95, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
+var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|pt-?br)\b|перевод|汉化|翻译|한글/i, BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
 function abbreviates(tag2, title, whole = !1) {
   let t = compact(tag2), w = words(title.replace(/['’]s\b/g, "")).filter((x2) => !["the", "of", "and", "a"].includes(x2));
   if (t.length < 3 || w.length < 2 || t === w[0]) return !1;
@@ -38207,8 +38207,13 @@ function matchName(m, query) {
   if (compact(name) === q || slug2 && compact(slug2) === q) return { score: 1, kind: "exact" };
   let tags2 = [...name.matchAll(/[[(【]([^\])】]+)[\])】]/g)].map((x2) => x2[1]), bare2 = name.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\s+/g, " ").trim();
   if (bare2 && compact(bare2) === q) return { score: 0.99, kind: "title" };
-  let head = bare2.split(/\s+[-–—|]\s+|:\s+/)[0];
-  if (head !== bare2 && compact(head) === q) return { score: 0.98, kind: "title" };
+  let head = bare2.split(/\s+[-–—|+]\s+|:\s+/)[0];
+  if (head !== bare2 && compact(head) === q) {
+    let tail = bare2.slice(head.length);
+    return TRANSLATION.test(name) && !TRANSLATION.test(query) || /^[A-Z0-9]{3,8}$/.test(query.trim()) && !abbreviates(query, tail) ? { score: 0.77, kind: "extension" } : { score: 0.98, kind: "title" };
+  }
+  if (LOADER_TAIL.test(bare2) && compact(bare2.replace(LOADER_TAIL, "")) === q) return { score: 0.96, kind: "framework" };
+  if (BUILD_TAIL.test(bare2) && compact(bare2.replace(BUILD_TAIL, "")) === q) return { score: 0.97, kind: "title" };
   let tagged = tags2.some((t) => compact(t) === q), qw = words(query);
   if (compact(head.replace(/\s+(?:v\d+|v?\d+(?:\.\d+)+)\w*\s*$/i, "")) === q) return { score: 0.97, kind: "title" };
   if (tagged && abbreviates(query, bare2)) return { score: 0.98, kind: "acronym" };
@@ -40606,6 +40611,7 @@ function frameworks(body, self2) {
   let near2 = [...body.matchAll(/(?:requirements?|requires?|required|you(?:'ll| will)? need|prerequisites?|dependenc(?:y|ies))\b[\s\S]{0,240}/gi)].map((m) => m[0]).join(" ");
   return FRAMEWORKS.filter(([, re, uid]) => uid !== `gta5mods:${self2}` && re.test(near2)).map(([name, , uid]) => ({ uid, name, kind: "required", range: null, note: "read from the description; check the page" }));
 }
+var crawls = /* @__PURE__ */ new WeakMap();
 function parseListing2(html) {
   return html.split(/<div class="file-list-obj">/).slice(1).flatMap((b) => {
     let m = /<a href="\/((?:scripts|vehicles|weapons|maps|player|misc|tools|paintjobs)\/[^"/]+)" title="([^"]*)"/.exec(b);
@@ -40637,19 +40643,22 @@ var page3 = async (path2, ctx, ttl = FRESH3) => (await getText(`${BASE3}/${path2
     return store().setKv("gta5-sync", { at: Date.now(), total: ids3.size }), { added, total: ids3.size, skipped: !1 };
   },
   async search(_q, game2, ctx) {
-    let st = store().kv("gta5-sync"), p = Date.now() - (st?.at ?? 0) > FRESH3 ? this.sync(game2, {}) : null;
-    if (p && !st) {
-      let timer;
-      await Promise.race([p, new Promise((r) => {
-        ctx.signal?.addEventListener("abort", () => r(), { once: !0 }), timer = setTimeout(r, ctx.signal ? 8e3 : 4e3);
-      })]).finally(() => clearTimeout(timer));
+    let st = store().kv("gta5-sync");
+    if (Date.now() - (st?.at ?? 0) > FRESH3) {
+      let key = store(), c = crawls.get(key);
+      if (c || (c = { done: this.sync(game2, {}).catch(() => {
+      }).finally(() => crawls.delete(key)), patience: Date.now() + 5e3 }, crawls.set(key, c)), !st) {
+        let timer, left = Math.max(0, c.patience - Date.now());
+        await Promise.race([c.done, new Promise((r) => {
+          ctx.signal?.addEventListener("abort", () => r(), { once: !0 }), timer = setTimeout(r, left);
+        })]).finally(() => clearTimeout(timer));
+      }
     }
-    p?.catch(() => {
-    });
     let slug2 = (_q.text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-");
     if (!slug2 || slug2.length > 60 || slug2.split("-").length > 5 || store().searchName(_q.text, { game: game2.key, limit: 3 }).some((m) => m.provider === "gta5mods" && normName(m.name) === normName(_q.text))) return [];
+    let patience2 = crawls.get(store())?.patience, stop = patience2 === void 0 ? null : AbortSignal.timeout(Math.max(500, patience2 + 2e3 - Date.now())), signal = stop && ctx.signal ? AbortSignal.any([stop, ctx.signal]) : stop ?? ctx.signal;
     for (let cat of ["tools", "scripts"]) {
-      let hit = await this.get(`${cat}/${slug2}`, ctx).catch(() => null);
+      let hit = await this.get(`${cat}/${slug2}`, signal ? { ...ctx, signal } : ctx).catch(() => null);
       if (hit) return [hit];
     }
     return [];
@@ -40749,9 +40758,16 @@ function negatives(text3) {
   let neg = [];
   return { rest: text3.replace(/\b(?:without|minimal|minimi[sz]e|avoid(?:ing)?|exclud(?:e|ing)|no|not|less|never|zero|free of|nothing)\s+(?:any\s+|too\s+much\s+)?((?:[\w-]+)(?:\s*(?:,|or|and|\/)\s*[\w-]+)*(?:\s+(?:content|stuff|mods?|humou?r))?)/gi, (_m, g2) => (neg.push(g2), " ")), neg };
 }
+function buildIn(query, game2) {
+  if (game2?.engine !== "zomboid") return null;
+  let m = /\b(?:build\s*|b)(\d{2}(?:\.\d+)*)\b/i.exec(query);
+  return m ? { version: m[1], matched: m[0] } : null;
+}
 function parseRequest(query, game2, concepts = [], expand = !0) {
   let text3 = query, g2 = game2, found = gameInText(query);
   found && (!g2 || g2.key === found.game.key) && (g2 ??= found.game, text3 = text3.replace(new RegExp(found.matched.split(" ").map((w) => w.replace(/[^\w]/g, "\\$&")).join("\\W+"), "i"), " "));
+  let build2 = buildIn(text3, g2);
+  build2 && (text3 = text3.replace(build2.matched, " "));
   let { rest, neg } = negatives(text3), vocab = new Set([...g2?.vocabulary ?? [], ...g2 ? words(g2.name) : []].map(stem)), avoid = [];
   for (let n of neg) {
     let s2 = stemmed(n), tone = Object.entries(TONES).find(([, d]) => list4(d.on).some((o) => s2.includes(stemmed(o)))), terms = tone ? list4(tone[1].terms) : words(n).filter((w) => !isStop(w));
@@ -40926,7 +40942,7 @@ function lexicon() {
   return spelling;
 }
 async function searchMods(o) {
-  let t0 = performance.now(), cfg = loadConfig(), db2 = store(), corrections = {}, notes = [], gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? null, loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? loaderInText(o.query) : null) ?? null, own2 = /* @__PURE__ */ new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
+  let t0 = performance.now(), cfg = loadConfig(), db2 = store(), corrections = {}, notes = [], gameVersion = o.gameVersion ?? (o.game.key === "minecraft" && o.mode !== "exact" ? /\b(1\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(o.query)?.[1] : null) ?? (o.mode !== "exact" ? buildIn(o.query, o.game)?.version : null) ?? null, loader = o.loader ?? (o.game.key === "minecraft" && o.mode !== "exact" ? loaderInText(o.query) : null) ?? null, own2 = /* @__PURE__ */ new Set([...words(o.game.name), ...o.game.vocabulary, ...o.game.aliases.flatMap(words)]);
   if (o.mode !== "exact")
     for (let w of new Set(words(o.query))) {
       if (isStop(w) || own2.has(w) || new RegExp(`\\b(?:${w.toUpperCase()}|\\w+[A-Z]\\w*)\\b`).exec(o.query)?.[0].toLowerCase() === w) continue;
@@ -40989,6 +41005,13 @@ async function searchMods(o) {
     let ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length), guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
     await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g2) => g2 !== parsed.text));
   }
+  if (o.mode === "exact" && !requestedFilters && run3.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= NAMED)) {
+    let signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
+    await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal }).then((r) => {
+      take(r), remember3(r.filter(genericIndex));
+    }, () => {
+    });
+  }
   let ts = o.game.ids.thunderstore;
   o.mode === "exact" && ts && !syncState(ts) && run3.some((p) => p.id === "thunderstore") && ![...found.values()].some((m) => named(m).score >= NAMED) && (o.onProgress?.("downloading the game's catalogue once, about 20 s for the largest games"), await Promise.race([PROVIDERS.thunderstore.sync(o.game, {}).then(() => !0, () => !1), new Promise((r) => setTimeout(() => r(!1), 4e4).unref())]) || notes.push("The Thunderstore catalogue is still downloading, so this name may resolve better in a minute.")), o.signal?.throwIfAborted();
   let ids3 = requestedFilters ? [] : run3.map((p) => p.id).filter((id3) => genericIndex({ provider: id3 }));
@@ -41038,7 +41061,20 @@ async function searchMods(o) {
       r.score.total = Math.round((r.score.total * 0.75 + sem[i2] * 25) * 10) / 10;
     }), ranked.sort((a, b) => b.score.total - a.score.total)) : notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  return ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+  return ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+}
+var BROAD = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), ESTABLISHED = /* @__PURE__ */ new Set(["performance", "quality of life"]);
+function cover(ranked, parsed) {
+  let themes2 = parsed.groups.filter((g2) => g2.source === "expanded" && !BROAD.has(g2.name));
+  if (themes2.length < 2) return ranked;
+  let picks = themes2.map((g2) => {
+    let has2 = (r) => {
+      let t = stemmed(`${r.mod.name} ${r.mod.summary} ${r.mod.tags.join(" ")}`);
+      return g2.terms.some((x2) => x2.w >= 0.75 && t.includes(` ${x2.t} `));
+    }, hits = ranked.filter(has2);
+    return ESTABLISHED.has(g2.name) && hits.sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)), hits.slice(0, 2);
+  }), lead = uniq([0, 1].flatMap((i2) => picks.flatMap((p) => p[i2] ? [p[i2]] : [])));
+  return [...lead, ...ranked.filter((r) => !lead.includes(r))];
 }
 function successors(m) {
   let n = normName(m.name);
@@ -42371,7 +42407,7 @@ function themes(o) {
   let all = parseRequest(o.experience, o.game).groups, known2 = all.filter((g2) => g2.source === "expanded");
   return known2.length ? known2 : all;
 }
-var GENERIC = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), CONDITION = "multiplayer and co-op", NO_MULTIPLAYER = /\b(no (multi-?player|mp)|(single-?player|sp) only|not? (work|compatible|support\w*)[^.]{0,20} (multi-?player|mp)|(doesn'?t|does not) (work|support)[^.]{0,20} (multi-?player|mp))\b/i, FOUNDATION = /performance|quality of life|qol|librar|fixes/i, NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen|wynncraft|hypixel|weather changer|change (time|(your )?weather)|2b2t|anarchy|assistant|freecam|auto ?(clicker|totem|farm))\b/i, LIBRARY_NAME = /\b(lib|library|api|core|framework|loader|utils?|config)\b|(lib|api|core|utils)$/i;
+var GENERIC = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), CONDITION = "multiplayer and co-op", NO_MULTIPLAYER = /\b(no (multi-?player|mp)|(single-?player|sp) only|not? (work|compatible|support\w*)[^.]{0,20} (multi-?player|mp)|(doesn'?t|does not) (work|support)[^.]{0,20} (multi-?player|mp))\b/i, FOUNDATION = /performance|quality of life|qol|librar|fixes/i, SNOW = /\b(snow\w*|winter|frozen|arctic|blizzard|ice)\b/i, HOT = /\b(desert|jungle|tropical|savanna)\b/i, offSetting = (experience, name) => SNOW.test(experience) && HOT.test(name) && !SNOW.test(name), NOISE = /\b(debug|debugging|commands?|cheats?|creative mode|developers?|template|example mod|test mod|modpack makers?|datagen|wynncraft|hypixel|weather changer|change (time|(your )?weather)|2b2t|anarchy|assistant|freecam|auto ?(clicker|totem|farm))\b/i, LIBRARY_NAME = /\b(lib|library|api|core|framework|loader|utils?|config)\b|(lib|api|core|utils)$/i;
 function themed(o) {
   let all = themes(o), some = all.filter((g2) => g2.name !== CONDITION), specific = some.some((g2) => !GENERIC.has(g2.name));
   return (some.length ? some : all).map((g2) => ({ name: g2.name, concepts: [g2.name], share: g2.weight * (specific && GENERIC.has(g2.name) ? 0.4 : 1) }));
@@ -42464,7 +42500,7 @@ async function buildPack(o) {
   let lists = await mapPool(cats, 3, async (c) => {
     let r2 = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8e3, providers: from, ...o.signal ? { signal: o.signal } : {} });
     say(`searched "${c.name}"`, ++searched, cats.length);
-    let pool = r2.results.filter((x2) => (x2.score.factors.relevance ?? 0) >= 0.4 && x2.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x2.score.factors.compatibility !== 0 && !x2.score.warnings.some((w) => w.startsWith("mentions")) && !x2.mod.extra.reuploadOf && /^(mod|undefined)$/.test(String(x2.mod.extra.projectType)) && !(multiplayer && NO_MULTIPLAYER.test(`${x2.mod.name}. ${x2.mod.summary}. ${x2.mod.body ?? ""}`)) && (wants(NOISE) || !NOISE.test(`${x2.mod.name}. ${x2.mod.summary}`)) && (x2.mod.downloads === null || x2.mod.downloads >= minDl));
+    let pool = r2.results.filter((x2) => (x2.score.factors.relevance ?? 0) >= 0.4 && x2.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x2.score.factors.compatibility !== 0 && !x2.score.warnings.some((w) => w.startsWith("mentions")) && !x2.mod.extra.reuploadOf && /^(mod|undefined)$/.test(String(x2.mod.extra.projectType)) && !(multiplayer && NO_MULTIPLAYER.test(`${x2.mod.name}. ${x2.mod.summary}. ${x2.mod.body ?? ""}`)) && !offSetting(o.experience, x2.mod.name) && (wants(NOISE) || !NOISE.test(`${x2.mod.name}. ${x2.mod.summary}`)) && (x2.mod.downloads === null || x2.mod.downloads >= minDl));
     if (!FOUNDATION.test(c.name)) for (let x2 of pool) x2.score.total = Math.round((x2.score.total + Math.min(3, Math.max(0, fits(x2.mod).matched.filter((g2) => !GENERIC.has(g2) && g2 !== CONDITION).length - 1)) * 4) * 10) / 10;
     return pool.sort((a, b) => b.score.total - a.score.total), { cat: c, pool: pool.slice(0, Math.max(40, Math.ceil(o.size * 1.5))).map((x2) => ({ ...x2, category: c.name })) };
   }, o.signal), include = await flattenCollections(o.include ?? [], o.signal), includeMods = await details(include, o.signal);
@@ -43482,7 +43518,7 @@ async function cachedSearch(o) {
   let r = await searchMods(o);
   return !r.providers.some((p) => p.provider === "curseforge" || p.provider === "modio") && r.providers.every((p) => p.status === "ok" || p.status === "skipped") && (recent.set(key, { at: Date.now(), r }), recent.size > 20 && recent.delete(recent.keys().next().value)), r;
 }
-var jobText = (j) => `job ${j.id} (${j.kind}): ${j.state}${j.state === "running" ? `, ${j.note}${j.total ? ` ${j.done}/${j.total}` : ""}, ${Math.round((Date.now() - j.startedAt) / 1e3)}s so far` : ""}`;
+var jobText = (j) => `job ${j.id} (${j.kind}): ${j.state}${j.state === "running" ? `, ${j.note}${j.total ? ` ${j.done}/${j.total}` : ""}, ${Math.round((Date.now() - j.startedAt) / 1e3)}s so far` : ""}`, describes = (query, game2) => /\b(?:mods|with|without|for|like|that|no|where)\b/i.test(query) || parseRequest(query, game2).groups.some((g2) => g2.source === "expanded");
 function createServer2() {
   let s = new McpServer({ name: "mod-atlas", version: VERSION }, { instructions: INSTRUCTIONS }), READ = { readOnlyHint: !0, openWorldHint: !0 }, LOCAL = { readOnlyHint: !0, openWorldHint: !1 }, guard = (f) => async (a, x2) => {
     try {
@@ -43550,9 +43586,9 @@ Call jobs with job_id "${j.id}" to wait for the result.`;
       ...a.tags || a.category || a.class_id || a.platform || a.provider_sort ? { providerFilters: { ...a.tags ? { tags: a.tags } : {}, ...a.category ? { category: a.category } : {}, ...a.class_id ? { classId: a.class_id } : {}, ...a.platform ? { platform: a.platform } : {}, ...a.provider_sort ? { providerSort: a.provider_sort } : {} } } : {}
     }, lookup = [];
     if (a.style === "exact" || a.style === "auto" && n <= 4 && !a.concepts?.length) {
-      let { enrich: _e, ...rest } = base, r = await cachedSearch({ ...rest, mode: "exact" });
-      if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText(r, { ...a, game: game2.name });
-      lookup = r.notes.filter((x3) => x3.startsWith("No listing found is called"));
+      let { enrich: _e, ...rest } = base, r = await cachedSearch({ ...rest, mode: "exact" }), notes = a.style !== "exact" && describes(a.query, game2) ? r.notes.filter((x3) => !x3.startsWith("No listing found is called")) : r.notes;
+      if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText({ ...r, notes }, { ...a, game: game2.name });
+      lookup = notes.filter((x3) => x3.startsWith("No listing found is called"));
     }
     let found = await cachedSearch({ ...base, mode: a.style === "niche" || a.style === "auto" && n > 4 ? "niche" : "search", ...a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {} });
     return searchText({ ...found, notes: [...lookup, ...found.notes] }, { ...a, game: game2.name });

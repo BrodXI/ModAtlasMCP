@@ -83,8 +83,12 @@ export const gta5mods: Provider = {
     // A named mod may not be crawled yet; its address is usually its name, and mod pages are allowed.
     const slug = (_q.text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-");
     if (!slug || slug.length > 60 || slug.split("-").length > 5 || store().searchName(_q.text, { game: game.key, limit: 3 }).some((m) => m.provider === "gta5mods" && normName(m.name) === normName(_q.text))) return [];
+    // The crawl shares the site's polite pace, so these lookups can queue behind it. Past the first-use budget, move on.
+    const patience = crawls.get(store())?.patience;
+    const stop = patience === undefined ? null : AbortSignal.timeout(Math.max(500, patience + 2000 - Date.now()));
+    const signal = stop && ctx.signal ? AbortSignal.any([stop, ctx.signal]) : (stop ?? ctx.signal);
     for (const cat of ["tools", "scripts"]) {
-      const hit = await this.get(`${cat}/${slug}`, ctx).catch(() => null);
+      const hit = await this.get(`${cat}/${slug}`, signal ? { ...ctx, signal } : ctx).catch(() => null);
       if (hit) return [hit];
     }
     return [];

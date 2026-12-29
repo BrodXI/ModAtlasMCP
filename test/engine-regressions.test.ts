@@ -163,6 +163,8 @@ test("subtitled translations and add-ons do not pass for the mod named before th
   assert.ok(score("SMIM - Static Mesh Improvement Mod", "SMIM") >= 0.95);
   assert.ok(score("Frostfall - Hypothermia Camping Survival", "Frostfall") >= 0.95);
   assert.ok(score("Address Library for SKSE Plugins", "Address Library") >= 0.95);
+  assert.ok(score("Simple Trainer for GTA V", "Simple Trainer") >= 0.95);
+  assert.ok(score("SuperBLT 64-bit Beta", "SuperBLT") >= 0.95 && score("SuperBLT-CUS", "SuperBLT") < 0.95);
   assert.ok(score("Script Hook V + Native Trainer", "Script Hook V") >= 0.95);
 });
 
@@ -195,4 +197,11 @@ test("a desert title is kept out of a snow pack only", () => {
   assert.ok(offSetting("snowy survival", "Desert Survival House"));
   assert.ok(!offSetting("snowy survival", "Snow and Desert Biomes"));
   assert.ok(!offSetting("desert survival", "Desert Survival House"));
+});
+
+test("a name Nexus buries under its add-ons is asked for again by endorsements", async () => {
+  await withProvider("nexus", async (q) => [q.providerSort ? mod("nexus", "skyrim", "skyrim/1", "Alternate Start - Live Another Life") : mod("nexus", "skyrim", "skyrim/2", "Skyfall Alternate Start")], async () => {
+    const r = await find("skyrim", "nexus", "Alternate Start");
+    assert.equal(r.results[0]!.mod.name, "Alternate Start - Live Another Life");
+  });
 });

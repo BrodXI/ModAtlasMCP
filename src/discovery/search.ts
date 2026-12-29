@@ -292,6 +292,12 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     const guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
     await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g) => g !== parsed.text));
   }
+  // Nexus orders by text relevance, which can bury the mod everyone means under its own add-ons. Ask once by endorsements.
+  if (o.mode === "exact" && !requestedFilters && run.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= NAMED)) {
+    const signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
+    await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal })
+      .then((r) => { take(r); remember(r.filter(genericIndex)); }, () => undefined);
+  }
   const ts = o.game.ids.thunderstore;
   if (o.mode === "exact" && ts && !syncState(ts) && run.some((p) => p.id === "thunderstore") && ![...found.values()].some((m) => named(m).score >= NAMED)) {
     // First use of this game: the live listing hides deprecated mods and cannot fix typos. One wait beats a confident wrong name.

@@ -7,14 +7,15 @@ Live results depend on the sites and the network on the day. All runs used no cr
 ### Providers (live, `node scripts/live/compare.ts <checkout> <out.json>`)
 | Measure | Before | After |
 | --- | --- | --- |
-| Judged queries answered | 16/19 | 19/19 |
-| Cold latency p50 / p95 (ms) | 439 / 15004 | 370 / 11196 |
-| Warm latency p50 / p95 (ms) | 5 / 5018 | 5 / 8009 |
-| Requests cold / warm | 79 / 20 | 71 / 16 |
-| Bytes downloaded | 3.47 MB | 3.29 MB |
-| Peak memory | 121 MiB | 141 MiB |
+| Original judged queries, right answer | 15/19 | 19/19 |
+| Queries added after verification | 5/9 | 8/9 |
+| Cold latency p50 / p95 (ms) | 287 / 15003 | 262 / 1083 |
+| Warm latency p50 / p95 (ms) | 5 / 15005 | 5 / 505 |
+| Requests cold / warm | 105 / 30 | 78 / 0 |
+| Bytes downloaded | 6.57 MB | 3.37 MB |
+| Peak memory | 168 MiB | 136 MiB |
 
-The p95 rows are the first GTA5-Mods search while its index is still being crawled. Its warm p95 is worse: the wait was lengthened to 8 s so that a named mod can be looked up directly. Raw: `results/upgrade/`.
+Judging was tightened after independent verification: an earlier "19/19" accepted first results such as "Community Script Hook V .NET" for "Script Hook V", so it overstated. Both columns use the strict patterns. Exact queries must be first; description queries in the first five. The added queries were not all unseen: "Alternate Start" and "SKSE" came from the verification findings, and the "Alternate Start" pattern was widened to accept the real mod's "- SSE" title. "SKSE" still fails. Bytes and memory vary with background Thunderstore catalogue downloads. Raw: `results/upgrade/`.
 
 ### Search engine
 22 questions over MCP (`node scripts/bench/engine-live.ts [--root <checkout>]`), cold.
@@ -22,8 +23,8 @@ The p95 rows are the first GTA5-Mods search while its index is still being crawl
 | Measure | Before | After |
 | --- | --- | --- |
 | Right first answer | 18/22 | 22/22 |
-| Latency p50 / p95 (ms) | 722 / 13542 | 220 / 5095 |
-| Response size p50 / total (bytes) | 1608 / 30550 | 1608 / 33465 |
+| Latency p50 / p95 (ms) | 722 / 13542 | 88 / 5034 |
+| Response size p50 / total (bytes) | 1608 / 30550 | 1644 / 34170 |
 
 Latency varies with site response; single runs. The larger total is mostly authors that Steam results now carry. Raw: `results/upgrade/search-*.json`.
 

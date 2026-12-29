@@ -13,8 +13,10 @@ export interface NameMatch {
 export const NAMED = 0.95;
 /** Words that mark a title as a translation of another mod. */
 const TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|pt-?br)\b|перевод|汉化|翻译|한글/i;
-/** "Address Library for SKSE Plugins" is the library itself; the tail only says which script extender loads it. */
-const LOADER_TAIL = /\s+for\s+(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?$/i;
+/** "SuperBLT 64-bit Beta" is SuperBLT: the tail names a build, not a different mod. */
+const BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i;
+/** "Address Library for SKSE Plugins" and "Simple Trainer for GTA V" are the thing itself; the tail only says what runs it. */
+const LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i;
 
 const compact = (s: string): string => words(s).join("");
 /** Words that say "this is the thing itself" when nothing else is left of a title. */
@@ -54,6 +56,7 @@ export function matchName(m: Pick<ModRecord, "name" | "extra">, query: string): 
     return { score: 0.98, kind: "title" };
   }
   if (LOADER_TAIL.test(bare) && compact(bare.replace(LOADER_TAIL, "")) === q) return { score: 0.96, kind: "framework" };
+  if (BUILD_TAIL.test(bare) && compact(bare.replace(BUILD_TAIL, "")) === q) return { score: 0.97, kind: "title" };
   const tagged = tags.some((t) => compact(t) === q), qw = words(query);
   // "Menyoo 2.0 (Enhanced & Legacy)": a version is not part of the name.
   if (compact(head.replace(/\s+(?:v\d+|v?\d+(?:\.\d+)+)\w*\s*$/i, "")) === q) return { score: 0.97, kind: "title" };

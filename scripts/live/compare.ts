@@ -42,14 +42,14 @@ export const CASES: { provider: string; game: string; q: string; mode: "exact" |
   { provider: "gitlab", game: "minecraft", q: "Cobblemon", mode: "exact", first: /^cobblemon$/i },
   { provider: "gitlab", game: "minecraft", q: "Sodium", mode: "exact" },
 ];
-/** Written after the fixes and never tuned against. Reported apart, so the tuned questions cannot carry the score. */
+/** Added after the first fixes, reported apart from the original questions. "Alternate Start" and "SKSE" come from the verification findings. */
 export const HELD_OUT: typeof CASES = [
   { provider: "modrinth", game: "minecraft", q: "Cloth Config API", mode: "exact", first: /^cloth config( api)?$/i },
   { provider: "modrinth", game: "minecraft", q: "Mod Menu", mode: "exact", first: /^mod menu$/i },
   { provider: "modrinth", game: "minecraft", q: "quests and better fps", mode: "niche", top: /^(sodium|embeddium|lithium|ferritecore)$/i, gameVersion: "1.21.1", loader: "fabric" },
   { provider: "modrinth", game: "minecraft", q: "frozen wasteland with optimisation", mode: "niche", top: /^(sodium|lithium|ferritecore|modernfix)$/i, gameVersion: "1.21.1", loader: "fabric" },
   { provider: "nexus", game: "skyrim", q: "Unofficial Skyrim Special Edition Patch", mode: "exact", first: /^unofficial skyrim special edition patch( - usse?ep)?$/i },
-  { provider: "nexus", game: "skyrim", q: "Alternate Start", mode: "exact", first: /^alternate start( - live another life)?( - alternate start)?$/i },
+  { provider: "nexus", game: "skyrim", q: "Alternate Start", mode: "exact", first: /^alternate start( - live another life( - sse)?)?( - alternate start)?$/i },
   { provider: "nexus", game: "skyrim", q: "SKSE", mode: "exact", first: /^(skyrim )?script extender.*$|^skse(64)?$/i },
   { provider: "steam", game: "garrys mod", q: "VJ Base", mode: "exact", first: /^vj base$/i },
   { provider: "thunderstore", game: "lethal company", q: "LethalLib", mode: "exact", first: /^lethallib$/i },
