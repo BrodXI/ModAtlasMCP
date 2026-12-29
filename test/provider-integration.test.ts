@@ -39,6 +39,7 @@ test("existing MCP tool surface and new provider read controls operate with isol
 test("pack persistence rejects restricted provider derived data without changing other packs",()=> {
   const minimal={entries:[],alternatives:{},findings:[],external:[]} as unknown as Pack;
   assert.doesNotThrow(()=>assertPackPersistenceAllowed(minimal));
-  assert.throws(()=>assertPackPersistenceAllowed({...minimal,entries:[{uid:"curseforge:123",provider:"curseforge",dependsOn:[]} as Pack["entries"][number]]}),/CurseForge data cannot be saved/);
+  assert.throws(()=>assertPackPersistenceAllowed({...minimal,entries:[{uid:"curseforge:123",provider:"curseforge",dependsOn:[]} as unknown as Pack["entries"][number]]}),/CurseForge data cannot be saved/);
   assert.throws(()=>assertPackPersistenceAllowed({...minimal,alternatives:{x:[{uid:"curseforge:123",name:"sample",why:"sample"}]}}),/CurseForge data cannot be saved/);
 });
+
