@@ -98,7 +98,7 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   const d = doc(m);
   // Map authors often say how well their map runs. Asked only about performance, that does not make it a performance mod.
   const perfOnly = c.parsed.groups.length > 0 && c.parsed.groups.every((g) => g.name === "performance");
-  if (perfOnly && (m.kind === "map" || d.tags.includes(" map ")) && !/\b(?:performance|fps|optimi[sz])/i.test(m.name)) {
+  if (perfOnly && (m.kind === "map" || d.tags.includes(" map ")) && !/performance|fps|optimi[sz]|\blag|stutter/i.test(m.name)) {
     r *= 0.6;
     warnings.push("a map that mentions performance, not a performance mod");
   }

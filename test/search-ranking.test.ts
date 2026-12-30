@@ -30,10 +30,17 @@ test("a boost that is not about performance keeps its own word", () => {
   assert.ok(parseRequest("health boost", null).groups.some((g) => g.name === "boost"));
 });
 
+test("a boost owned by another word stays, and a caller concept does not bring back the loose one", () => {
+  assert.ok(parseRequest("jump boost lag", null).groups.some((g) => g.name === "boost"));
+  assert.ok(!parseRequest("x", null, ["fps boost"]).groups[0]!.terms.some((t) => t.t === "boost"));
+});
+
 test("a map that says it runs well does not outrank a performance mod", () => {
   const got = rank("performance", [
     mod("Water Arena", "A new map that is very performance friendly.", ["Maps"]),
     mod("Frame Saver", "Improves performance in large fights.", ["Miscellaneous"]),
   ]);
   assert.ok(got.get("Frame Saver")!.total > got.get("Water Arena")!.total);
+  const fixes = rank("lag", [mod("Minimap Lag Fix", "Less lag.", ["Map"]), mod("MoreFPS", "Less lag.", ["Maps"])]);
+  for (const s of fixes.values()) assert.ok(!s.warnings.some((w) => w.startsWith("a map")));
 });

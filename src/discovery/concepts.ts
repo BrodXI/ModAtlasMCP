@@ -64,7 +64,13 @@ const PERFORMANCE_MODIFIERS = new Set("boost booster improve improvement increas
 const PERFORMANCE_WORDS = new Set("performance fps lag stutter framerate optimization optimisation".split(" ").map(stem));
 function performanceModifiers(text: string): Set<string> {
   const s = words(text).map(stem), out = new Set<string>();
-  s.forEach((w, i) => { if (PERFORMANCE_WORDS.has(w)) for (const n of [s[i - 1], s[i + 1]]) if (n && PERFORMANCE_MODIFIERS.has(n)) out.add(n); });
+  /** In "jump boost lag" the boost belongs to the jump. */
+  const owned = (i: number): boolean => { const w = s[i - 1]; return !!w && !isStop(w) && !PERFORMANCE_WORDS.has(w) && !PERFORMANCE_MODIFIERS.has(w); };
+  s.forEach((w, i) => {
+    if (!PERFORMANCE_WORDS.has(w)) return;
+    if (PERFORMANCE_MODIFIERS.has(s[i - 1]!) && !owned(i - 1)) out.add(s[i - 1]!);
+    if (PERFORMANCE_MODIFIERS.has(s[i + 1]!)) out.add(s[i + 1]!);
+  });
   return out;
 }
 
@@ -125,7 +131,8 @@ export function parseRequest(query: string, game: GameDef | null, concepts: read
     const parts = words(c).filter((w) => !isStop(w) && !vocab.has(stem(w)));
     if (!parts.length) continue;
     // The phrase is worth more than its loose words, which are kept so near-misses still surface.
-    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...(parts.length > 1 ? parts.map((p) => ({ ...term(p, 0.55), part: true })) : [])] });
+    const modifiers = performanceModifiers(c);
+    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...(parts.length > 1 ? parts.filter((p) => !modifiers.has(stem(p))).map((p) => ({ ...term(p, 0.55), part: true })) : [])] });
   }
   const s = stemmed(rest);
   // A query that is exactly one concept's name means that concept, not everything its words touch.

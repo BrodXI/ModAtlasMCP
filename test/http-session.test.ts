@@ -20,7 +20,7 @@ async function start(port = 0) {
   };
   const ping = async (session: string) => (await post({ jsonrpc: "2.0", id: 2, method: "ping" }, session)).status;
   const stop = () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); });
-  return { open, ping, stop, port: (server.address() as AddressInfo).port };
+  return { url, post, open, ping, stop, port: (server.address() as AddressInfo).port };
 }
 
 test("http: reconnecting without ending sessions never locks new clients out", async () => {
@@ -44,6 +44,21 @@ test("http: an idle session survives another client connecting", async (t) => {
     await s.open();
     assert.equal(await s.ping(first), 200);
   } finally { await s.stop(); }
+});
+
+test("http: a request that opens no session, and an open event stream, cost nobody their session", async () => {
+  const s = await start();
+  const stream = new AbortController();
+  try {
+    const ids: string[] = [];
+    for (let i = 0; i < 32; i++) ids.push(await s.open());
+    assert.equal((await s.post({ jsonrpc: "2.0", id: 3, method: "tools/list" })).status, 400);
+    assert.equal(await s.ping(ids[0]!), 200);
+    const events = await fetch(s.url, { headers: { authorization: `Bearer ${token}`, accept: "text/event-stream", "mcp-session-id": ids[1]! }, signal: stream.signal });
+    assert.equal(events.status, 200);
+    for (let i = 0; i < 32; i++) await s.open();
+    assert.equal(await s.ping(ids[1]!), 200);
+  } finally { stream.abort(); await s.stop(); }
 });
 
 test("http: after a server restart an old session gets 404 and a new one works", async () => {

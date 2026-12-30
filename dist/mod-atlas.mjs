@@ -38405,7 +38405,7 @@ function scoreMod(m, c) {
     subjectFit = Math.min(subjectFit, hit), f.sourceOnly?.test(m.summary) && (subjectFit *= 0.64, warnings.push("may be a framework rather than standalone gameplay")), hit === 1 && f.facet.every((t) => t.test(m.name)) && (r = Math.max(r, 0.99), subjectTitle = !0), hit === 1 ? (r = Math.max(r, 0.76), reasons.unshift(`listing describes ${f.label}`), f.strong && !f.strong.test([m.name, m.summary, m.body ?? "", ...m.tags].join(" ")) && (subjectFit = Math.min(subjectFit, 0.82), warnings.push("described as dark; pitch-black lighting is unconfirmed"))) : hit > 0 && warnings.push(`only partial evidence for ${f.label}`);
   }
   let d = doc(m);
-  c.parsed.groups.length > 0 && c.parsed.groups.every((g2) => g2.name === "performance") && (m.kind === "map" || d.tags.includes(" map ")) && !/\b(?:performance|fps|optimi[sz])/i.test(m.name) && (r *= 0.6, warnings.push("a map that mentions performance, not a performance mod"));
+  c.parsed.groups.length > 0 && c.parsed.groups.every((g2) => g2.name === "performance") && (m.kind === "map" || d.tags.includes(" map ")) && !/performance|fps|optimi[sz]|\blag|stutter/i.test(m.name) && (r *= 0.6, warnings.push("a map that mentions performance, not a performance mod"));
   let bad3 = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
   bad3 && (r *= 0.25, warnings.push(`mentions "${bad3.t}", which you asked to avoid (${bad3.why})`));
   let comp = null;
@@ -40804,9 +40804,12 @@ var C = {
   goofy: { on: "goofy|silly|meme|memes|joke|funny|comedic|comedy|cartoonish|cartoony", terms: "meme|memes|funny|goofy|silly|joke|lol|sus|among us|amogus|anime|vine boom|fart|dance|emote|fnaf|sonic|shrek|spongebob|skibidi|minion|peter griffin|freddy|pokemon|hatsune|miku|vtuber|hololive|gamer|bruh|cute|waifu|femboy" }
 }, PERFORMANCE_MODIFIERS = new Set("boost booster improve improvement increase gain higher more enhance fix reduce less".split(" ").map(stem)), PERFORMANCE_WORDS = new Set("performance fps lag stutter framerate optimization optimisation".split(" ").map(stem));
 function performanceModifiers(text3) {
-  let s = words(text3).map(stem), out = /* @__PURE__ */ new Set();
+  let s = words(text3).map(stem), out = /* @__PURE__ */ new Set(), owned = (i2) => {
+    let w = s[i2 - 1];
+    return !!w && !isStop(w) && !PERFORMANCE_WORDS.has(w) && !PERFORMANCE_MODIFIERS.has(w);
+  };
   return s.forEach((w, i2) => {
-    if (PERFORMANCE_WORDS.has(w)) for (let n of [s[i2 - 1], s[i2 + 1]]) n && PERFORMANCE_MODIFIERS.has(n) && out.add(n);
+    PERFORMANCE_WORDS.has(w) && (PERFORMANCE_MODIFIERS.has(s[i2 - 1]) && !owned(i2 - 1) && out.add(s[i2 - 1]), PERFORMANCE_MODIFIERS.has(s[i2 + 1]) && out.add(s[i2 + 1]));
   }), out;
 }
 var list4 = (s) => s.split("|"), term = (raw, w) => ({ raw, t: words(raw).map(stem).join(" "), w });
@@ -40833,7 +40836,8 @@ function parseRequest(query, game2, concepts = [], expand = !0) {
   for (let c of concepts) if (c.trim()) {
     let parts = words(c).filter((w) => !isStop(w) && !vocab.has(stem(w)));
     if (!parts.length) continue;
-    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...parts.length > 1 ? parts.map((p) => ({ ...term(p, 0.55), part: !0 })) : []] });
+    let modifiers2 = performanceModifiers(c);
+    groups.push({ name: c.trim(), source: "request", weight: 1, terms: [term(parts.join(" "), 1), ...parts.length > 1 ? parts.filter((p) => !modifiers2.has(stem(p))).map((p) => ({ ...term(p, 0.55), part: !0 })) : []] });
   }
   let s = stemmed(rest), only = Object.keys(C).find((n) => stemmed(n).trim() === s.trim());
   if (expand)
@@ -44026,7 +44030,12 @@ Apply with modpack actions "remove" and "add".`;
 // src/http.ts
 var same2 = (a, b) => timingSafeEqual(createHash6("sha256").update(a).digest(), createHash6("sha256").update(b).digest());
 function serveHttp(o) {
-  let sessions = /* @__PURE__ */ new Map(), local = ["127.0.0.1", "localhost", "[::1]", ...o.allowedHosts ?? []], authorised = (r) => {
+  let sessions = /* @__PURE__ */ new Map(), makeRoom = (keep) => {
+    for (; sessions.size > 32; ) {
+      let [k, v] = [...sessions].filter(([k2]) => k2 !== keep).sort((a, b) => Math.sign(a[1].busy) - Math.sign(b[1].busy) || a[1].at - b[1].at)[0];
+      sessions.delete(k), v.t.close();
+    }
+  }, local = ["127.0.0.1", "localhost", "[::1]", ...o.allowedHosts ?? []], authorised = (r) => {
     let h = r.headers.authorization ?? "";
     return h.startsWith("Bearer ") && same2(h.slice(7), o.token);
   }, srv = nodeServer((req, res) => {
@@ -44049,18 +44058,17 @@ function serveHttp(o) {
       let id3 = req.headers["mcp-session-id"], s = typeof id3 == "string" ? sessions.get(id3) : void 0;
       if (id3 && !s) return end(404, "unknown session");
       if (!s) {
-        for (; sessions.size >= 32; ) {
-          let [k, v] = [...sessions].reduce((a, b) => b[1].at < a[1].at ? b : a);
-          sessions.delete(k), v.t.close();
-        }
         let t = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomBytes7(18).toString("base64url"), onsessioninitialized: (sid) => {
-          sessions.set(sid, { t, at: Date.now() });
+          sessions.set(sid, s), makeRoom(sid);
         } });
         t.onclose = () => {
           t.sessionId && sessions.delete(t.sessionId);
-        }, await createServer2().connect(t), s = { t, at: Date.now() };
+        }, await createServer2().connect(t), s = { t, at: Date.now(), busy: 0 };
       }
-      s.at = Date.now(), await s.t.handleRequest(req, res);
+      let used = s;
+      used.at = Date.now(), used.busy++, res.once("close", () => {
+        used.busy--, used.at = Date.now();
+      }), await used.t.handleRequest(req, res);
     })().catch((e) => {
       res.headersSent ? res.end() : end(500, e.message);
     });
