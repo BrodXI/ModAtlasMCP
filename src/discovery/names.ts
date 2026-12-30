@@ -14,8 +14,8 @@ export const NAMED = 0.95;
 /** Words that mark a title as a translation of another mod. */
 const TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i;
 const ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i;
-/** "(RUS)", "[PL]": a language code set apart from the title. */
-const LANGUAGE_TAG = /[[(](?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)[\])]|\bRUS\b/i;
+/** "(RUS)", "[PL]", "-CHS-": a language code set apart from the title. */
+const LANGUAGE_TAG = /(?:[[(]|(?<=^|\s)-)(?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)(?:[\])]|-(?=\s|$))|\bRUS\b/i;
 const translated = (title: string): boolean => TRANSLATION.test(title) || LANGUAGE_TAG.test(title);
 /** "SuperBLT 64-bit Beta" is SuperBLT: the tail names a build, not a different mod. */
 const BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i;
@@ -48,8 +48,9 @@ export function matchName(m: Pick<ModRecord, "name" | "extra">, query: string): 
   if (compact(name) === q || (slug && compact(slug) === q)) return { score: 1, kind: "exact" };
   // A translation of the mod asked for is not that mod, however its title is punctuated.
   if (translated(name) && !translated(query) && compact(name).includes(q)) return { score: 0.77, kind: "extension" };
-  const tags = [...name.matchAll(/[[(【]([^\])】]+)[\])】]/g)].map((x) => x[1]!);
-  const bare = name.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\s+/g, " ").trim();
+  // "(SKSE64)" and "-CBBE-" are both a title naming its own short form.
+  const tags = [...name.matchAll(/[[(【]([^\])】]+)[\])】]|(?<=^|\s)-([A-Za-z0-9]{3,8})-(?=\s|$)/g)].map((x) => (x[1] ?? x[2])!);
+  const bare = name.replace(/[[(【][^\])】]*[\])】]|(?<=^|\s)-[A-Za-z0-9]{3,8}-(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
   if (bare && compact(bare) === q) return { score: 0.99, kind: "title" };
   // "Frostfall - Hypothermia Camping Survival" is what someone typing "frostfall" means.
   const head = bare.split(/\s+[-–—|+]\s+|:\s+/)[0]!;
@@ -65,7 +66,8 @@ export function matchName(m: Pick<ModRecord, "name" | "extra">, query: string): 
   const tagged = tags.some((t) => compact(t) === q), qw = words(query);
   // "Menyoo 2.0 (Enhanced & Legacy)": a version is not part of the name.
   if (compact(head.replace(/\s+(?:v\d+|v?\d+(?:\.\d+)+)\w*\s*$/i, "")) === q) return { score: 0.97, kind: "title" };
-  if (tagged && abbreviates(query, bare)) return { score: 0.98, kind: "acronym" };
+  // "SKSE" for the tag "SKSE64": the digits name the build.
+  if ((tagged || tags.some((t) => compact(t).replace(/(?:64|32)$/, "") === q)) && abbreviates(query, bare)) return { score: 0.98, kind: "acronym" };
   // Without the tag, initials prove little: the query has to look like an acronym and use up the whole title.
   if (/[A-Z].*[A-Z]/.test(query) && qw.length === 1 && abbreviates(query, bare, true)) return { score: 0.9, kind: "acronym" };
   const all = words(splitName(name).toLowerCase()), own = words(name);

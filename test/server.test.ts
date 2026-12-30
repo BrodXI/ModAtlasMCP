@@ -1,7 +1,7 @@
 import { home } from "./setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -11,6 +11,7 @@ import { createServer } from "../src/server.ts";
 import { serveHttp } from "../src/http.ts";
 import { serveUi } from "../src/ui.ts";
 import { clientStatus, configure, editConfig } from "../src/clients.ts";
+import { loadConfig, saveConfig } from "../src/config.ts";
 import { credentialSource, getCredential, removeCredential, setCredential } from "../src/credentials.ts";
 import { quote } from "../src/format.ts";
 import { startJob, waitJob } from "../src/jobs.ts";
@@ -130,3 +131,51 @@ test("setup page connects apps, refuses unknown ones, and Finish closes it", () 
   assert.equal((await post({ finish: true })).status, 200);
   await closed;
 }));
+test("installing again or updating leaves a disconnected app disconnected", () => withFakeHome(async (dir) => {
+  const cmd = { command: "node", args: ["m.mjs"] };
+  rmSync(dir, { recursive: true, force: true });
+  for (const d of [".cursor", join(".codeium", "windsurf")]) mkdirSync(join(dir, d), { recursive: true });
+  saveConfig({ disconnectedClients: undefined });
+  configure(cmd, null);
+  configure(null, null, "Cursor");
+  const log = configure(cmd, null);
+  assert.match(log.join("\n"), /Cursor: left disconnected/);
+  assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: false }, { name: "Windsurf", connected: true }]);
+  // Uninstall then install again: the choice is kept and the others come back.
+  configure(null, null);
+  configure(cmd, null);
+  assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: false }, { name: "Windsurf", connected: true }]);
+  configure(cmd, null, "Cursor");
+  assert.deepEqual(loadConfig().disconnectedClients, []);
+  configure(null, null, "Cursor");
+  configure(cmd, null, undefined, true);
+  assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: true }, { name: "Windsurf", connected: true }]);
+}));
+test("an app disconnected before choices were recorded is recognised on the first update", () => withFakeHome(async (dir) => {
+  const cmd = { command: "node", args: ["m.mjs"] }, cursor = join(dir, ".cursor", "mcp.json"), surf = join(dir, ".codeium", "windsurf", "mcp_config.json");
+  rmSync(dir, { recursive: true, force: true });
+  for (const f of [cursor, surf]) { mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, "{}"); editConfig(f, "mcpServers", cmd); }
+  editConfig(cursor, "mcpServers", null);
+  saveConfig({ disconnectedClients: undefined });
+  configure(cmd, null);
+  assert.deepEqual(loadConfig().disconnectedClients, ["Cursor"]);
+  assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: false }, { name: "Windsurf", connected: true }]);
+  // The first action after updating may be the setup page connecting one app.
+  editConfig(cursor, "mcpServers", null);
+  saveConfig({ disconnectedClients: undefined });
+  configure(cmd, null, "Windsurf");
+  assert.deepEqual(loadConfig().disconnectedClients, ["Cursor"]);
+  // With no app connected at all (after an uninstall) nothing is inferred.
+  editConfig(surf, "mcpServers", null);
+  saveConfig({ disconnectedClients: undefined });
+  configure(cmd, null);
+  assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: true }, { name: "Windsurf", connected: true }]);
+}));
+test("a config saved with a byte order mark is read, and an unreadable one is kept aside", () => {
+  const f = join(home, "config.json");
+  writeFileSync(f, '\ufeff{"allowNsfw":true}');
+  assert.equal(loadConfig().allowNsfw, true);
+  writeFileSync(f, "{ broken");
+  saveConfig({ disconnectedClients: [] });
+  assert.equal(readFileSync(`${f}.unreadable`, "utf8"), "{ broken");
+});

@@ -10,11 +10,16 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        node: [22]
+        include:
+          # Node 26 throws where older versions round a large SQLite row id, so it is tested too.
+          - { os: ubuntu-latest, node: 26 }
+          - { os: windows-latest, node: 26 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.node }}" }
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

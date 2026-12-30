@@ -213,3 +213,31 @@ test("a name Nexus buries under its add-ons is asked for again by endorsements",
     assert.equal(r.results[0]!.mod.name, "Alternate Start - Live Another Life");
   });
 });
+
+test("a title's own short form names it: SKSE64, and -CBBE- set off by dashes", () => {
+  const skse = matchListing({ name: "Skyrim Script Extender (SKSE64)", extra: {}, author: null }, "SKSE");
+  assert.equal(skse.kind, "acronym");
+  assert.ok(skse.score >= 0.95);
+  assert.ok(matchName({ name: "Caliente's Beautiful Bodies Enhancer -CBBE-", extra: {} }, "CBBE").score >= 0.95);
+  for (const code of ["CHS", "CHT", "JPN", "GER", "ESP"]) assert.ok(matchName({ name: `SkyUI -${code}-`, extra: {} }, "SkyUI").score < 0.95, code);
+  assert.ok(matchName({ name: "SSE Engine Fixes (skse64 plugin)", extra: {} }, "SKSE").score < 0.95);
+});
+
+test("an exact lookup asks Nexus for the letters inside a title when word search did not name the mod", async () => {
+  await withProvider("nexus", async (q) => q.nameContains ? [mod("nexus", "skyrim", "skyrimspecialedition/30379", "Skyrim Script Extender (SKSE64)", { downloads: 15_000_000 })] : [mod("nexus", "skyrim", "skyrimspecialedition/1", "SKSE - Safeguard", { downloads: 1000 })], async () => {
+    const r = await find("skyrim", "nexus", "SKSE");
+    assert.equal(r.results[0]?.mod.name, "Skyrim Script Extender (SKSE64)");
+  });
+});
+
+test("a BONELAB map request says mod.io was not searched", async () => {
+  const before = PROVIDERS.modio;
+  PROVIDERS.modio = { ...before, search: async () => { throw new ProviderError("auth", "needs a key"); } };
+  try {
+    await withProvider("thunderstore", async () => [], async () => {
+      const game = findGame("bonelab")!;
+      const r = await searchMods({ game: { ...game, ids: { modio: "bonelab", thunderstore: "bonelab" } }, providers: ["modio", "thunderstore"], query: "horror maps", mode: "niche" });
+      assert.ok(r.notes.some((n) => n.includes("mod.io")), JSON.stringify([r.notes, r.providers]));
+    });
+  } finally { PROVIDERS.modio = before; }
+});

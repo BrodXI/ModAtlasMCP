@@ -24,7 +24,7 @@ Needs Node 22.13 or newer.
     git clone https://github.com/BrodXI/ModAtlasMCP && cd ModAtlasMCP
     node dist/mod-atlas.mjs configure
 
-Update with `git pull`. Remove with `node dist/mod-atlas.mjs unconfigure`. These systems are covered by unit tests on Linux only.
+Update with `git pull`. Apps you disconnected on the setup page stay disconnected across installs and updates; `node dist/mod-atlas.mjs configure --all` reconnects them. Remove with `node dist/mod-atlas.mjs unconfigure`. These systems are covered by unit tests on Linux only.
 
 ## By hand
 

@@ -92,6 +92,8 @@ export interface ProviderQuery {
   classId?: string;
   platform?: string;
   providerSort?: string;
+  /** Exact lookup only: also match the text anywhere inside a title. */
+  nameContains?: boolean;
 }
 
 /** Filters a caller can request that only some providers are able to enforce. */

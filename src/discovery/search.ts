@@ -295,7 +295,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   // Nexus orders by text relevance, which can bury the mod everyone means under its own add-ons. Ask once by endorsements.
   if (o.mode === "exact" && !requestedFilters && run.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= 0.99)) {
     const signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
-    await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal })
+    await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", nameContains: true, gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal })
       .then((r) => { take(r); remember(r.filter(genericIndex)); }, () => undefined);
   }
   const ts = o.game.ids.thunderstore;
@@ -374,6 +374,9 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     }
   }
   if (!ranked.length && ctx.focus?.length) notes.push("No candidates describe the requested subject in the available listings.");
+  // Without this a map request answered by code mods reads as if no such map existed.
+  if (o.game.key === "bonelab" && /\b(?:maps?|levels?|avatars?|spawnables?)\b/i.test(o.query) && reports.some((r) => r.provider === "modio" && (r.status === "failed" || r.status === "skipped")))
+    notes.push("Most BONELAB maps, avatars and spawnables are on mod.io, which was not fully searched. A free mod.io API key (run mod-atlas ui) adds them.");
   const n = o.enrich ?? 0;
   if (n > 0 && ranked.length) {
     o.onProgress?.(`reading ${Math.min(n, ranked.length)} mod pages`);

@@ -23,6 +23,7 @@ const HELP = `Mod Atlas ${VERSION}
   mod-atlas setup [name]        store a provider key from the terminal
   mod-atlas key remove <name>   delete a stored key
   mod-atlas configure           add Mod Atlas and its skill to the AI clients on this computer
+                                (apps you disconnected stay that way; --all reconnects them)
   mod-atlas unconfigure         remove them again
   mod-atlas sync <game>         download a game's catalogue now
   mod-atlas doctor              check this installation and every provider
@@ -88,7 +89,7 @@ async function main(): Promise<void> {
       return;
     case "configure": case "unconfigure": {
       // Prefer the Node that is running now: the installer may have brought its own.
-      const l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir());
+      const l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir(), undefined, args.includes("--all"));
       console.log(l.join("\n") || "No supported AI client found. See docs/INSTALL.md for manual setup.");
       return;
     }

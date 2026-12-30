@@ -45,16 +45,16 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 
 // src/util/paths.ts
-import { homedir as homedir2 } from "node:os";
-import { join as join2 } from "node:path";
-import { mkdirSync as mkdirSync2 } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { mkdirSync } from "node:fs";
 function dataDir() {
-  let dir = process.env.MODATLAS_HOME ?? (process.platform === "win32" ? join2(process.env.LOCALAPPDATA ?? join2(homedir2(), "AppData", "Local"), "ModAtlas", "data") : process.platform === "darwin" ? join2(homedir2(), "Library", "Application Support", "ModAtlas") : join2(process.env.XDG_DATA_HOME ?? join2(homedir2(), ".local", "share"), "mod-atlas"));
-  return mkdirSync2(dir, { recursive: !0 }), dir;
+  let dir = process.env.MODATLAS_HOME ?? (process.platform === "win32" ? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "ModAtlas", "data") : process.platform === "darwin" ? join(homedir(), "Library", "Application Support", "ModAtlas") : join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "mod-atlas"));
+  return mkdirSync(dir, { recursive: !0 }), dir;
 }
 function subDir(name) {
-  let d = join2(dataDir(), name);
-  return mkdirSync2(d, { recursive: !0 }), d;
+  let d = join(dataDir(), name);
+  return mkdirSync(d, { recursive: !0 }), d;
 }
 var init_paths = __esm({
   "src/util/paths.ts"() {
@@ -64,9 +64,9 @@ var init_paths = __esm({
 
 // src/credentials.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { chmodSync, existsSync as existsSync2, readFileSync as readFileSync2, renameSync as renameSync2, rmSync as rmSync2, statSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { chmodSync, existsSync as existsSync3, readFileSync as readFileSync3, renameSync as renameSync3, rmSync as rmSync2, statSync, writeFileSync as writeFileSync3 } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { join as join3 } from "node:path";
+import { join as join4 } from "node:path";
 function stamp() {
   for (let ext of ["dpapi", "ref"]) {
     let file3 = path("modio", ext), st = statSync(file3, { throwIfNoEntry: !1, bigint: !0 });
@@ -77,7 +77,7 @@ function stamp() {
 function writePrivate(file3, value) {
   let tmp = file3 + "." + randomUUID();
   try {
-    writeFileSync2(tmp, value, { flag: "wx", mode: 384 }), renameSync2(tmp, file3);
+    writeFileSync3(tmp, value, { flag: "wx", mode: 384 }), renameSync3(tmp, file3);
   } finally {
     rmSync2(tmp, { force: !0 });
   }
@@ -93,12 +93,12 @@ function getCredential(id3) {
     mark !== modioStamp && (cache.delete(id3), modioStamp = mark);
   }
   if (cache.has(id3)) return cache.get(id3);
-  let v = read(id3);
+  let v = read2(id3);
   return cache.set(id3, v), v;
 }
-function read(id3) {
+function read2(id3) {
   try {
-    return existsSync2(path(id3, "dpapi")) ? Buffer.from(run("powershell.exe", [...PS, UNPROTECT], readFileSync2(path(id3, "dpapi"), "utf8")).trim(), "base64").toString("utf8") : id3 !== "modio" && existsSync2(path(id3, "plain")) ? readFileSync2(path(id3, "plain"), "utf8").trim() || null : existsSync2(path(id3, "ref")) ? process.platform === "darwin" ? run("security", ["find-generic-password", "-s", "mod-atlas", "-a", id3, "-w"]).trim() || null : run("secret-tool", ["lookup", "service", "mod-atlas", "account", id3]).trim() || null : null;
+    return existsSync3(path(id3, "dpapi")) ? Buffer.from(run("powershell.exe", [...PS, UNPROTECT], readFileSync3(path(id3, "dpapi"), "utf8")).trim(), "base64").toString("utf8") : id3 !== "modio" && existsSync3(path(id3, "plain")) ? readFileSync3(path(id3, "plain"), "utf8").trim() || null : existsSync3(path(id3, "ref")) ? process.platform === "darwin" ? run("security", ["find-generic-password", "-s", "mod-atlas", "-a", id3, "-w"]).trim() || null : run("secret-tool", ["lookup", "service", "mod-atlas", "account", id3]).trim() || null : null;
   } catch {
     return null;
   }
@@ -110,17 +110,17 @@ function setCredential(id3, value) {
     return writePrivate(path(id3, "dpapi"), run("powershell.exe", [...PS, PROTECT], Buffer.from(v, "utf8").toString("base64")).trim()), rmSync2(path(id3, "plain"), { force: !0 }), "Windows DPAPI (current user)";
   try {
     if (process.platform === "darwin" ? run("security", ["-i"], `add-generic-password -U -s mod-atlas -a ${id3} -w "${v.replace(/["\\]/g, "\\$&")}"
-`) : run("secret-tool", ["store", "--label=Mod Atlas", "service", "mod-atlas", "account", id3], v), writePrivate(path(id3, "ref"), randomUUID()), read(id3) === v)
+`) : run("secret-tool", ["store", "--label=Mod Atlas", "service", "mod-atlas", "account", id3], v), writePrivate(path(id3, "ref"), randomUUID()), read2(id3) === v)
       return rmSync2(path(id3, "plain"), { force: !0 }), process.platform === "darwin" ? "macOS Keychain" : "Secret Service";
     if (id3 === "modio") throw new Error("OS credential store did not confirm save");
     rmSync2(path(id3, "ref"), { force: !0 });
   } catch {
     if (id3 === "modio") throw new Error("mod.io requires an available OS credential store; use an environment variable for an ephemeral session");
   }
-  return rmSync2(path(id3, "ref"), { force: !0 }), writeFileSync2(path(id3, "plain"), v, { mode: 384 }), chmodSync(path(id3, "plain"), 384), "file (not encrypted, readable only by you)";
+  return rmSync2(path(id3, "ref"), { force: !0 }), writeFileSync3(path(id3, "plain"), v, { mode: 384 }), chmodSync(path(id3, "plain"), 384), "file (not encrypted, readable only by you)";
 }
 function removeCredential(id3) {
-  if (existsSync2(path(id3, "ref")))
+  if (existsSync3(path(id3, "ref")))
     try {
       process.platform === "darwin" ? run("security", ["delete-generic-password", "-s", "mod-atlas", "-a", id3]) : run("secret-tool", ["clear", "service", "mod-atlas", "account", id3]);
     } catch {
@@ -143,7 +143,7 @@ var CREDENTIALS, isCredentialId, path, run, PS, PROTECT, UNPROTECT, cache, modio
       nexus: { env: "NEXUS_API_KEY", label: "Nexus Mods API key", url: "https://www.nexusmods.com/users/myaccount?tab=api+access" },
       github: { env: "GITHUB_TOKEN", label: "GitHub token (raises rate limits)", url: "https://github.com/settings/tokens" },
       gitlab: { env: "GITLAB_TOKEN", label: "GitLab token", url: "https://gitlab.com/-/user_settings/personal_access_tokens" }
-    }, isCredentialId = (s) => Object.hasOwn(CREDENTIALS, s), path = (id3, ext) => join3(subDir("credentials"), `${id3}.${ext}`), run = (cmd2, args2, input2) => execFileSync2(cmd2, args2, { input: input2 ?? "", encoding: "utf8", stdio: ["pipe", "pipe", "ignore"], timeout: 15e3, windowsHide: !0 }), PS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"], PROTECT = "Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser'))", UNPROTECT = PROTECT.replace("::Protect(", "::Unprotect("), cache = /* @__PURE__ */ new Map(), modioStamp = "";
+    }, isCredentialId = (s) => Object.hasOwn(CREDENTIALS, s), path = (id3, ext) => join4(subDir("credentials"), `${id3}.${ext}`), run = (cmd2, args2, input2) => execFileSync2(cmd2, args2, { input: input2 ?? "", encoding: "utf8", stdio: ["pipe", "pipe", "ignore"], timeout: 15e3, windowsHide: !0 }), PS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"], PROTECT = "Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser'))", UNPROTECT = PROTECT.replace("::Protect(", "::Unprotect("), cache = /* @__PURE__ */ new Map(), modioStamp = "";
   }
 });
 
@@ -231,7 +231,7 @@ var STOP, ENT, INJECTION, looksLikeInjection, undouble, isStop, init_text = __es
 
 // src/db.ts
 import { createRequire } from "node:module";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 import { gzipSync, gunzipSync } from "node:zlib";
 var emit, Sqlite, SCHEMA, restrictedProvider, restrictedUid, noPersistKey, Store, typoReach, shared, store, init_db = __esm({
   "src/db.ts"() {
@@ -246,7 +246,7 @@ var emit, Sqlite, SCHEMA, restrictedProvider, restrictedUid, noPersistKey, Store
       db;
       #legacyRestricted = !1;
       #stmts = /* @__PURE__ */ new Map();
-      constructor(file3 = join4(dataDir(), "atlas.db")) {
+      constructor(file3 = join5(dataDir(), "atlas.db")) {
         this.db = new Sqlite(file3), this.db.exec("PRAGMA busy_timeout=8000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-8000; PRAGMA temp_store=MEMORY; PRAGMA foreign_keys=OFF;");
         let v = this.db.prepare("PRAGMA user_version").get().user_version;
         v !== 0 && v !== SCHEMA && this.db.exec("DROP TABLE IF EXISTS mods; DROP TABLE IF EXISTS mods_fts; DROP TABLE IF EXISTS names_tri; DROP TABLE IF EXISTS versions; DROP TABLE IF EXISTS http_cache; DROP TABLE IF EXISTS kv; DROP TABLE IF EXISTS mods_vocab;"), this.db.exec(`
@@ -982,10 +982,10 @@ async function cfSearch(a, ctx) {
     sortField: SORT[sortKey2],
     sortOrder: order,
     ...p
-  }, read3 = (s) => call("/mods/search?" + qs({ ...params, searchFilter: s }), ctx), r = await read3(text3), rows = list(r.data), broadened = !1;
+  }, read4 = (s) => call("/mods/search?" + qs({ ...params, searchFilter: s }), ctx), r = await read4(text3), rows = list(r.data), broadened = !1;
   if (match === "fuzzy" && !rows.length && text3 && text3.length >= 5 && !slug2 && !p.index) {
     let prefix = text3.slice(0, Math.min(5, Math.floor(text3.length / 2)));
-    r = await read3(prefix), rows = list(r.data), broadened = !0;
+    r = await read4(prefix), rows = list(r.data), broadened = !0;
   }
   let meta3 = next(r, p, rows.length), items2 = rows.map((raw) => modRecord(raw, null));
   if (items2.some((m) => m.extra.gameId !== gid || cls != null && m.extra.classId != null && m.extra.classId !== cls || slug2 != null && String(m.extra.slug).toLowerCase() !== slug2.toLowerCase())) return fail("CurseForge returned an unrelated game, class or slug");
@@ -1718,13 +1718,13 @@ function liveFile(p, platform) {
 function supportsFile(f, p, platform) {
   return platform ? liveFile(p, platform) === id(f.id) || list2(f.platforms).map(obj2).some((x2) => x2.platform === platform && x2.status === 1) : !0;
 }
-function makeModioApi(read3, changes = {}) {
+function makeModioApi(read4, changes = {}) {
   let checkGame = (g2) => {
     let gid = id(g2.id);
     return publicGame(g2) ? !0 : (changes.game?.(gid), !1);
-  }, publicModRow = (v, gid) => (id(v.game_id) !== gid && bad2("project game mismatch"), publicMod(v) ? !0 : (changes.project?.(gid + "/" + id(v.id)), !1)), revoked = (e) => e instanceof ProviderError && [403, 404, 410].includes(e.status ?? 0), paged = async (path2, p, ctx, platform) => page(await read3(path2, p, ctx, platform), Number(p._offset ?? 0), Number(p._limit ?? 25)), getGame = async (gid, ctx) => {
+  }, publicModRow = (v, gid) => (id(v.game_id) !== gid && bad2("project game mismatch"), publicMod(v) ? !0 : (changes.project?.(gid + "/" + id(v.id)), !1)), revoked = (e) => e instanceof ProviderError && [403, 404, 410].includes(e.status ?? 0), paged = async (path2, p, ctx, platform) => page(await read4(path2, p, ctx, platform), Number(p._offset ?? 0), Number(p._limit ?? 25)), getGame = async (gid, ctx) => {
     gid = id(gid);
-    let g2 = obj2(await read3("/games/" + gid, {}, ctx).catch((e) => {
+    let g2 = obj2(await read4("/games/" + gid, {}, ctx).catch((e) => {
       throw revoked(e) && changes.game?.(gid), e;
     }));
     if (id(g2.id) !== gid && bad2("game identity mismatch"), !checkGame(g2)) throw new ProviderError("unsupported", "mod.io game is not public or has not enabled third-party API access");
@@ -1744,7 +1744,7 @@ function makeModioApi(read3, changes = {}) {
     let byName = (await paged("/games", { _q: term2, _limit: 20 }, ctx)).rows.filter((g2) => checkGame(g2) && (norm(str2(g2.name)) === norm(term2) || norm(str2(g2.name_id)) === norm(term2)));
     return byName.length === 1 ? byName[0] : null;
   }, getProject = async (gid, mid, ctx, platform) => {
-    let row = obj2(await read3("/games/" + id(gid) + "/mods/" + id(mid), {}, ctx, platform).catch((e) => {
+    let row = obj2(await read4("/games/" + id(gid) + "/mods/" + id(mid), {}, ctx, platform).catch((e) => {
       throw revoked(e) && changes.project?.(gid + "/" + mid), e;
     }));
     if (id(row.id) !== mid && bad2("project identity mismatch"), !publicModRow(row, gid)) throw new ProviderError("not_found", "mod.io project not public");
@@ -1856,13 +1856,13 @@ function makeModioApi(read3, changes = {}) {
     if (view === "mod") return single(asMod(project, str2(g2.name_id)));
     if (view === "media") return single(media(project.media));
     if (view === "file") {
-      let fid = id(o.fileId), f = obj2(await read3(mp + "/files/" + fid, {}, ctx, plat));
+      let fid = id(o.fileId), f = obj2(await read4(mp + "/files/" + fid, {}, ctx, plat));
       if ((id(f.id) !== fid || id(f.mod_id) !== mid) && bad2("file identity mismatch"), !supportsFile(f, project, plat)) throw new ProviderError("unsupported", "No approved or live file evidence for this platform.");
       return single(fileSummary(f));
     }
     if (view === "files") return multi(mp + "/files", { _sort: "-date_added" }, (f) => (id(f.mod_id) !== mid && bad2("file identity mismatch"), fileSummary(f)), (f) => supportsFile(f, project, plat));
     if (view === "stats") {
-      let s = obj2(await read3(mp + "/stats", {}, ctx, plat));
+      let s = obj2(await read4(mp + "/stats", {}, ctx, plat));
       return id(s.mod_id) !== mid && bad2("stats identity mismatch"), single(stats(s));
     }
     if (view === "dependencies") return multi(mp + "/dependencies", { recursive: "false" }, (r) => dependency(r, gid), (r) => publicModRow(r, gid));
@@ -29851,30 +29851,55 @@ var StdioServerTransport = class {
 
 // src/clients.ts
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { copyFileSync as copyFileSync2, cpSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readdirSync, readFileSync as readFileSync2, renameSync as renameSync2, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname, join as join3 } from "node:path";
+
+// src/config.ts
+init_paths();
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join as join2 } from "node:path";
+var DEFAULTS = { disabledProviders: [], exclude: [], allowNsfw: !1, novelty: 0.35, weights: {}, embeddings: null, scanDirs: [] }, file2 = () => join2(dataDir(), "config.json"), read = () => JSON.parse(readFileSync(file2(), "utf8").replace(/^\ufeff/, ""));
+function loadConfig() {
+  try {
+    return { ...DEFAULTS, ...existsSync(file2()) ? read() : {} };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+function saveConfig(patch) {
+  let next2 = { ...loadConfig(), ...patch };
+  if (existsSync(file2())) try {
+    read();
+  } catch {
+    copyFileSync(file2(), `${file2()}.unreadable`);
+  }
+  let tmp = `${file2()}.${process.pid}.tmp`;
+  return writeFileSync(tmp, JSON.stringify(next2, null, 2)), renameSync(tmp, file2()), next2;
+}
+
+// src/clients.ts
 function clients() {
-  let h = homedir(), win = process.platform === "win32", mac3 = process.platform === "darwin", roaming = process.env.APPDATA ?? join(h, "AppData", "Roaming"), base = win ? roaming : mac3 ? join(h, "Library", "Application Support") : process.env.XDG_CONFIG_HOME ?? join(h, ".config"), c = (name, file3, key = "mcpServers", probe = dirname(file3)) => ({ name, file: file3, key, present: existsSync(probe) }), out = [c("Claude Desktop", join(base, "Claude", "claude_desktop_config.json")), c("Cursor", join(h, ".cursor", "mcp.json")), c("VS Code", join(base, "Code", "User", "mcp.json"), "servers"), c("Windsurf", join(h, ".codeium", "windsurf", "mcp_config.json"))];
+  let h = homedir2(), win = process.platform === "win32", mac3 = process.platform === "darwin", roaming = process.env.APPDATA ?? join3(h, "AppData", "Roaming"), base = win ? roaming : mac3 ? join3(h, "Library", "Application Support") : process.env.XDG_CONFIG_HOME ?? join3(h, ".config"), c = (name, file3, key = "mcpServers", probe = dirname(file3)) => ({ name, file: file3, key, present: existsSync2(probe) }), out = [c("Claude Desktop", join3(base, "Claude", "claude_desktop_config.json")), c("Cursor", join3(h, ".cursor", "mcp.json")), c("VS Code", join3(base, "Code", "User", "mcp.json"), "servers"), c("Windsurf", join3(h, ".codeium", "windsurf", "mcp_config.json"))];
   if (win) {
-    let pk = join(process.env.LOCALAPPDATA ?? join(h, "AppData", "Local"), "Packages");
+    let pk = join3(process.env.LOCALAPPDATA ?? join3(h, "AppData", "Local"), "Packages");
     try {
-      for (let d of readdirSync(pk)) /^Claude_/.test(d) && out.push(c("Claude Desktop (Store)", join(pk, d, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json")));
+      for (let d of readdirSync(pk)) /^Claude_/.test(d) && out.push(c("Claude Desktop (Store)", join3(pk, d, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json")));
     } catch {
     }
   }
   return out;
 }
 function editConfig(file3, key, cmd2) {
-  let raw = existsSync(file3) ? readFileSync(file3, "utf8").replace(/^\ufeff/, "") : "", j;
+  let raw = existsSync2(file3) ? readFileSync2(file3, "utf8").replace(/^\ufeff/, "") : "", j;
   try {
     j = raw.trim() ? JSON.parse(raw) : {};
   } catch {
     throw new Error(`${file3} is not plain JSON (it may contain comments); add the server by hand`);
   }
   let had = JSON.stringify(j[key]?.["mod-atlas"] ?? null);
-  return cmd2 ? (j[key] ??= {})["mod-atlas"] = { ...key === "servers" ? { type: "stdio" } : {}, ...cmd2 } : j[key] && delete j[key]["mod-atlas"], JSON.stringify(j[key]?.["mod-atlas"] ?? null) === had ? "unchanged" : (mkdirSync(dirname(file3), { recursive: !0 }), raw && !existsSync(`${file3}.before-mod-atlas`) && copyFileSync(file3, `${file3}.before-mod-atlas`), writeFileSync(`${file3}.tmp`, JSON.stringify(j, null, 2) + `
-`), renameSync(`${file3}.tmp`, file3), cmd2 ? had === "null" ? "added" : "updated" : "removed");
+  return cmd2 ? (j[key] ??= {})["mod-atlas"] = { ...key === "servers" ? { type: "stdio" } : {}, ...cmd2 } : j[key] && delete j[key]["mod-atlas"], JSON.stringify(j[key]?.["mod-atlas"] ?? null) === had ? "unchanged" : (mkdirSync2(dirname(file3), { recursive: !0 }), raw && !existsSync2(`${file3}.before-mod-atlas`) && copyFileSync2(file3, `${file3}.before-mod-atlas`), writeFileSync2(`${file3}.tmp`, JSON.stringify(j, null, 2) + `
+`), renameSync2(`${file3}.tmp`, file3), cmd2 ? had === "null" ? "added" : "updated" : "removed");
 }
 var claudeCli = (args2) => {
   try {
@@ -29885,7 +29910,7 @@ var claudeCli = (args2) => {
 };
 function hasEntry(file3, key) {
   try {
-    return !!JSON.parse(readFileSync(file3, "utf8").replace(/^\ufeff/, ""))[key]?.["mod-atlas"];
+    return !!JSON.parse(readFileSync2(file3, "utf8").replace(/^\ufeff/, ""))[key]?.["mod-atlas"];
   } catch {
     return !1;
   }
@@ -29894,27 +29919,42 @@ var CODE = "Claude Code";
 function clientStatus() {
   let out = /* @__PURE__ */ new Map();
   for (let c of clients()) if (c.present) {
-    let name = c.name.replace(" (Store)", "");
+    let name = appName(c);
     out.set(name, (out.get(name) ?? !1) || hasEntry(c.file, c.key));
   }
-  return claudeCli(["--version"]) && out.set(CODE, hasEntry(join(homedir(), ".claude.json"), "mcpServers")), [...out].map(([name, connected]) => ({ name, connected }));
+  return claudeCli(["--version"]) && out.set(CODE, hasEntry(join3(homedir2(), ".claude.json"), "mcpServers")), [...out].map(([name, connected]) => ({ name, connected }));
 }
-function configure(cmd2, skillSource, only) {
-  let log2 = [];
+var appName = (c) => c.name.replace(" (Store)", "");
+function disconnectedEarlier(status) {
+  if (!status.some((s) => s.connected)) return [];
+  let edited = new Set(clients().filter((c) => c.present && existsSync2(`${c.file}.before-mod-atlas`)).map(appName));
+  return status.filter((s) => !s.connected && edited.has(s.name)).map((s) => s.name);
+}
+function configure(cmd2, skillSource, only, all = !1) {
+  let log2 = [], saved = loadConfig().disconnectedClients, status = saved && !cmd2 ? [] : clientStatus(), off = new Set(saved ?? (cmd2 || only ? disconnectedEarlier(status) : []));
+  if (only)
+    cmd2 ? off.delete(only) : off.add(only);
+  else if (cmd2) {
+    all && off.clear();
+    for (let s of status) s.connected && off.delete(s.name);
+  }
+  (cmd2 || only) && saveConfig({ disconnectedClients: [...off] });
+  let skip = (name) => !!cmd2 && !only && off.has(name);
+  for (let name of new Set(status.map((s) => s.name))) skip(name) && log2.push(`${name}: left disconnected (connect it on the setup page, or run "mod-atlas configure --all")`);
   for (let c of clients())
-    if (!(!c.present || only && c.name.replace(" (Store)", "") !== only))
+    if (!(!c.present || only && appName(c) !== only || skip(appName(c))))
       try {
         log2.push(`${c.name}: ${editConfig(c.file, c.key, cmd2)}`);
       } catch (e) {
         log2.push(`${c.name}: skipped, ${e.message}`);
       }
-  if ((!only || only === CODE) && claudeCli(["--version"])) {
+  if ((!only || only === CODE) && !skip(CODE) && claudeCli(["--version"])) {
     claudeCli(["mcp", "remove", "--scope", "user", "mod-atlas"]);
     let q = (s) => process.platform === "win32" && /\s/.test(s) ? `"${s}"` : s;
     cmd2 ? log2.push(`Claude Code: ${claudeCli(["mcp", "add", "--scope", "user", "mod-atlas", "--", q(cmd2.command), ...cmd2.args.map(q)]) ? "added" : "could not be configured; see docs/INSTALL.md"}`) : log2.push("Claude Code: removed");
   }
-  let skill = join(homedir(), ".claude", "skills", "mod-atlas");
-  return cmd2 ? skillSource && existsSync(skillSource) && (mkdirSync(skill, { recursive: !0 }), cpSync(skillSource, skill, { recursive: !0 }), log2.push(`Skill: installed to ${skill}`)) : !only && existsSync(join(skill, "SKILL.md")) && (rmSync(skill, { recursive: !0, force: !0 }), log2.push("Skill: removed")), log2;
+  let skill = join3(homedir2(), ".claude", "skills", "mod-atlas");
+  return cmd2 ? skillSource && existsSync2(skillSource) && (mkdirSync2(skill, { recursive: !0 }), cpSync(skillSource, skill, { recursive: !0 }), log2.push(`Skill: installed to ${skill}`)) : !only && existsSync2(join3(skill, "SKILL.md")) && (rmSync(skill, { recursive: !0, force: !0 }), log2.push("Skill: removed")), log2;
 }
 
 // src/cli.ts
@@ -38203,7 +38243,7 @@ init_text();
 
 // src/discovery/names.ts
 init_text();
-var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i, ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i, LANGUAGE_TAG = /[[(](?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)[\])]|\bRUS\b/i, translated = (title) => TRANSLATION.test(title) || LANGUAGE_TAG.test(title), BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
+var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i, ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i, LANGUAGE_TAG = /(?:[[(]|(?<=^|\s)-)(?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)(?:[\])]|-(?=\s|$))|\bRUS\b/i, translated = (title) => TRANSLATION.test(title) || LANGUAGE_TAG.test(title), BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
 function abbreviates(tag2, title, whole = !1) {
   let t = compact(tag2), w = words(title.replace(/['’]s\b/g, "")).filter((x2) => !["the", "of", "and", "a"].includes(x2));
   if (t.length < 3 || w.length < 2 || t === w[0]) return !1;
@@ -38222,7 +38262,7 @@ function matchName(m, query) {
   let slug2 = typeof m.extra.slug == "string" ? m.extra.slug : null;
   if (compact(name) === q || slug2 && compact(slug2) === q) return { score: 1, kind: "exact" };
   if (translated(name) && !translated(query) && compact(name).includes(q)) return { score: 0.77, kind: "extension" };
-  let tags2 = [...name.matchAll(/[[(【]([^\])】]+)[\])】]/g)].map((x2) => x2[1]), bare2 = name.replace(/[[(【][^\])】]*[\])】]/g, " ").replace(/\s+/g, " ").trim();
+  let tags2 = [...name.matchAll(/[[(【]([^\])】]+)[\])】]|(?<=^|\s)-([A-Za-z0-9]{3,8})-(?=\s|$)/g)].map((x2) => x2[1] ?? x2[2]), bare2 = name.replace(/[[(【][^\])】]*[\])】]|(?<=^|\s)-[A-Za-z0-9]{3,8}-(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
   if (bare2 && compact(bare2) === q) return { score: 0.99, kind: "title" };
   let head = bare2.split(/\s+[-–—|+]\s+|:\s+/)[0], subtitled = head !== bare2 && compact(head) === q;
   if (subtitled && ADDON.test(bare2.slice(head.length)) && !ADDON.test(query)) return { score: 0.77, kind: "extension" };
@@ -38233,7 +38273,7 @@ function matchName(m, query) {
   if (BUILD_TAIL.test(bare2) && compact(bare2.replace(BUILD_TAIL, "")) === q) return { score: 0.97, kind: "title" };
   let tagged = tags2.some((t) => compact(t) === q), qw = words(query);
   if (compact(head.replace(/\s+(?:v\d+|v?\d+(?:\.\d+)+)\w*\s*$/i, "")) === q) return { score: 0.97, kind: "title" };
-  if (tagged && abbreviates(query, bare2)) return { score: 0.98, kind: "acronym" };
+  if ((tagged || tags2.some((t) => compact(t).replace(/(?:64|32)$/, "") === q)) && abbreviates(query, bare2)) return { score: 0.98, kind: "acronym" };
   if (/[A-Z].*[A-Z]/.test(query) && qw.length === 1 && abbreviates(query, bare2, !0)) return { score: 0.9, kind: "acronym" };
   let all = words(splitName(name).toLowerCase()), own2 = words(name), starts = qw.every((w, i2) => own2[i2] === w), rest = starts ? own2.slice(qw.length) : tagged ? words(name.replace(/[[\]()【】]/g, " ")).filter((w) => !qw.includes(w)) : null;
   if (rest?.length && rest.every((w) => FILLER.has(w)) && rest.some((w) => ROOT.has(w))) return { score: 0.96, kind: "framework" };
@@ -39190,23 +39230,6 @@ function verdict(items2, f, runtimeTested = !1) {
   if (runtimeTested) return { level: "runtime-tested", summary: "the exact set started successfully in an isolated run; gameplay was not tested" };
   let checked2 = items2.filter((i2) => i2.artifact || i2.version?.gameVersions.length || i2.version?.dependencies.length).length;
   return checked2 < items2.length * 0.6 ? { level: "unknown", summary: `no problem found, but only ${checked2} of ${items2.length} mods publish enough metadata to check` } : { level: "declared-compatible", summary: `no conflict in the metadata of ${checked2} of ${items2.length} mods; this is not a runtime test` };
-}
-
-// src/config.ts
-init_paths();
-import { existsSync as existsSync3, readFileSync as readFileSync3, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join5 } from "node:path";
-var DEFAULTS = { disabledProviders: [], exclude: [], allowNsfw: !1, novelty: 0.35, weights: {}, embeddings: null, scanDirs: [] }, file2 = () => join5(dataDir(), "config.json");
-function loadConfig() {
-  try {
-    return { ...DEFAULTS, ...existsSync3(file2()) ? JSON.parse(readFileSync3(file2(), "utf8")) : {} };
-  } catch {
-    return { ...DEFAULTS };
-  }
-}
-function saveConfig(patch) {
-  let next2 = { ...loadConfig(), ...patch }, tmp = `${file2()}.${process.pid}.tmp`;
-  return writeFileSync3(tmp, JSON.stringify(next2, null, 2)), renameSync3(tmp, file2()), next2;
 }
 
 // src/server.ts
@@ -40196,12 +40219,12 @@ var nexus = {
   inspect: inspect2,
   async search(q, game2, ctx) {
     let filter = (extra) => ({ gameDomainName: eq(game2.ids.nexus), status: eq("published"), ...q.category ? { categoryName: eq(q.category) } : {}, ...q.tags?.length ? { tag: q.tags.flatMap(eq) } : {}, ...extra }), sort2 = sortBy(q.providerSort, q.sort === "updated" ? "updatedAt" : q.sort === "downloads" ? "downloads" : "relevance"), count2 = Math.min(q.limit, 50), r = await gql(
-      `query($a:ModsFilter,$b:ModsFilter,$s:[ModsSort!],$c:Int,$o:Int){a:mods(filter:$a,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}} b:mods(filter:$b,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}}}`,
-      { a: filter({ nameStemmed: [{ value: q.text, op: "MATCHES" }] }), b: filter({ description: [{ value: q.text, op: "MATCHES" }] }), s: sort2, c: count2, o: ((q.page ?? 1) - 1) * count2 },
+      `query($a:ModsFilter,$b:ModsFilter,${q.nameContains ? "$n:ModsFilter," : ""}$s:[ModsSort!],$c:Int,$o:Int){${q.nameContains ? `c:mods(filter:$n,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}} ` : ""}a:mods(filter:$a,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}} b:mods(filter:$b,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}}}`,
+      { a: filter({ nameStemmed: [{ value: q.text, op: "MATCHES" }] }), b: filter({ description: [{ value: q.text, op: "MATCHES" }] }), ...q.nameContains ? { n: filter({ name: [{ value: q.text, op: "WILDCARD" }] }) } : {}, s: sort2, c: count2, o: ((q.page ?? 1) - 1) * count2 },
       18e5,
       ctx
     ), seen = /* @__PURE__ */ new Set();
-    return [...r.a.nodes, ...r.b.nodes].filter((n) => !seen.has(n.modId) && seen.add(n.modId)).map((n) => toRecord2(n, game2));
+    return [...r.a.nodes, ...r.b.nodes, ...r.c?.nodes ?? []].filter((n) => !seen.has(n.modId) && seen.add(n.modId)).map((n) => toRecord2(n, game2));
   },
   async get(id3, ctx) {
     let { domain: domain2, mod } = split4(id3), n = (await gql(
@@ -40974,7 +40997,7 @@ async function searchMods(o) {
       let c = correctWord(w, lexicon());
       c && c !== w && c !== stem(w) && (corrections[w] = c);
     }
-  let read3 = (q) => parseRequest(q, o.game, o.concepts ?? [], o.mode !== "exact"), parsed = read3(o.query), respelled = () => Object.keys(corrections).length ? read3(Object.entries(corrections).reduce((q, [w, c]) => q.replace(new RegExp(`\\b${w}\\b`, "gi"), c), o.query)) : null;
+  let read4 = (q) => parseRequest(q, o.game, o.concepts ?? [], o.mode !== "exact"), parsed = read4(o.query), respelled = () => Object.keys(corrections).length ? read4(Object.entries(corrections).reduce((q, [w, c]) => q.replace(new RegExp(`\\b${w}\\b`, "gi"), c), o.query)) : null;
   if (o.mode === "exact" && (parsed.text = words(o.query).filter((w) => !["mod", "the"].includes(w)).join(" ") || o.query), o.mode !== "exact" && /\b(?:alternative|replacement|successor)s?\b/i.test(o.query) && !o.concepts?.length) {
     let meta3 = /* @__PURE__ */ new Set(["active", "actively", "maintained", "discontinued", "abandoned", "recent", "recently", "updated", "maintain", "alternative", "alternatives", "replacement", "replacements", "successor", "successors", "current", "working", "outdated", "deprecated", "original"]);
     if (!words(parsed.text).some((word) => !isStop(word) && !meta3.has(word)))
@@ -41032,7 +41055,7 @@ async function searchMods(o) {
   }
   if (o.mode === "exact" && !requestedFilters && run3.some((p) => p.id === "nexus") && ![...found.values()].some((m) => m.provider === "nexus" && named(m).score >= 0.99)) {
     let signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
-    await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal }).then((r) => {
+    await PROVIDERS.nexus.search({ text: parsed.text, limit: 10, providerSort: "endorsements", nameContains: !0, gameVersion, loader, kinds: o.kinds ?? [...ALL_KINDS] }, o.game, { signal }).then((r) => {
       take(r), remember3(r.filter(genericIndex));
     }, () => {
     });
@@ -41075,7 +41098,7 @@ async function searchMods(o) {
       return missing.length < ctx.focus.length ? [{ ...r, score: { ...r.score, warnings: [`nothing in the listing about: ${missing.join(", ")}`, ...r.score.warnings] } }] : [];
     }), ranked.length && notes.push("No single listing covers every part of the request; these cover only some of it."));
   }
-  !ranked.length && ctx.focus?.length && notes.push("No candidates describe the requested subject in the available listings.");
+  !ranked.length && ctx.focus?.length && notes.push("No candidates describe the requested subject in the available listings."), o.game.key === "bonelab" && /\b(?:maps?|levels?|avatars?|spawnables?)\b/i.test(o.query) && reports.some((r) => r.provider === "modio" && (r.status === "failed" || r.status === "skipped")) && notes.push("Most BONELAB maps, avatars and spawnables are on mod.io, which was not fully searched. A free mod.io API key (run mod-atlas ui) adds them.");
   let n = o.enrich ?? 0;
   if (n > 0 && ranked.length) {
     o.onProgress?.(`reading ${Math.min(n, ranked.length)} mod pages`);
@@ -41687,7 +41710,7 @@ function diagnose(raw, installed = []) {
 // src/local/runtime.ts
 import { spawn } from "node:child_process";
 import { createHash as createHash5, randomBytes as randomBytes6 } from "node:crypto";
-import { copyFileSync as copyFileSync2, cpSync as cpSync2, existsSync as existsSync6, lstatSync, mkdirSync as mkdirSync3, readFileSync as readFileSync5, renameSync as renameSync4, rmSync as rmSync4, statSync as statSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { copyFileSync as copyFileSync3, cpSync as cpSync2, existsSync as existsSync6, lstatSync, mkdirSync as mkdirSync3, readFileSync as readFileSync5, renameSync as renameSync4, rmSync as rmSync4, statSync as statSync4, writeFileSync as writeFileSync4 } from "node:fs";
 import { basename as basename2, dirname as dirname2, isAbsolute, join as join8, relative, resolve as resolve2, sep } from "node:path";
 
 // node_modules/fflate/esm/index.mjs
@@ -42465,13 +42488,13 @@ async function details(uids, signal) {
   }), out;
 }
 async function resolveEntries(roots2, o) {
-  let newest = /* @__PURE__ */ new Map(), asked = new Set(roots2.map((r) => r.uid)), read3 = 0, sol = await solve(roots2, {
+  let newest = /* @__PURE__ */ new Map(), asked = new Set(roots2.map((r) => r.uid)), read4 = 0, sol = await solve(roots2, {
     // A large imported set is a deliberate selection, not a runaway catalogue.
     maxProjects: Math.max(512, roots2.length * 2),
     ...o.signal ? { signal: o.signal } : {},
     async candidates(uid) {
       let all = await versionsOf(uid, o.signal);
-      return all[0] && newest.set(uid, all[0].id), asked.add(uid), o.onProgress?.("reading requirements", ++read3, asked.size), usableVersions(all, o.gameVersion ?? null, o.loader ?? null);
+      return all[0] && newest.set(uid, all[0].id), asked.add(uid), o.onProgress?.("reading requirements", ++read4, asked.size), usableVersions(all, o.gameVersion ?? null, o.loader ?? null);
     }
   }), mods = await details([...sol.chosen.keys()], o.signal), byRoot = new Map(roots2.map((r) => [r.uid, r])), deps = (u) => sol.chosen.get(u).dependencies.filter((d) => d.kind === "required" && d.uid && sol.chosen.has(d.uid)).map((d) => d.uid), tier = (u) => byRoot.get(u)?.role === "base" ? 0 : mods.get(u)?.kind === "library" ? 1 : mods.get(u)?.kind === "map" ? 3 : 2;
   return { entries: loadOrder([...sol.chosen.keys()].sort((a, b) => tier(a) - tier(b) || a.localeCompare(b)), deps).map((uid) => {
@@ -42808,7 +42831,7 @@ async function testPack(p, o) {
   if (p.game === "minecraft") {
     if (p.loader !== "fabric") return cannot(`automatic server tests exist for Fabric only; this pack uses ${p.loader}`);
     let lv = p.loaderVersion ?? await latestLoader("fabric", p.gameVersion), inst = (await getJson("https://meta.fabricmc.net/v2/versions/installer", { ttl: 864e5 })).find((x2) => x2.stable).version, jar = join8(subDir("downloads"), `fabric-server-${p.gameVersion}-${lv}-${inst}.jar`);
-    existsSync6(jar) || writeFileSync4(jar, await readCapped(await rawFetch(`https://meta.fabricmc.net/v2/versions/loader/${p.gameVersion}/${lv}/${inst}/server/jar`, { timeout: 6e4 }), 2e7)), copyFileSync2(jar, join8(dir, "fabric-server.jar"));
+    existsSync6(jar) || writeFileSync4(jar, await readCapped(await rawFetch(`https://meta.fabricmc.net/v2/versions/loader/${p.gameVersion}/${lv}/${inst}/server/jar`, { timeout: 6e4 }), 2e7)), copyFileSync3(jar, join8(dir, "fabric-server.jar"));
     let shared2 = join8(subDir("downloads"), `server-cache-${p.gameVersion}-${lv}`);
     for (let d of [".fabric", "libraries", "versions"]) existsSync6(join8(shared2, d)) && cpSync2(join8(shared2, d), join8(dir, d), { recursive: !0 });
     writeFileSync4(join8(dir, "server.properties"), `server-port=${2e4 + Math.floor(Math.random() * 2e4)}
@@ -42897,16 +42920,16 @@ async function installPack(p, target, o) {
     if (existsSync6(t)) {
       if (/(^|\/)config\//.test(rel)) continue;
       let b = join8(saved, rel);
-      mkdirSync3(dirname2(b), { recursive: !0 }), copyFileSync2(t, b), receipt.replaced.push(rel);
+      mkdirSync3(dirname2(b), { recursive: !0 }), copyFileSync3(t, b), receipt.replaced.push(rel);
     } else receipt.added.push(rel);
-    save(), mkdirSync3(dirname2(t), { recursive: !0 }), copyFileSync2(join8(stage, rel), `${t}.atlas-tmp`), renameSync4(`${t}.atlas-tmp`, t);
+    save(), mkdirSync3(dirname2(t), { recursive: !0 }), copyFileSync3(join8(stage, rel), `${t}.atlas-tmp`), renameSync4(`${t}.atlas-tmp`, t);
   }
   return rmSync4(stage, { recursive: !0, force: !0 }), receipt;
 }
 function rollback(id3) {
   if (!/^install_[a-z0-9]+$/.test(id3)) throw new Error("not an install id");
   let base = join8(subDir("backups"), id3), r = JSON.parse(readFileSync5(join8(base, "receipt.json"), "utf8"));
-  for (let rel of r.replaced) copyFileSync2(join8(base, "saved", rel), inside(r.target, rel));
+  for (let rel of r.replaced) copyFileSync3(join8(base, "saved", rel), inside(r.target, rel));
   for (let rel of r.added) rmSync4(inside(r.target, rel), { force: !0 });
   return r;
 }
@@ -43222,7 +43245,7 @@ function parseProfile(zip) {
   });
   return { name: typeof y.profileName == "string" ? y.profileName.slice(0, 80) : "Imported profile", community: typeof y.community == "string" ? y.community : null, mods };
 }
-async function read2(rest, signal) {
+async function read3(rest, signal) {
   if (CODE2.test(rest)) {
     let r = await getText(`${BASE}/api/experimental/legacyprofile/get/${rest}/`, { ttl: 0, maxBytes: 2e7, ...signal ? { signal } : {} });
     if (!r.text.startsWith("#r2modman")) throw new Error("that code does not hold a mod manager profile");
@@ -43238,7 +43261,7 @@ function guessGame(p) {
   return best.g;
 }
 async function run2(source, o) {
-  let { community: named, rest } = split5(source), profile2 = parseProfile(await read2(rest, o.signal)), community = named ?? profile2.community, game2 = community ? findGame(community) : guessGame(profile2);
+  let { community: named, rest } = split5(source), profile2 = parseProfile(await read3(rest, o.signal)), community = named ?? profile2.community, game2 = community ? findGame(community) : guessGame(profile2);
   if (!game2?.ids.thunderstore) throw new ProviderError("unsupported", `${community} is not a Thunderstore game`);
   let c = game2.ids.thunderstore;
   o.onProgress?.("reading the catalogue"), await syncCatalogue(game2, o.signal ? { signal: o.signal } : {});
@@ -43322,12 +43345,12 @@ var patience = { pauseMs: 65e3, rounds: 3, longestMs: 12e4 }, pause = (ms, signa
   }, ms);
   signal?.addEventListener("abort", stop, { once: !0 });
 });
-async function complete(read3, gaps, note, signal) {
+async function complete(read4, gaps, note, signal) {
   let best = null;
   for (let round = 0, stalled = 0; ; round++) {
     round && !best && stalled++;
     try {
-      let r = await read3(), left = gaps(r);
+      let r = await read4(), left = gaps(r);
       if (stalled = !best || left < best.left ? 0 : stalled + 1, best = { r, left }, !left || stalled >= 2 || round >= patience.rounds) return r;
       note(`${left} unread`);
     } catch (e) {
@@ -44243,6 +44266,7 @@ var HELP = `Mod Atlas ${VERSION}
   mod-atlas setup [name]        store a provider key from the terminal
   mod-atlas key remove <name>   delete a stored key
   mod-atlas configure           add Mod Atlas and its skill to the AI clients on this computer
+                                (apps you disconnected stay that way; --all reconnects them)
   mod-atlas unconfigure         remove them again
   mod-atlas sync <game>         download a game's catalogue now
   mod-atlas doctor              check this installation and every provider
@@ -44325,7 +44349,7 @@ Press Finish on the page, or Ctrl+C here, when you are done.`), args.includes("-
       return;
     case "configure":
     case "unconfigure": {
-      let l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir());
+      let l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir(), void 0, args.includes("--all"));
       console.log(l.join(`
 `) || "No supported AI client found. See docs/INSTALL.md for manual setup.");
       return;

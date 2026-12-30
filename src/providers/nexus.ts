@@ -170,12 +170,13 @@ export const nexus: Provider = {
     const filter = (extra: object): object => ({ gameDomainName: eq(game.ids.nexus!), status: eq("published"), ...(q.category ? { categoryName: eq(q.category) } : {}), ...(q.tags?.length ? { tag: q.tags.flatMap(eq) } : {}), ...extra });
     const sort = sortBy(q.providerSort, q.sort === "updated" ? "updatedAt" : q.sort === "downloads" ? "downloads" : "relevance");
     const count = Math.min(q.limit, 50);
-    // Names and descriptions are separate filters on Nexus; one round trip asks both.
-    const r = await gql<{ a: { nodes: Node[] }; b: { nodes: Node[] } }>(
-      `query($a:ModsFilter,$b:ModsFilter,$s:[ModsSort!],$c:Int,$o:Int){a:mods(filter:$a,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}} b:mods(filter:$b,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}}}`,
-      { a: filter({ nameStemmed: [{ value: q.text, op: "MATCHES" }] }), b: filter({ description: [{ value: q.text, op: "MATCHES" }] }), s: sort, c: count, o: ((q.page ?? 1) - 1) * count }, 1800_000, ctx);
+    // Names and descriptions are separate filters on Nexus; one round trip asks both. A name lookup also asks for the
+    // letters anywhere in a title: word search cannot see "SKSE" in "Skyrim Script Extender (SKSE64)".
+    const r = await gql<{ a: { nodes: Node[] }; b: { nodes: Node[] }; c?: { nodes: Node[] } }>(
+      `query($a:ModsFilter,$b:ModsFilter,${q.nameContains ? "$n:ModsFilter," : ""}$s:[ModsSort!],$c:Int,$o:Int){${q.nameContains ? `c:mods(filter:$n,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}} ` : ""}a:mods(filter:$a,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}} b:mods(filter:$b,sort:$s,count:$c,offset:$o){nodes{${FIELDS}}}}`,
+      { a: filter({ nameStemmed: [{ value: q.text, op: "MATCHES" }] }), b: filter({ description: [{ value: q.text, op: "MATCHES" }] }), ...(q.nameContains ? { n: filter({ name: [{ value: q.text, op: "WILDCARD" }] }) } : {}), s: sort, c: count, o: ((q.page ?? 1) - 1) * count }, 1800_000, ctx);
     const seen = new Set<number>();
-    return [...r.a.nodes, ...r.b.nodes].filter((n) => !seen.has(n.modId) && seen.add(n.modId)).map((n) => toRecord(n, game));
+    return [...r.a.nodes, ...r.b.nodes, ...(r.c?.nodes ?? [])].filter((n) => !seen.has(n.modId) && seen.add(n.modId)).map((n) => toRecord(n, game));
   },
   async get(id, ctx) {
     const { domain, mod } = split(id);
