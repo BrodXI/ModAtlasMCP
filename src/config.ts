@@ -16,6 +16,8 @@ export interface Config {
   embeddings: { url: string; model: string } | null;
   /** Extra directories to scan for installed mods. */
   scanDirs: string[];
+  /** AI apps the user disconnected, by name. Installing and updating leave them alone. Unset until first recorded. */
+  disconnectedClients?: string[];
 }
 const DEFAULTS: Config = { disabledProviders: [], exclude: [], allowNsfw: false, novelty: 0.35, weights: {}, embeddings: null, scanDirs: [] };
 const file = (): string => join(dataDir(), "config.json");

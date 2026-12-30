@@ -45,3 +45,14 @@ test("a Vortex deployment links its mods to their Nexus pages", async () => {
   const r = await scan(dir);
   assert.equal(r.mods[0]!.uid, "nexus:skyrimspecialedition/12604");
 });
+
+test("a name lookup filters titles by the letters, not by description", async (t) => {
+  const real = globalThis.fetch;
+  const sent: string[] = [];
+  globalThis.fetch = (async (_u: unknown, o?: RequestInit) => { sent.push(String(o?.body)); return new Response(JSON.stringify({ data: { a: { nodes: [] }, b: { nodes: [] } } }), { headers: { "content-type": "application/json" } }); }) as typeof fetch;
+  t.after(() => { globalThis.fetch = real; resetHosts(); });
+  await nexus.search({ text: "CBBE", limit: 5, nameContains: true }, findGame("skyrim")!, {});
+  const b = (JSON.parse(sent[0]!) as { variables: { b: Record<string, unknown> } }).variables.b;
+  assert.deepEqual(b.name, [{ value: "CBBE", op: "WILDCARD" }]);
+  assert.equal(b.description, undefined);
+});
