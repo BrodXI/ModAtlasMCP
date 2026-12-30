@@ -141,7 +141,7 @@ var CREDENTIALS, isCredentialId, path, run, PS, PROTECT, UNPROTECT, cache, modio
       modio: { env: "MODIO_API_KEY", label: "mod.io API key or OAuth token", url: "https://mod.io/me/access" },
       steam: { env: "STEAM_API_KEY", label: "Steam Web API key", url: "https://steamcommunity.com/dev/apikey" },
       nexus: { env: "NEXUS_API_KEY", label: "Nexus Mods API key", url: "https://www.nexusmods.com/users/myaccount?tab=api+access" },
-      github: { env: "GITHUB_TOKEN", label: "GitHub token (raises rate limits)", url: "https://github.com/settings/tokens" },
+      github: { env: "GITHUB_TOKEN", label: "GitHub token (raises rate limits)", url: "https://github.com/settings/personal-access-tokens/new" },
       gitlab: { env: "GITLAB_TOKEN", label: "GitLab token", url: "https://gitlab.com/-/user_settings/personal_access_tokens" }
     }, isCredentialId = (s) => Object.hasOwn(CREDENTIALS, s), path = (id3, ext) => join4(subDir("credentials"), `${id3}.${ext}`), run = (cmd2, args2, input2) => execFileSync2(cmd2, args2, { input: input2 ?? "", encoding: "utf8", stdio: ["pipe", "pipe", "ignore"], timeout: 15e3, windowsHide: !0 }), PS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"], PROTECT = "Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser'))", UNPROTECT = PROTECT.replace("::Protect(", "::Unprotect("), cache = /* @__PURE__ */ new Map(), modioStamp = "";
   }
@@ -44062,8 +44062,57 @@ function serveHttp(o) {
 import { randomBytes as randomBytes8, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import { createServer as createServer3 } from "node:http";
 init_credentials();
+
+// src/key-check.ts
+init_credentials();
 init_curseforge();
 init_modio_auth();
+init_types();
+init_http();
+var NAMES = { curseforge: "CurseForge", modio: "mod.io", steam: "Steam", nexus: "Nexus Mods", github: "GitHub", gitlab: "GitLab" }, PROBES = {
+  // Steam answers 403, not 401, to a key it does not know.
+  steam: { url: "https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/?appid=108600&numperpage=1", header: (k) => ({ "x-webapi-key": k }), rejects: [401, 403] },
+  nexus: { url: "https://api.nexusmods.com/v1/users/validate.json", header: (k) => ({ apikey: k, "application-name": "ModAtlas", "application-version": "0.1.0" }), rejects: [401] },
+  github: { url: "https://api.github.com/user", header: (k) => ({ authorization: `Bearer ${k}` }), rejects: [401] },
+  gitlab: { url: "https://gitlab.com/api/v4/personal_access_tokens/self", header: (k) => ({ "private-token": k }), rejects: [401] }
+};
+async function checkKey(id3, signal = AbortSignal.timeout(15e3)) {
+  let name = NAMES[id3], works = { state: "works", message: `${name} accepted the key. It works.` }, rejected = { state: "rejected", message: `${name} rejected this key. Copy the whole key again and save it.` }, unknown2 = (why) => ({ state: "unknown", message: `Could not check the key with ${name}: ${why}. It is saved; try Check key later.` });
+  try {
+    let key = getCredential(id3);
+    if (!key) return { state: "unknown", message: `No ${name} key is saved.` };
+    if (id3 === "curseforge") return (await validateCurseforgeCredential({ signal })).status === "valid" ? works : rejected;
+    if (id3 === "modio")
+      return await validateConfiguredModio(signal), works;
+    let p = PROBES[id3];
+    return await (await rawFetch(p.url, { private: !0, headers: p.header(key), retries: 0, signal })).body?.cancel().catch(() => {
+    }), works;
+  } catch (e) {
+    let err2 = e instanceof ProviderError ? e : null;
+    return err2?.kind === "auth" && (id3 === "curseforge" || id3 === "modio" ? !/rate limit/i.test(err2.message) : PROBES[id3].rejects.includes(err2.status ?? 0) && !/rate limit/i.test(err2.message)) ? rejected : unknown2(err2?.kind === "rate_limit" ? "the site is limiting requests" : err2?.kind === "timeout" || err2?.kind === "down" ? "no connection to the site" : "the site gave an unexpected answer");
+  }
+}
+
+// src/util/app.ts
+import { execFile, spawn as spawn2 } from "node:child_process";
+import { existsSync as existsSync8 } from "node:fs";
+import { basename as basename3, dirname as dirname3, join as join10 } from "node:path";
+import { isSea } from "node:sea";
+var APP_EXE = "Mod Atlas.exe", CLI_EXE = "mod-atlas.exe", packaged = () => isSea(), isApp = (exe = process.execPath) => basename3(exe).toLowerCase() === APP_EXE.toLowerCase();
+function serverCommand(script, exe = process.execPath, sea = packaged()) {
+  return sea ? { command: isApp(exe) ? join10(dirname3(exe), CLI_EXE) : exe, args: [] } : { command: exe, args: [script] };
+}
+var appRoot = (script, exe = process.execPath, sea = packaged()) => sea ? dirname3(exe) : dirname3(dirname3(script)), edge = () => [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].flatMap((d) => d ? [join10(d, "Microsoft", "Edge", "Application", "msedge.exe")] : []).find((p) => existsSync8(p));
+function openPage(url3, ownWindow) {
+  let browser = ownWindow && process.platform === "win32" ? edge() : void 0;
+  if (browser) {
+    spawn2(browser, [`--app=${url3}`, "--window-size=900,820"], { detached: !0, stdio: "ignore" }).on("error", () => openPage(url3, !1)).unref();
+    return;
+  }
+  let [cmd2, args2] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url3]] : [process.platform === "darwin" ? "open" : "xdg-open", [url3]];
+  execFile(cmd2, args2, () => {
+  });
+}
 
 // src/ui-page.ts
 var STYLE = `
@@ -44089,6 +44138,7 @@ h1{font-size:26px;font-weight:650;letter-spacing:-.02em}
 .pill{font-size:12px;border:1px solid var(--edge);border-radius:99px;padding:2px 10px;color:var(--dim);white-space:nowrap}
 .pill.ok{color:var(--ok);border-color:#2c4a39}
 .pill.warn{color:var(--warn);border-color:#4a3f27}
+.pill.bad{color:var(--bad)}
 button,input,textarea{font:inherit;color:inherit}
 button,.btn{cursor:pointer;border:1px solid var(--edge);background:var(--raise);border-radius:9px;padding:8px 16px;font-weight:550;white-space:nowrap}
 button:hover,.btn:hover{border-color:#55555d}
@@ -44105,6 +44155,7 @@ details>summary{cursor:pointer;color:var(--dim);font-size:13px;list-style:none;p
 details>summary::before{content:"+ "}
 details[open]>summary::before{content:"- "}
 .more{padding:14px 18px;display:grid;gap:10px}
+.more ol{padding-left:20px;display:grid;gap:6px;font-size:14px}
 .more form{display:flex;gap:8px;flex-wrap:wrap}
 input[type=password],textarea{background:var(--bg);border:1px solid var(--edge);border-radius:9px;padding:9px 12px;flex:1;min-width:200px;width:100%}
 textarea{min-height:96px;resize:vertical}
@@ -44149,6 +44200,13 @@ main{padding:28px 16px 110px}
 const $=i=>document.getElementById(i);
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c.filter(Boolean));return e};
 const NOTES={thunderstore:'Lethal Company, Valheim, R.E.P.O., BONELAB',modrinth:'Minecraft',curseforge:'Without a key, only lookups of known projects',modio:'BONELAB and more. Needs a key for the full catalog',nexus:'Skyrim, Fallout and most PC games',steam:'Workshop. A key makes search faster and steadier',github:'A token raises the rate limit',gitlab:'A token raises the rate limit',gamebanana:'Source games, fighting games and more',modworkshop:'PAYDAY and heist games',moddb:'Partial: front listing pages only',gta5mods:'GTA V. Partial: popular and recent mods'};
+const STEPS={
+curseforge:['Look for "API keys". If a key is already shown, copy it.','If CurseForge asks you to apply first, fill in its form and accept the API terms. They review each request and email the key, so this can take a while.'],
+modio:['On the access page, find the API key section and accept the API terms if asked.','Create a key (you can name it Mod Atlas), then copy the API key. Read access is enough.'],
+steam:['Steam only gives keys to accounts that have spent at least 5 US dollars in the store.','Under "Domain Name" type localhost, tick the box to agree to the terms, and press Register.','If Steam asks, confirm in the Steam app on your phone. Then copy the line that starts with "Key:".'],
+nexus:['On the API Access page, scroll down to "Personal API Key".','If no key is shown, press the button to request one. Then copy it.'],
+github:['Give the token a name such as Mod Atlas and pick an expiry date.','Under "Repository access" leave the public, read-only choice selected. Add no permissions.','Press "Generate token" and copy it now. GitHub shows it only once.'],
+gitlab:['Press "Generate token" (choose "Legacy token" if asked). Name it Mod Atlas and pick an expiry date.','Tick only "read_api", then create the token.','Copy it now. GitLab shows it only once.']};
 let S,step=0,timer;const opened=new Set(),inApp=new URLSearchParams(location.search).has('app');
 function say(t,bad){const m=$('msg');m.textContent=t;m.className=bad?'bad':'';clearTimeout(timer);if(t)timer=setTimeout(()=>m.textContent='',bad?9000:5000)}
 const api=async(m,b)=>{const r=await fetch('api'+location.search,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
@@ -44156,15 +44214,19 @@ async function act(b,btn){if(btn)btn.disabled=true;try{say((await api('POST',b))
 function apps(){const c=S.clients||[];if(!c.length)return[el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:'No supported AI app found'}),el('div',{className:'sub',textContent:'Install Claude, Cursor, VS Code or Windsurf, then reload this page. Manual steps are in docs/INSTALL.md.'}))))];
 return[el('div',{className:'card'},...c.map(a=>{const b=el('button',{textContent:a.connected?'Disconnect':'Connect',className:a.connected?'quiet':'main'});b.onclick=()=>act({client:a.name,connect:!a.connected},b);return el('div',{className:'row'},el('div',{className:'grow name',textContent:a.name}),el('span',{className:a.connected?'pill ok':'pill',textContent:a.connected?'Connected':'Not connected'}),b)}))]}
 function site(p){const box=el('input',{type:'checkbox',className:'sw',checked:!p.disabled,ariaLabel:'Use '+p.label});box.onchange=()=>act({toggle:p.id,on:box.checked});
-const has=p.source&&p.source!=='missing';const label=p.disabled?'Off':has?'Key added':!p.ready?'Needs a key':p.id==='curseforge'||p.id==='modio'?'Limited':'Ready';
-const card=el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:p.label}),el('div',{className:'sub',textContent:NOTES[p.id]||''})),el('span',{className:p.disabled?'pill':label==='Needs a key'||label==='Limited'?'pill warn':'pill ok',textContent:label}),box));
+const has=p.source&&p.source!=='missing';const label=p.disabled?'Off':has?(p.check==='works'?'Key works':p.check==='rejected'?'Key rejected':'Key not checked'):!p.ready?'Needs a key':p.id==='curseforge'||p.id==='modio'?'Limited':'Ready';
+const card=el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:p.label}),el('div',{className:'sub',textContent:NOTES[p.id]||''})),el('span',{className:p.disabled?'pill':label==='Key rejected'?'pill bad':label==='Needs a key'||label==='Limited'||label==='Key not checked'?'pill warn':'pill ok',textContent:label}),box));
 if(!p.credential)return card;
 const i=el('input',{type:'password',autocomplete:'off',placeholder:p.credLabel,ariaLabel:p.credLabel});const f=el('form',{},i,el('button',{textContent:'Save key',className:'main'}));
 f.onsubmit=async e=>{e.preventDefault();if(!i.value.trim())return say('Paste a key first.',true);await act({credential:p.credential,value:i.value},f.querySelector('button'))};
-if(has&&p.checkable){const t=el('button',{type:'button',textContent:'Check key'});t.onclick=()=>act({check:p.id},t);f.append(t)}
+if(has){const t=el('button',{type:'button',textContent:'Check key'});t.onclick=()=>act({check:p.id},t);f.append(t)}
 if(p.source==='stored'){const r=el('button',{type:'button',textContent:'Remove',className:'quiet'});r.onclick=()=>act({credential:p.credential,value:null},r);f.append(r)}
-const d=el('details',{open:opened.has(p.id)},el('summary',{textContent:has?'Manage key':'Add a key'}),el('div',{className:'more'},f,el('div',{className:'sub'},p.source==='environment'?'A key is set by an environment variable, which wins over a saved one. ':'',el('a',{href:p.credUrl,target:'_blank',rel:'noreferrer',textContent:'Get a key from '+p.label}))));
-d.ontoggle=()=>d.open?opened.add(p.id):opened.delete(p.id);card.append(d);return card}
+const d=el('details',{open:opened.has(p.id)},el('summary',{textContent:has?'Manage key':'Add a key'}),el('div',{className:'more'},f,el('div',{className:'sub'},p.source==='environment'?'A key is set by an environment variable, which wins over a saved one. ':'',keyLink(p,'Get a key from '+p.label))));
+d.ontoggle=()=>d.open?opened.add(p.id):opened.delete(p.id);card.append(d,help(p));return card}
+// In the app window, key pages open in the default browser instead.
+function keyLink(p,text){const a=el('a',{href:p.credUrl,target:'_blank',rel:'noreferrer',textContent:text});if(inApp)a.onclick=e=>{e.preventDefault();api('POST',{openKey:p.credential}).then(j=>say(j.message),x=>say(x.message,true))};return a}
+function help(p){const id=p.id+':help';const d=el('details',{open:opened.has(id)},el('summary',{textContent:'New to this? Step by step'}),el('div',{className:'more'},el('ol',{},el('li',{},keyLink(p,'Open the '+p.label+' key page'),' and sign in, or create a free account.'),...(STEPS[p.id]||[]).map(t=>el('li',{textContent:t})),el('li',{textContent:'Come back here, open "'+(p.source&&p.source!=='missing'?'Manage key':'Add a key')+'", paste it and press Save key. Mod Atlas checks it straight away.'})),el('div',{className:'sub',textContent:'A key is like a password. Paste it only here, never into a chat.'})));
+d.ontoggle=()=>d.open?opened.add(id):opened.delete(id);return d}
 function summary(){const c=(S.clients||[]).filter(a=>a.connected).map(a=>a.name),on=S.providers.filter(p=>!p.disabled&&(p.ready||(p.source&&p.source!=='missing')));
 const row=(k,v)=>el('div',{className:'row'},el('div',{className:'grow name',textContent:k}),el('div',{className:'sub',textContent:v}));
 return[row('AI apps',c.join(', ')||'None connected yet'),row('Mod sites',on.length+' of '+S.providers.length+' on')]}
@@ -44177,21 +44239,16 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(+t.dataset.s));
 $('back').onclick=()=>go(step-1);
 $('next').onclick=async()=>{if(step<3)return go(step+1);try{await api('POST',{finish:true});if(inApp)window.close();document.body.replaceChildren(el('main',{},el('h1',{textContent:'All set'}),el('p',{className:'lead',textContent:'You can close this tab. Open Mod Atlas from your desktop or Start menu, or run mod-atlas ui, to change anything.'})));document.body.style.display='block'}catch(e){say(e.message,true)}};
 ['nov','nsfw','ex'].forEach(i=>$(i).addEventListener('input',()=>{dirty=true;if(i==='nov')$('novv').textContent=Math.round($('nov').value*100)+'%'}));
-go(0);load().catch(e=>say(e.message,true));
+// Keys saved earlier are verified once each time the page opens.
+async function verify(){for(const p of S.providers)if(p.credential&&!p.disabled&&p.source&&p.source!=='missing'&&!p.check){await api('POST',{check:p.credential}).catch(()=>{});await load()}}
+go(0);load().then(verify).catch(e=>say(e.message,true));
 // The packaged app stops itself when this stops arriving.
 if(inApp)setInterval(()=>fetch('ping'+location.search).catch(()=>{}),20000);
 `, PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas setup</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23151517'/%3E%3Cpath d='M24 8 19 19 13 13Z' fill='%23ececee'/%3E%3Cpath d='M8 24 13 13 19 19Z' fill='%237a7a84'/%3E%3C/svg%3E"><style>${STYLE}</style></head><body>${BODY}<script>${SCRIPT}</script></body></html>`;
 
 // src/ui.ts
-var CHECKS = {
-  curseforge: async () => {
-    let r = await validateCurseforgeCredential({ signal: AbortSignal.timeout(15e3) });
-    if (r.status !== "valid") throw new Error(r.status === "missing" ? "No key saved yet." : "CurseForge rejected this key.");
-    return "CurseForge accepted the key.";
-  },
-  modio: async () => (await validateConfiguredModio(AbortSignal.timeout(15e3)), "mod.io accepted the key.")
-};
-function state(setup) {
+var OUTSIDE = { open: (url3) => openPage(url3, !1), check: checkKey };
+function state(checks, setup) {
   let c = loadConfig();
   return {
     version: VERSION,
@@ -44199,18 +44256,31 @@ function state(setup) {
     clients: setup ? clientStatus() : null,
     providers: Object.values(PROVIDERS).map((p) => {
       let cr = p.credential;
-      return { id: p.id, label: p.label, coverage: p.coverage, disabled: c.disabledProviders.includes(p.id), ready: usable(p), credential: cr, source: cr ? credentialSource(cr) : null, credLabel: cr ? CREDENTIALS[cr].label : null, credUrl: cr ? CREDENTIALS[cr].url : null, checkable: p.id in CHECKS };
+      return { id: p.id, label: p.label, coverage: p.coverage, disabled: c.disabledProviders.includes(p.id), ready: usable(p), credential: cr, source: cr ? credentialSource(cr) : null, credLabel: cr ? CREDENTIALS[cr].label : null, credUrl: cr ? CREDENTIALS[cr].url : null, check: cr ? checks.get(cr) ?? null : null };
     })
   };
 }
-async function apply(b, setup) {
+async function apply(b, checks, outside, setup) {
+  if (b.openKey && isCredentialId(b.openKey))
+    return outside.open(CREDENTIALS[b.openKey].url), "Opened in your browser.";
   if (b.toggle && Object.hasOwn(PROVIDERS, b.toggle)) {
     let off = new Set(loadConfig().disabledProviders);
     return b.on ? off.delete(b.toggle) : off.add(b.toggle), saveConfig({ disabledProviders: [...off] }), "Saved.";
   }
-  if (b.credential && isCredentialId(b.credential))
-    return b.value === null ? (removeCredential(b.credential), "Key removed.") : `Key saved in ${setCredential(b.credential, b.value ?? "")}. Restart your AI app to use it.`;
-  if (b.check && Object.hasOwn(CHECKS, b.check)) return CHECKS[b.check]();
+  if (b.credential && isCredentialId(b.credential)) {
+    if (checks.delete(b.credential), b.value === null)
+      return removeCredential(b.credential), "Key removed.";
+    let where = setCredential(b.credential, b.value ?? ""), r = await outside.check(b.credential);
+    checks.set(b.credential, r.state);
+    let env = credentialSource(b.credential) === "environment" ? " An environment variable overrides the saved key, and that is the one checked." : "";
+    if (r.state !== "works") throw new Error(r.message + env);
+    return `${r.message} Saved in ${where}. Restart your AI app to use it.${env}`;
+  }
+  if (b.check && isCredentialId(b.check)) {
+    let r = await outside.check(b.check);
+    if (checks.set(b.check, r.state), r.state !== "works") throw new Error(r.message);
+    return r.message;
+  }
   if (b.client && setup) {
     if (!clientStatus().some((c) => c.name === b.client)) throw new Error("that app was not found on this computer");
     let log2 = configure(b.connect ? setup.command : null, setup.skill, b.client);
@@ -44221,8 +44291,8 @@ async function apply(b, setup) {
     return saveConfig({ novelty: Math.max(0, Math.min(1, Number(b.prefs.novelty) || 0)), allowNsfw: !!b.prefs.allowNsfw, exclude: b.prefs.exclude.map(String).slice(0, 500) }), "Preferences saved.";
   throw new Error("nothing to change");
 }
-async function serveUi(port = 0, setup, idleMs = 0) {
-  let key = randomBytes8(24).toString("base64url"), own2 = "", seen = Date.now(), server = createServer3((req, res) => {
+async function serveUi(port = 0, setup, idleMs = 0, outside = OUTSIDE) {
+  let key = randomBytes8(24).toString("base64url"), own2 = "", seen = Date.now(), checks = /* @__PURE__ */ new Map(), server = createServer3((req, res) => {
     let u = new URL(req.url ?? "/", "http://127.0.0.1"), k = Buffer.from(u.searchParams.get("k") ?? ""), json3 = (c, o) => {
       res.writeHead(c, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o));
     };
@@ -44233,7 +44303,7 @@ async function serveUi(port = 0, setup, idleMs = 0) {
       return;
     }
     if (u.pathname !== "/api") return json3(404, { error: "not found" });
-    if (req.method === "GET") return json3(200, state(setup));
+    if (req.method === "GET") return json3(200, state(checks, setup));
     if (req.method !== "POST" || !/^application\/json/.test(req.headers["content-type"] ?? "")) return json3(405, { error: "unsupported request" });
     let body = "";
     req.on("data", (d) => {
@@ -44246,7 +44316,7 @@ async function serveUi(port = 0, setup, idleMs = 0) {
             return res.on("finish", () => {
               server.close(), server.closeAllConnections();
             }), json3(200, { message: "Setup finished." });
-          json3(200, { message: await apply(b, setup) });
+          json3(200, { message: await apply(b, checks, outside, setup) });
         } catch (e) {
           json3(400, { error: e.message });
         }
@@ -44262,27 +44332,6 @@ async function serveUi(port = 0, setup, idleMs = 0) {
     server.on("close", () => clearInterval(timer));
   }
   return { url: `http://${own2}/?k=${key}`, server };
-}
-
-// src/util/app.ts
-import { execFile, spawn as spawn2 } from "node:child_process";
-import { existsSync as existsSync8 } from "node:fs";
-import { basename as basename3, dirname as dirname3, join as join10 } from "node:path";
-import { isSea } from "node:sea";
-var APP_EXE = "Mod Atlas.exe", CLI_EXE = "mod-atlas.exe", packaged = () => isSea(), isApp = (exe = process.execPath) => basename3(exe).toLowerCase() === APP_EXE.toLowerCase();
-function serverCommand(script, exe = process.execPath, sea = packaged()) {
-  return sea ? { command: isApp(exe) ? join10(dirname3(exe), CLI_EXE) : exe, args: [] } : { command: exe, args: [script] };
-}
-var appRoot = (script, exe = process.execPath, sea = packaged()) => sea ? dirname3(exe) : dirname3(dirname3(script)), edge = () => [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].flatMap((d) => d ? [join10(d, "Microsoft", "Edge", "Application", "msedge.exe")] : []).find((p) => existsSync8(p));
-function openPage(url3, ownWindow) {
-  let browser = ownWindow && process.platform === "win32" ? edge() : void 0;
-  if (browser) {
-    spawn2(browser, [`--app=${url3}`, "--window-size=900,820"], { detached: !0, stdio: "ignore" }).on("error", () => openPage(url3, !1)).unref();
-    return;
-  }
-  let [cmd2, args2] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url3]] : [process.platform === "darwin" ? "open" : "xdg-open", [url3]];
-  execFile(cmd2, args2, () => {
-  });
 }
 
 // src/cli.ts

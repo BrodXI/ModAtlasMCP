@@ -22,6 +22,7 @@ h1{font-size:26px;font-weight:650;letter-spacing:-.02em}
 .pill{font-size:12px;border:1px solid var(--edge);border-radius:99px;padding:2px 10px;color:var(--dim);white-space:nowrap}
 .pill.ok{color:var(--ok);border-color:#2c4a39}
 .pill.warn{color:var(--warn);border-color:#4a3f27}
+.pill.bad{color:var(--bad)}
 button,input,textarea{font:inherit;color:inherit}
 button,.btn{cursor:pointer;border:1px solid var(--edge);background:var(--raise);border-radius:9px;padding:8px 16px;font-weight:550;white-space:nowrap}
 button:hover,.btn:hover{border-color:#55555d}
@@ -38,6 +39,7 @@ details>summary{cursor:pointer;color:var(--dim);font-size:13px;list-style:none;p
 details>summary::before{content:"+ "}
 details[open]>summary::before{content:"- "}
 .more{padding:14px 18px;display:grid;gap:10px}
+.more ol{padding-left:20px;display:grid;gap:6px;font-size:14px}
 .more form{display:flex;gap:8px;flex-wrap:wrap}
 input[type=password],textarea{background:var(--bg);border:1px solid var(--edge);border-radius:9px;padding:9px 12px;flex:1;min-width:200px;width:100%}
 textarea{min-height:96px;resize:vertical}
@@ -86,6 +88,13 @@ const SCRIPT = `
 const $=i=>document.getElementById(i);
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c.filter(Boolean));return e};
 const NOTES={thunderstore:'Lethal Company, Valheim, R.E.P.O., BONELAB',modrinth:'Minecraft',curseforge:'Without a key, only lookups of known projects',modio:'BONELAB and more. Needs a key for the full catalog',nexus:'Skyrim, Fallout and most PC games',steam:'Workshop. A key makes search faster and steadier',github:'A token raises the rate limit',gitlab:'A token raises the rate limit',gamebanana:'Source games, fighting games and more',modworkshop:'PAYDAY and heist games',moddb:'Partial: front listing pages only',gta5mods:'GTA V. Partial: popular and recent mods'};
+const STEPS={
+curseforge:['Look for "API keys". If a key is already shown, copy it.','If CurseForge asks you to apply first, fill in its form and accept the API terms. They review each request and email the key, so this can take a while.'],
+modio:['On the access page, find the API key section and accept the API terms if asked.','Create a key (you can name it Mod Atlas), then copy the API key. Read access is enough.'],
+steam:['Steam only gives keys to accounts that have spent at least 5 US dollars in the store.','Under "Domain Name" type localhost, tick the box to agree to the terms, and press Register.','If Steam asks, confirm in the Steam app on your phone. Then copy the line that starts with "Key:".'],
+nexus:['On the API Access page, scroll down to "Personal API Key".','If no key is shown, press the button to request one. Then copy it.'],
+github:['Give the token a name such as Mod Atlas and pick an expiry date.','Under "Repository access" leave the public, read-only choice selected. Add no permissions.','Press "Generate token" and copy it now. GitHub shows it only once.'],
+gitlab:['Press "Generate token" (choose "Legacy token" if asked). Name it Mod Atlas and pick an expiry date.','Tick only "read_api", then create the token.','Copy it now. GitLab shows it only once.']};
 let S,step=0,timer;const opened=new Set(),inApp=new URLSearchParams(location.search).has('app');
 function say(t,bad){const m=$('msg');m.textContent=t;m.className=bad?'bad':'';clearTimeout(timer);if(t)timer=setTimeout(()=>m.textContent='',bad?9000:5000)}
 const api=async(m,b)=>{const r=await fetch('api'+location.search,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
@@ -93,15 +102,19 @@ async function act(b,btn){if(btn)btn.disabled=true;try{say((await api('POST',b))
 function apps(){const c=S.clients||[];if(!c.length)return[el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:'No supported AI app found'}),el('div',{className:'sub',textContent:'Install Claude, Cursor, VS Code or Windsurf, then reload this page. Manual steps are in docs/INSTALL.md.'}))))];
 return[el('div',{className:'card'},...c.map(a=>{const b=el('button',{textContent:a.connected?'Disconnect':'Connect',className:a.connected?'quiet':'main'});b.onclick=()=>act({client:a.name,connect:!a.connected},b);return el('div',{className:'row'},el('div',{className:'grow name',textContent:a.name}),el('span',{className:a.connected?'pill ok':'pill',textContent:a.connected?'Connected':'Not connected'}),b)}))]}
 function site(p){const box=el('input',{type:'checkbox',className:'sw',checked:!p.disabled,ariaLabel:'Use '+p.label});box.onchange=()=>act({toggle:p.id,on:box.checked});
-const has=p.source&&p.source!=='missing';const label=p.disabled?'Off':has?'Key added':!p.ready?'Needs a key':p.id==='curseforge'||p.id==='modio'?'Limited':'Ready';
-const card=el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:p.label}),el('div',{className:'sub',textContent:NOTES[p.id]||''})),el('span',{className:p.disabled?'pill':label==='Needs a key'||label==='Limited'?'pill warn':'pill ok',textContent:label}),box));
+const has=p.source&&p.source!=='missing';const label=p.disabled?'Off':has?(p.check==='works'?'Key works':p.check==='rejected'?'Key rejected':'Key not checked'):!p.ready?'Needs a key':p.id==='curseforge'||p.id==='modio'?'Limited':'Ready';
+const card=el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:p.label}),el('div',{className:'sub',textContent:NOTES[p.id]||''})),el('span',{className:p.disabled?'pill':label==='Key rejected'?'pill bad':label==='Needs a key'||label==='Limited'||label==='Key not checked'?'pill warn':'pill ok',textContent:label}),box));
 if(!p.credential)return card;
 const i=el('input',{type:'password',autocomplete:'off',placeholder:p.credLabel,ariaLabel:p.credLabel});const f=el('form',{},i,el('button',{textContent:'Save key',className:'main'}));
 f.onsubmit=async e=>{e.preventDefault();if(!i.value.trim())return say('Paste a key first.',true);await act({credential:p.credential,value:i.value},f.querySelector('button'))};
-if(has&&p.checkable){const t=el('button',{type:'button',textContent:'Check key'});t.onclick=()=>act({check:p.id},t);f.append(t)}
+if(has){const t=el('button',{type:'button',textContent:'Check key'});t.onclick=()=>act({check:p.id},t);f.append(t)}
 if(p.source==='stored'){const r=el('button',{type:'button',textContent:'Remove',className:'quiet'});r.onclick=()=>act({credential:p.credential,value:null},r);f.append(r)}
-const d=el('details',{open:opened.has(p.id)},el('summary',{textContent:has?'Manage key':'Add a key'}),el('div',{className:'more'},f,el('div',{className:'sub'},p.source==='environment'?'A key is set by an environment variable, which wins over a saved one. ':'',el('a',{href:p.credUrl,target:'_blank',rel:'noreferrer',textContent:'Get a key from '+p.label}))));
-d.ontoggle=()=>d.open?opened.add(p.id):opened.delete(p.id);card.append(d);return card}
+const d=el('details',{open:opened.has(p.id)},el('summary',{textContent:has?'Manage key':'Add a key'}),el('div',{className:'more'},f,el('div',{className:'sub'},p.source==='environment'?'A key is set by an environment variable, which wins over a saved one. ':'',keyLink(p,'Get a key from '+p.label))));
+d.ontoggle=()=>d.open?opened.add(p.id):opened.delete(p.id);card.append(d,help(p));return card}
+// In the app window, key pages open in the default browser instead.
+function keyLink(p,text){const a=el('a',{href:p.credUrl,target:'_blank',rel:'noreferrer',textContent:text});if(inApp)a.onclick=e=>{e.preventDefault();api('POST',{openKey:p.credential}).then(j=>say(j.message),x=>say(x.message,true))};return a}
+function help(p){const id=p.id+':help';const d=el('details',{open:opened.has(id)},el('summary',{textContent:'New to this? Step by step'}),el('div',{className:'more'},el('ol',{},el('li',{},keyLink(p,'Open the '+p.label+' key page'),' and sign in, or create a free account.'),...(STEPS[p.id]||[]).map(t=>el('li',{textContent:t})),el('li',{textContent:'Come back here, open "'+(p.source&&p.source!=='missing'?'Manage key':'Add a key')+'", paste it and press Save key. Mod Atlas checks it straight away.'})),el('div',{className:'sub',textContent:'A key is like a password. Paste it only here, never into a chat.'})));
+d.ontoggle=()=>d.open?opened.add(id):opened.delete(id);return d}
 function summary(){const c=(S.clients||[]).filter(a=>a.connected).map(a=>a.name),on=S.providers.filter(p=>!p.disabled&&(p.ready||(p.source&&p.source!=='missing')));
 const row=(k,v)=>el('div',{className:'row'},el('div',{className:'grow name',textContent:k}),el('div',{className:'sub',textContent:v}));
 return[row('AI apps',c.join(', ')||'None connected yet'),row('Mod sites',on.length+' of '+S.providers.length+' on')]}
@@ -114,7 +127,9 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(+t.dataset.s));
 $('back').onclick=()=>go(step-1);
 $('next').onclick=async()=>{if(step<3)return go(step+1);try{await api('POST',{finish:true});if(inApp)window.close();document.body.replaceChildren(el('main',{},el('h1',{textContent:'All set'}),el('p',{className:'lead',textContent:'You can close this tab. Open Mod Atlas from your desktop or Start menu, or run mod-atlas ui, to change anything.'})));document.body.style.display='block'}catch(e){say(e.message,true)}};
 ['nov','nsfw','ex'].forEach(i=>$(i).addEventListener('input',()=>{dirty=true;if(i==='nov')$('novv').textContent=Math.round($('nov').value*100)+'%'}));
-go(0);load().catch(e=>say(e.message,true));
+// Keys saved earlier are verified once each time the page opens.
+async function verify(){for(const p of S.providers)if(p.credential&&!p.disabled&&p.source&&p.source!=='missing'&&!p.check){await api('POST',{check:p.credential}).catch(()=>{});await load()}}
+go(0);load().then(verify).catch(e=>say(e.message,true));
 // The packaged app stops itself when this stops arriving.
 if(inApp)setInterval(()=>fetch('ping'+location.search).catch(()=>{}),20000);
 `;

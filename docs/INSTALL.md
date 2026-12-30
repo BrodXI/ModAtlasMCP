@@ -42,7 +42,7 @@ Update with `git pull`. Apps you disconnected on the setup page stay disconnecte
 
 ## Provider keys (optional)
 
-Enter them in the setup page or with `mod-atlas setup`. Never paste them into a chat. They are stored with Windows DPAPI, the macOS Keychain or the Linux secret service; if none is available, in a file only you can read.
+Enter them in the setup page or with `mod-atlas setup`. The setup page checks each key with its site, shows whether it works, and has step-by-step help for getting one. Never paste them into a chat. They are stored with Windows DPAPI, the macOS Keychain or the Linux secret service; if none is available, in a file only you can read.
 
 | Provider | Without a key | With a key |
 |---|---|---|
