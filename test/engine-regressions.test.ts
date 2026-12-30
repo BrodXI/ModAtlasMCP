@@ -219,6 +219,7 @@ test("a title's own short form names it: SKSE64, and -CBBE- set off by dashes", 
   assert.equal(skse.kind, "acronym");
   assert.ok(skse.score >= 0.95);
   assert.ok(matchName({ name: "Caliente's Beautiful Bodies Enhancer -CBBE-", extra: {} }, "CBBE").score >= 0.95);
+  for (const code of ["CHS", "CHT", "JPN", "GER", "ESP"]) assert.ok(matchName({ name: `SkyUI -${code}-`, extra: {} }, "SkyUI").score < 0.95, code);
   assert.ok(matchName({ name: "SSE Engine Fixes (skse64 plugin)", extra: {} }, "SKSE").score < 0.95);
 });
 

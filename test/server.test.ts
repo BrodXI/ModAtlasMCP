@@ -160,9 +160,22 @@ test("an app disconnected before choices were recorded is recognised on the firs
   configure(cmd, null);
   assert.deepEqual(loadConfig().disconnectedClients, ["Cursor"]);
   assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: false }, { name: "Windsurf", connected: true }]);
+  // The first action after updating may be the setup page connecting one app.
+  editConfig(cursor, "mcpServers", null);
+  saveConfig({ disconnectedClients: undefined });
+  configure(cmd, null, "Windsurf");
+  assert.deepEqual(loadConfig().disconnectedClients, ["Cursor"]);
   // With no app connected at all (after an uninstall) nothing is inferred.
   editConfig(surf, "mcpServers", null);
   saveConfig({ disconnectedClients: undefined });
   configure(cmd, null);
   assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: true }, { name: "Windsurf", connected: true }]);
 }));
+test("a config saved with a byte order mark is read, and an unreadable one is kept aside", () => {
+  const f = join(home, "config.json");
+  writeFileSync(f, '\ufeff{"allowNsfw":true}');
+  assert.equal(loadConfig().allowNsfw, true);
+  writeFileSync(f, "{ broken");
+  saveConfig({ disconnectedClients: [] });
+  assert.equal(readFileSync(`${f}.unreadable`, "utf8"), "{ broken");
+});

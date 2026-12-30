@@ -72,7 +72,7 @@ export function configure(cmd: Command | null, skillSource: string | null, only?
   const log: string[] = [];
   const saved = loadConfig().disconnectedClients;
   const status = saved && !cmd ? [] : clientStatus();
-  const off = new Set(saved ?? (cmd && !only ? disconnectedEarlier(status) : []));
+  const off = new Set(saved ?? (cmd || only ? disconnectedEarlier(status) : []));
   if (only) { if (cmd) off.delete(only); else off.add(only); }
   else if (cmd) {
     if (all) off.clear();

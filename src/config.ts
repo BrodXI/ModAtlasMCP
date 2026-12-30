@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "./util/paths.ts";
 
@@ -22,15 +22,19 @@ export interface Config {
 const DEFAULTS: Config = { disabledProviders: [], exclude: [], allowNsfw: false, novelty: 0.35, weights: {}, embeddings: null, scanDirs: [] };
 const file = (): string => join(dataDir(), "config.json");
 
+const read = (): Partial<Config> => JSON.parse(readFileSync(file(), "utf8").replace(/^\ufeff/, "")) as Partial<Config>;
+
 export function loadConfig(): Config {
   try {
-    return { ...DEFAULTS, ...(existsSync(file()) ? (JSON.parse(readFileSync(file(), "utf8")) as Partial<Config>) : {}) };
+    return { ...DEFAULTS, ...(existsSync(file()) ? read() : {}) };
   } catch {
     return { ...DEFAULTS };
   }
 }
 export function saveConfig(patch: Partial<Config>): Config {
   const next = { ...loadConfig(), ...patch };
+  // A file that cannot be read loads as defaults; keep it rather than write those over it.
+  if (existsSync(file())) try { read(); } catch { copyFileSync(file(), `${file()}.unreadable`); }
   const tmp = `${file()}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(next, null, 2));
   renameSync(tmp, file());
