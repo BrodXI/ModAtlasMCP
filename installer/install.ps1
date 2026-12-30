@@ -61,13 +61,19 @@ try {
     & $node "$Dir\dist\mod-atlas.mjs" configure | ForEach-Object { Say "  $_" }
     if ($LASTEXITCODE -ne 0) { throw "Client setup failed; see docs\INSTALL.md for manual setup" }
   }
-  $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
-  if (Test-Path $menu) {
-    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Mod Atlas settings.lnk")
-    $lnk.TargetPath = "$Dir\mod-atlas.cmd"; $lnk.Arguments = "ui"; $lnk.Save()
-    Say "Start menu: Mod Atlas settings"
+  # --- shortcuts that open the setup page
+  $places = @(
+    @{ Folder = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"; Name = "Mod Atlas settings"; Label = "Start menu" },
+    @{ Folder = [Environment]::GetFolderPath("Desktop"); Name = "Mod Atlas"; Label = "Desktop" })
+  foreach ($s in $places) {
+    if (-not $s.Folder -or -not (Test-Path $s.Folder)) { continue }
+    try {
+      $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $s.Folder "$($s.Name).lnk"))
+      $lnk.TargetPath = "$Dir\mod-atlas.cmd"; $lnk.Arguments = "ui"; $lnk.Save()
+      Say "$($s.Label): $($s.Name)"
+    } catch { Say "Could not add the $($s.Label) shortcut: $($_.Exception.Message)" }
   }
-  Write-Host "`nDone. Restart your AI client, then ask it for mods. Settings and keys: Start menu > Mod Atlas settings."
+  Write-Host "`nDone. Restart your AI client, then ask it for mods. Settings and keys: open Mod Atlas on your desktop."
   # Show the setup page, except in unattended runs. Its window closes when you press Finish on the page.
   if (-not $NoConfigure -and -not $env:MODATLAS_NO_PAUSE) {
     Say "Opening setup in your browser"

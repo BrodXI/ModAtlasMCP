@@ -13,7 +13,7 @@ No administrator rights are needed. If Node 22.13 or newer is missing, a private
 |---|---|
 | Update | `installer\update.cmd` in `%LOCALAPPDATA%\Programs\ModAtlas` |
 | Uninstall | `installer\uninstall.cmd` there. Add `-Data` to delete keys, packs and the index too |
-| Settings and keys | Start menu > Mod Atlas settings, or `mod-atlas ui` (opens the same setup page) |
+| Settings and keys | **Mod Atlas** on the desktop, Start menu > Mod Atlas settings, or `mod-atlas ui` (opens the same setup page) |
 
 The updater downloads the `main` branch, so it works once this code is on `main`.
 

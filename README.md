@@ -79,7 +79,7 @@ Add a key on the setup page. **Never paste a key into the chat with your AI.** K
 
 ## Update, change settings or uninstall (Windows)
 
-- **Settings:** open the Start menu and choose **Mod Atlas settings**.
+- **Settings:** double-click **Mod Atlas** on your desktop, or choose **Mod Atlas settings** in the Start menu.
 - **Update:** press `Win + R`, paste `%LOCALAPPDATA%\Programs\ModAtlas\installer` and press Enter. Double-click `update.cmd`.
 - **Uninstall:** in that same folder, double-click `uninstall.cmd`. Your saved packs and keys are kept.
 
