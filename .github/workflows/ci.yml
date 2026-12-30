@@ -58,6 +58,9 @@ jobs:
           $line = $p.StandardOutput.ReadLine(); $p.Kill()
           if ($line -notmatch '"mod-atlas"') { throw "no MCP answer: $line" }
           if (-not (Test-Path "$HOME\.claude\skills\mod-atlas\SKILL.md")) { throw "skill missing" }
+          $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Mod Atlas.lnk"
+          if (-not (Test-Path $lnk)) { throw "desktop shortcut missing" }
+          if ((New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath -ne "$app\mod-atlas.cmd") { throw "desktop shortcut points elsewhere" }
           "secret-value-123" | & "$app\mod-atlas.cmd" setup steam
           $data = Get-ChildItem "$env:LOCALAPPDATA\ModAtlas" -Recurse -File | Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match "secret-value-123" }
           if ($data) { throw "key stored in clear text in $($data.FullName)" }
@@ -71,6 +74,7 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "$env:LOCALAPPDATA\Programs\Mod Atlas\dist") { throw "still there" }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Mod Atlas.lnk")) { throw "desktop shortcut left behind" }
           $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json
           if ($c.mcpServers.'mod-atlas') { throw "still configured" }
           if (-not $c.mcpServers.other) { throw "removed the other server" }

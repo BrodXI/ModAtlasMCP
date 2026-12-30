@@ -1,6 +1,6 @@
 {
   "name": "mod-atlas",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "One MCP server for discovering, researching, comparing and assembling game mods across twelve providers.",
   "license": "MIT",
   "type": "module",
@@ -21,6 +21,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
+    "package": "npm run build && node scripts/package.mjs",
     "test": "node --test --test-reporter=spec \"test/*.test.ts\"",
     "test:live": "node scripts/live/providers.ts",
     "bench": "node scripts/live/bench.ts",

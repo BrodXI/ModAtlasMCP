@@ -10,7 +10,7 @@ export const CREDENTIALS = {
   modio: { env: "MODIO_API_KEY", label: "mod.io API key or OAuth token", url: "https://mod.io/me/access" },
   steam: { env: "STEAM_API_KEY", label: "Steam Web API key", url: "https://steamcommunity.com/dev/apikey" },
   nexus: { env: "NEXUS_API_KEY", label: "Nexus Mods API key", url: "https://www.nexusmods.com/users/myaccount?tab=api+access" },
-  github: { env: "GITHUB_TOKEN", label: "GitHub token (raises rate limits)", url: "https://github.com/settings/tokens" },
+  github: { env: "GITHUB_TOKEN", label: "GitHub token (raises rate limits)", url: "https://github.com/settings/personal-access-tokens/new" },
   gitlab: { env: "GITLAB_TOKEN", label: "GitLab token", url: "https://gitlab.com/-/user_settings/personal_access_tokens" },
 } as const;
 export type CredentialId = keyof typeof CREDENTIALS;

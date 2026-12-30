@@ -65,7 +65,7 @@ test("http: token required, foreign hosts and origins refused, client works", as
   s.close();
 });
 test("settings page: needs its secret address, never returns keys", async () => {
-  const { url, server } = await serveUi();
+  const { url, server } = await serveUi(0, undefined, 0, { open: () => {}, check: async () => ({ state: "works", message: "accepted" }) });
   assert.equal((await fetch(url.replace(/k=.*/, "k=wrong"))).status, 403);
   assert.equal((await fetch(url)).status, 200);
   const api = url.replace("/?", "/api?");

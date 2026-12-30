@@ -1,0 +1,69 @@
+# Builds the Windows installer and portable zip. Files are attached to a release only when a person publishes one.
+name: package
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "26" }
+      - name: The release tag must match the version the app reports
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("${{ github.event.release.tag_name }}" -ne "v$version") { throw "tag the release v$version, or change the version first" }
+      - run: npm ci
+      - run: npm run package
+      - name: Compile the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { throw "Inno Setup did not install" } }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & $iscc /Qp "/DVersion=$version" installer\mod-atlas.iss
+          if ($LASTEXITCODE) { throw "installer did not compile" }
+          # A second, higher-numbered setup to test updating with. It is not uploaded.
+          & $iscc /Qp "/DVersion=99.0.0" /Obuild\upgrade installer\mod-atlas.iss
+          if ($LASTEXITCODE) { throw "upgrade installer did not compile" }
+          Compress-Archive -Path build\app\* -DestinationPath "build\ModAtlas-$version-windows-x64.zip"
+      - name: Install, run and uninstall it
+        shell: pwsh
+        run: ./scripts/check-installer.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wizard-pages
+          path: |
+            build/wizard-*.png
+            build/*.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ModAtlas-windows
+          path: |
+            build/ModAtlas-Setup-*.exe
+            build/ModAtlas-*-windows-x64.zip
+          if-no-files-found: error
+  attach:
+    if: github.event_name == 'release'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: ModAtlas-windows }
+      - run: gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
