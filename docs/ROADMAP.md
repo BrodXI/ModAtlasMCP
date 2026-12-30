@@ -19,4 +19,6 @@ See also: [capabilities](CAPABILITIES.md), [limitations](LIMITATIONS.md), [bench
 4. A larger benchmark set with judged top-5 relevance.
 5. Parked earlier: 100-mod Fabric bisection, example packs.
 
+Windows packaging: a standalone program and installer are built by CI. Open: code signing (needs a certificate), ARM64 and macOS builds, automatic updates.
+
 The beginner setup and authentication app is developed separately.

@@ -1,6 +1,16 @@
 # Installing
 
-## Windows
+## Windows installer
+
+Download `ModAtlas-Setup-<version>.exe` from [Releases](https://github.com/BrodXI/ModAtlasMCP/releases) and run it. No Node, ZIP unpacking or administrator rights are needed. It installs to `%LOCALAPPDATA%\Programs\ModAtlas`, connects your AI apps, adds Mod Atlas to the Start menu and desktop, and replaces a copy installed by the script below. The installer is not code signed, so Windows SmartScreen may ask: choose More info > Run anyway.
+
+Update by running a newer installer. Uninstall from Settings > Apps. Releases also carry a portable ZIP: unpack it and run `Mod Atlas.exe`. Releases up to 0.1.0 have neither file.
+
+`Mod Atlas.exe` opens the setup window. `mod-atlas.exe` is the command line and the MCP server that AI apps start.
+
+Maintainers: the `package` workflow builds both files on every pull request and attaches them to a release when it is published. Locally, `npm run package` (Node 25.5 or newer) builds the programs into `build/app`.
+
+## Windows script installer
 
 1. Download this repository (Code > Download ZIP) and unpack it.
 2. Double-click `installer\install.cmd`.

@@ -48,15 +48,17 @@ async function apply(b: Request, setup?: Setup): Promise<string> {
 }
 
 /** The setup screen. Listens on this computer only; the address carries a one-time secret. */
-export async function serveUi(port = 0, setup?: Setup): Promise<{ url: string; server: Server }> {
+export async function serveUi(port = 0, setup?: Setup, idleMs = 0): Promise<{ url: string; server: Server }> {
   const key = randomBytes(24).toString("base64url");
-  let own = "";
+  let own = "", seen = Date.now();
   const server = createServer((req, res) => {
     const u = new URL(req.url ?? "/", "http://127.0.0.1");
     const k = Buffer.from(u.searchParams.get("k") ?? "");
     const json = (c: number, o: object): void => { res.writeHead(c, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o)); };
     if (req.headers.host !== own || k.length !== key.length || !timingSafeEqual(k, Buffer.from(key)) || (req.headers.origin && req.headers.origin !== `http://${own}`)) return json(403, { error: "open the exact address printed by mod-atlas ui" });
-    if (req.method === "GET" && u.pathname === "/") { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" }).end(PAGE); return; }
+    seen = Date.now();
+    if (req.method === "GET" && u.pathname === "/ping") return json(200, {});
+    if (req.method === "GET" && u.pathname === "/") { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" }).end(PAGE); return; }
     if (u.pathname !== "/api") return json(404, { error: "not found" });
     if (req.method === "GET") return json(200, state(setup));
     if (req.method !== "POST" || !/^application\/json/.test(req.headers["content-type"] ?? "")) return json(405, { error: "unsupported request" });
@@ -72,5 +74,9 @@ export async function serveUi(port = 0, setup?: Setup): Promise<{ url: string; s
   });
   await new Promise<void>((r, j) => { server.once("error", j); server.listen(port, "127.0.0.1", r); });
   own = `127.0.0.1:${(server.address() as { port: number }).port}`;
+  if (idleMs) {
+    const timer = setInterval(() => { if (Date.now() - seen > idleMs) { server.close(); server.closeAllConnections(); } }, Math.min(idleMs, 10_000));
+    server.on("close", () => clearInterval(timer));
+  }
   return { url: `http://${own}/?k=${key}`, server };
 }

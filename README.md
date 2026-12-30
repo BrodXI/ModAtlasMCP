@@ -25,6 +25,10 @@ You need one of these AI apps on your computer: **Claude Desktop**, **Claude Cod
 
 ## Install on Windows
 
+If the [latest release](https://github.com/BrodXI/ModAtlasMCP/releases) has a `ModAtlas-Setup` file, download it and run it, then follow the setup window. You can skip the steps below. Windows may warn that the publisher is unknown: choose **More info**, then **Run anyway**.
+
+Otherwise:
+
 1. [Download Mod Atlas as a ZIP file](https://github.com/BrodXI/ModAtlasMCP/archive/refs/heads/main.zip).
 2. Right-click the downloaded file and choose **Extract All**. Do not run it from inside the ZIP.
 3. Open the extracted folder, then the `installer` folder, and double-click **`install.cmd`** (it may show as just `install`).
@@ -80,6 +84,7 @@ Add a key on the setup page. **Never paste a key into the chat with your AI.** K
 ## Update, change settings or uninstall (Windows)
 
 - **Settings:** double-click **Mod Atlas** on your desktop, or choose **Mod Atlas settings** in the Start menu.
+- **If you used `ModAtlas-Setup`:** update by running the newer one, and uninstall from Windows Settings > Apps. The two points below are for the script install.
 - **Update:** press `Win + R`, paste `%LOCALAPPDATA%\Programs\ModAtlas\installer` and press Enter. Double-click `update.cmd`.
 - **Uninstall:** in that same folder, double-click `uninstall.cmd`. Your saved packs and keys are kept.
 

@@ -86,7 +86,7 @@ const SCRIPT = `
 const $=i=>document.getElementById(i);
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c.filter(Boolean));return e};
 const NOTES={thunderstore:'Lethal Company, Valheim, R.E.P.O., BONELAB',modrinth:'Minecraft',curseforge:'Without a key, only lookups of known projects',modio:'BONELAB and more. Needs a key for the full catalog',nexus:'Skyrim, Fallout and most PC games',steam:'Workshop. A key makes search faster and steadier',github:'A token raises the rate limit',gitlab:'A token raises the rate limit',gamebanana:'Source games, fighting games and more',modworkshop:'PAYDAY and heist games',moddb:'Partial: front listing pages only',gta5mods:'GTA V. Partial: popular and recent mods'};
-let S,step=0,timer;const opened=new Set();
+let S,step=0,timer;const opened=new Set(),inApp=new URLSearchParams(location.search).has('app');
 function say(t,bad){const m=$('msg');m.textContent=t;m.className=bad?'bad':'';clearTimeout(timer);if(t)timer=setTimeout(()=>m.textContent='',bad?9000:5000)}
 const api=async(m,b)=>{const r=await fetch('api'+location.search,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
 async function act(b,btn){if(btn)btn.disabled=true;try{say((await api('POST',b)).message);await load();return true}catch(e){say(e.message,true);await load().catch(()=>{});return false}finally{if(btn)btn.disabled=false}}
@@ -112,9 +112,11 @@ async function save(){if(!dirty)return true;dirty=false;const ok=await act({pref
 async function go(n){if(step===2&&n!==2&&!await save())return;step=n;document.querySelectorAll('section').forEach((s,i)=>s.hidden=i!==n);document.querySelectorAll('.tab').forEach((t,i)=>i===n?t.setAttribute('aria-current','step'):t.removeAttribute('aria-current'));$('back').hidden=n===0;$('next').textContent=n===3?'Finish':n===2?'Save and continue':'Continue';scrollTo(0,0)}
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(+t.dataset.s));
 $('back').onclick=()=>go(step-1);
-$('next').onclick=async()=>{if(step<3)return go(step+1);try{await api('POST',{finish:true});document.body.replaceChildren(el('main',{},el('h1',{textContent:'All set'}),el('p',{className:'lead',textContent:'You can close this tab. Open Mod Atlas from your desktop or Start menu, or run mod-atlas ui, to change anything.'})));document.body.style.display='block'}catch(e){say(e.message,true)}};
+$('next').onclick=async()=>{if(step<3)return go(step+1);try{await api('POST',{finish:true});if(inApp)window.close();document.body.replaceChildren(el('main',{},el('h1',{textContent:'All set'}),el('p',{className:'lead',textContent:'You can close this tab. Open Mod Atlas from your desktop or Start menu, or run mod-atlas ui, to change anything.'})));document.body.style.display='block'}catch(e){say(e.message,true)}};
 ['nov','nsfw','ex'].forEach(i=>$(i).addEventListener('input',()=>{dirty=true;if(i==='nov')$('novv').textContent=Math.round($('nov').value*100)+'%'}));
 go(0);load().catch(e=>say(e.message,true));
+// The packaged app stops itself when this stops arriving.
+if(inApp)setInterval(()=>fetch('ping'+location.search).catch(()=>{}),20000);
 `;
 
-export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas setup</title><style>${STYLE}</style></head><body>${BODY}<script>${SCRIPT}</script></body></html>`;
+export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas setup</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23151517'/%3E%3Cpath d='M24 8 19 19 13 13Z' fill='%23ececee'/%3E%3Cpath d='M8 24 13 13 19 19Z' fill='%237a7a84'/%3E%3C/svg%3E"><style>${STYLE}</style></head><body>${BODY}<script>${SCRIPT}</script></body></html>`;

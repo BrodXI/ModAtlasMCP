@@ -1729,7 +1729,7 @@ function makeModioApi(read4, changes = {}) {
     }));
     if (id(g2.id) !== gid && bad2("game identity mismatch"), !checkGame(g2)) throw new ProviderError("unsupported", "mod.io game is not public or has not enabled third-party API access");
     return g2;
-  }, resolve6 = async (name, ctx) => {
+  }, resolve5 = async (name, ctx) => {
     let term2 = textFilter(name);
     if (!term2) return null;
     if (/^\d+$/.test(term2))
@@ -1776,7 +1776,7 @@ function makeModioApi(read4, changes = {}) {
     }
     throw new ProviderError("unsupported", "Release history exceeds 150 files; page the mod.io files view instead.");
   };
-  return { getGame, resolve: resolve6, getProject, lookupSlug: async (gid, slug2, ctx) => {
+  return { getGame, resolve: resolve5, getProject, lookupSlug: async (gid, slug2, ctx) => {
     let found = (await paged("/games/" + id(gid) + "/mods", { name_id: slug2, _limit: 2 }, ctx)).rows.filter((r) => publicModRow(r, gid) && str2(r.name_id) === slug2);
     return found.length === 1 ? found[0] : null;
   }, search: async (q, g2, gameKey2, ctx) => {
@@ -4565,7 +4565,7 @@ var require_compile = __commonJS({
       let schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve6.call(this, root, ref);
+      let _sch = resolve5.call(this, root, ref);
       if (_sch === void 0) {
         let schema = (_a4 = root.localRefs) === null || _a4 === void 0 ? void 0 : _a4[ref], { schemaId } = this.opts;
         schema && (_sch = new SchemaEnv({ schema, schemaId, root, baseId }));
@@ -4586,7 +4586,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve6(root, ref) {
+    function resolve5(root, ref) {
       let sch;
       for (; typeof (sch = this.refs[ref]) == "string"; )
         ref = sch;
@@ -5196,7 +5196,7 @@ var require_fast_uri = __commonJS({
       normalizeString(uri, options) : typeof uri == "object" && (uri = /** @type {T} */
       parse5(serialize(uri, options), options)), uri;
     }
-    function resolve6(baseURI, relativeURI, options) {
+    function resolve5(baseURI, relativeURI, options) {
       let schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" }, {
         parsed: baseParsed,
         malformedAuthorityOrPort: baseMalformed,
@@ -5398,7 +5398,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize: normalize2,
-      resolve: resolve6,
+      resolve: resolve5,
       resolveComponent,
       equal,
       serialize,
@@ -13196,11 +13196,10 @@ var require_dist2 = __commonJS({
 });
 
 // src/cli.ts
-import { existsSync as existsSync8 } from "node:fs";
-import { dirname as dirname3, join as join10, resolve as resolve5 } from "node:path";
+import { existsSync as existsSync9 } from "node:fs";
+import { join as join11 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
 import { randomBytes as randomBytes9 } from "node:crypto";
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
@@ -16841,7 +16840,7 @@ function cloneIssues(issues) {
   return issues.map((iss) => iss.path ? { ...iss, path: iss.path.slice() } : { ...iss });
 }
 var recursive = /* @__PURE__ */ new WeakMap(), NONE = 0, ASSUMED = 1, PROVEN = 2;
-function isRecursive(inst, stack, resolve6) {
+function isRecursive(inst, stack, resolve5) {
   let cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -16850,7 +16849,7 @@ function isRecursive(inst, stack, resolve6) {
   stack.add(inst);
   let result = NONE, check3 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      let answer = isRecursive(child, stack, resolve6);
+      let answer = isRecursive(child, stack, resolve5);
       answer > result && (result = answer);
     }
   }, shape = (sh, spread) => {
@@ -16859,7 +16858,7 @@ function isRecursive(inst, stack, resolve6) {
       let desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      let child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve6) : NONE;
+      let child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve5) : NONE;
       child > answer && (answer = child);
     }
     return answer;
@@ -16913,7 +16912,7 @@ function isRecursive(inst, stack, resolve6) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      let inner = def._cachedInner ?? (resolve6 ? inst._zod.innerType : void 0);
+      let inner = def._cachedInner ?? (resolve5 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, !1) : ASSUMED);
       break;
     }
@@ -29842,9 +29841,9 @@ var StdioServerTransport = class {
     this._stdin.off("data", this._ondata), this._stdin.off("error", this._onerror), this._stdin.listenerCount("data") === 0 && this._stdin.pause(), this._readBuffer.clear(), this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve6) => {
+    return new Promise((resolve5) => {
       let json3 = serializeMessage(message);
-      this._stdout.write(json3) ? resolve6() : this._stdout.once("drain", resolve6);
+      this._stdout.write(json3) ? resolve5() : this._stdout.once("drain", resolve5);
     });
   }
 };
@@ -30490,21 +30489,21 @@ var newHeadersFromIncoming = (incoming) => globalThis.Headers === GlobalHeaders 
   let buffered = readBodyBufferedBeforeDisconnect(incoming);
   if (buffered !== void 0)
     return buffered instanceof Error ? Promise.reject(buffered) : (request3[bodyBufferKey] = buffered, Promise.resolve(buffered));
-  let promise2 = new Promise((resolve6, reject) => {
+  let promise2 = new Promise((resolve5, reject) => {
     let chunks = [], settled = !1, finish = (callback) => {
       settled || (settled = !0, cleanup(), callback());
     }, recoverCompleteBodyAfterDisconnect = (error62) => {
       let streamError = incoming.errored ?? error62;
       return !isRecoverableDisconnectedIncoming(incoming) || streamError && streamError.code !== "ECONNRESET" ? !1 : (finish(() => {
         let recovered = readBodyBufferedBeforeDisconnect(incoming, chunks);
-        recovered instanceof Error ? reject(recovered) : recovered === void 0 ? reject(error62 ?? normalizeAbortError(request3, incoming)) : (request3[bodyBufferKey] = recovered, resolve6(recovered));
+        recovered instanceof Error ? reject(recovered) : recovered === void 0 ? reject(error62 ?? normalizeAbortError(request3, incoming)) : (request3[bodyBufferKey] = recovered, resolve5(recovered));
       }), !0);
     }, onData = (chunk) => {
       chunks.push(toBufferChunk(chunk, incoming.readableEncoding));
     }, onEnd = () => {
       finish(() => {
         let buffer = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
-        request3[bodyBufferKey] = buffer, resolve6(buffer);
+        request3[bodyBufferKey] = buffer, resolve5(buffer);
       });
     }, onError = (error62) => {
       recoverCompleteBodyAfterDisconnect(error62) || finish(() => {
@@ -30912,7 +30911,7 @@ var buildOutgoingHttpHeaders = (headers, defaultContentType2) => {
         let chunk = await readWithoutBlocking(currentReadPromise);
         if (!chunk) {
           if (i2 === 1) {
-            await new Promise((resolve6) => setTimeout(resolve6)), maxReadCount = 3;
+            await new Promise((resolve5) => setTimeout(resolve5)), maxReadCount = 3;
             continue;
           }
           break;
@@ -31480,9 +31479,9 @@ data:
       }
       let streamId = this._eventStore?.newStreamId() ?? crypto.randomUUID(), initRequest = messages.find((m) => isInitializeRequest(m)), clientProtocolVersion = initRequest ? initRequest.params.protocolVersion : req.headers.get("mcp-protocol-version") ?? DEFAULT_NEGOTIATED_PROTOCOL_VERSION;
       if (this._enableJsonResponse)
-        return new Promise((resolve6) => {
+        return new Promise((resolve5) => {
           this._streamMapping.set(streamId, {
-            resolveJson: resolve6,
+            resolveJson: resolve5,
             cleanup: () => {
               this._streamMapping.delete(streamId);
             }
@@ -36153,7 +36152,7 @@ var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4, Protocol = class {
           return;
         }
         let pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve6) => setTimeout(resolve6, pollInterval)), options?.signal?.throwIfAborted();
+        await new Promise((resolve5) => setTimeout(resolve5, pollInterval)), options?.signal?.throwIfAborted();
       }
     } catch (error62) {
       yield {
@@ -36169,7 +36168,7 @@ var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4, Protocol = class {
    */
   request(request3, resultSchema, options) {
     let { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve6, reject) => {
+    return new Promise((resolve5, reject) => {
       let earlyReject = (error62) => {
         reject(error62);
       };
@@ -36224,7 +36223,7 @@ var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4, Protocol = class {
             return reject(response);
           try {
             let parseResult = safeParse3(resultSchema, response.result);
-            parseResult.success ? resolve6(parseResult.data) : reject(parseResult.error);
+            parseResult.success ? resolve5(parseResult.data) : reject(parseResult.error);
           } catch (error62) {
             reject(error62);
           }
@@ -36448,12 +36447,12 @@ var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4, Protocol = class {
       task?.pollInterval && (interval = task.pollInterval);
     } catch {
     }
-    return new Promise((resolve6, reject) => {
+    return new Promise((resolve5, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      let timeoutId = setTimeout(resolve6, interval);
+      let timeoutId = setTimeout(resolve5, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId), reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
       }, { once: !0 });
@@ -37369,7 +37368,7 @@ var McpServer = class {
       await Promise.resolve(handler.createTask(taskExtra))
     ), taskId = createTaskResult.task.taskId, task = createTaskResult.task, pollInterval = task.pollInterval ?? 5e3;
     for (; task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled"; ) {
-      await new Promise((resolve6) => setTimeout(resolve6, pollInterval));
+      await new Promise((resolve5) => setTimeout(resolve5, pollInterval));
       let updatedTask = await extra.taskStore.getTask(taskId);
       if (!updatedTask)
         throw new McpError(ErrorCode.InternalError, `Task ${taskId} not found during polling`);
@@ -37771,10 +37770,10 @@ var num3 = (s) => s ? Number(s.replace(/\D/g, "")) : null, line = (s) => plain(s
 function workshopId(ref) {
   let s = ref.trim().replace(/^steam:(?=\d)/i, "");
   if (!/^\d+$/.test(s)) {
-    let app = /^steam:\/\/(?:url\/CommunityFilePage\/(\d+)$|openurl\/(https?:\/\/.+)$)/i.exec(s);
-    if (app?.[1]) s = app[1];
+    let app2 = /^steam:\/\/(?:url\/CommunityFilePage\/(\d+)$|openurl\/(https?:\/\/.+)$)/i.exec(s);
+    if (app2?.[1]) s = app2[1];
     else try {
-      let u = new URL(app?.[2] ?? (/^(www\.)?steamcommunity\.com\//i.test(s) ? `https://${s}` : s));
+      let u = new URL(app2?.[2] ?? (/^(www\.)?steamcommunity\.com\//i.test(s) ? `https://${s}` : s));
       if (!/^(www\.)?steamcommunity\.com$/i.test(u.hostname) || !/^\/(sharedfiles|workshop)\/filedetails(\/|$)/i.test(u.pathname)) return null;
       s = u.searchParams.get("id") ?? /^\/\w+\/filedetails\/(?:\w+\/)?(\d+)/i.exec(u.pathname)?.[1] ?? "";
     } catch {
@@ -37902,8 +37901,8 @@ function withRequires(m, requires) {
   let role = workshopRole({ name: m.name, tags: m.tags, desc: m.body ?? m.summary, requires, collection: !!m.extra.isCollection });
   return requires !== null && (m.extra.requires = requires), role && (m.extra.role = role.role, m.extra.roleBasis = role.basis), m;
 }
-function build(id3, app, name, desc, tags2, x2) {
-  let z2 = app === "108600" ? zomboidIds(desc) : null, game2 = GAMES.find((g2) => g2.ids.steam === app)?.key ?? (app ? `steam-${app}` : null);
+function build(id3, app2, name, desc, tags2, x2) {
+  let z2 = app2 === "108600" ? zomboidIds(desc) : null, game2 = GAMES.find((g2) => g2.ids.steam === app2)?.key ?? (app2 ? `steam-${app2}` : null);
   return record2({
     provider: "steam",
     id: id3,
@@ -38190,16 +38189,16 @@ var steam = {
     };
   },
   async search(q, game2, ctx) {
-    let app = game2.ids.steam, tags2 = [...q.tags ?? [], ...q.gameVersion && app === "108600" ? [`Build ${q.gameVersion.replace(/^b(uild)?\s*/i, "").split(".")[0]}`] : []], want = q.providerSort ?? q.sort ?? "relevance";
+    let app2 = game2.ids.steam, tags2 = [...q.tags ?? [], ...q.gameVersion && app2 === "108600" ? [`Build ${q.gameVersion.replace(/^b(uild)?\s*/i, "").split(".")[0]}`] : []], want = q.providerSort ?? q.sort ?? "relevance";
     if (!Object.hasOwn(SORTS, want)) throw new ProviderError("unsupported", `Steam Workshop sorts are ${Object.keys(SORTS).join(", ")}`);
     let [sort2, type] = SORTS[want], key = getCredential("steam");
     if (key) {
-      let tagArgs = Object.fromEntries(tags2.map((t, i2) => [`requiredtags[${i2}]`, t])), r = await getJson(`${API2}/IPublishedFileService/QueryFiles/v1/?${qs({ query_type: type, appid: app, search_text: q.text, numperpage: Math.min(q.limit, 100), page: q.page ?? 1, return_tags: "true", return_vote_data: "true", return_children: "true", return_metadata: "true", filetype: 0, ...tagArgs })}`, { headers: { "x-webapi-key": key }, vary: "key", ttl: 18e5, ...ctx });
+      let tagArgs = Object.fromEntries(tags2.map((t, i2) => [`requiredtags[${i2}]`, t])), r = await getJson(`${API2}/IPublishedFileService/QueryFiles/v1/?${qs({ query_type: type, appid: app2, search_text: q.text, numperpage: Math.min(q.limit, 100), page: q.page ?? 1, return_tags: "true", return_vote_data: "true", return_children: "true", return_metadata: "true", filetype: 0, ...tagArgs })}`, { headers: { "x-webapi-key": key }, vary: "key", ttl: 18e5, ...ctx });
       return nameAuthors((r.response.publishedfiledetails ?? []).filter((x2) => x2.result === 1).map(toRecord), ctx, 0);
     }
-    let tagQs = tags2.map((t) => `&requiredtags%5B%5D=${encodeURIComponent(t)}`).join(""), { text: text3 } = await getText(`https://steamcommunity.com/workshop/browse/?${qs({ appid: app, searchtext: q.text, browsesort: sort2, section: "readytouseitems", p: q.page ?? 1 })}${tagQs}`, { ttl: HOUR, ...ctx }), page4 = browseData(text3);
+    let tagQs = tags2.map((t) => `&requiredtags%5B%5D=${encodeURIComponent(t)}`).join(""), { text: text3 } = await getText(`https://steamcommunity.com/workshop/browse/?${qs({ appid: app2, searchtext: q.text, browsesort: sort2, section: "readytouseitems", p: q.page ?? 1 })}${tagQs}`, { ttl: HOUR, ...ctx }), page4 = browseData(text3);
     for (let [id3, n] of page4.names) names.set(id3, n);
-    let mods = (await workshopItems(browseIds(text3).slice(0, q.limit), ctx)).filter((m) => m.game === game2.key || m.game === `steam-${app}`);
+    let mods = (await workshopItems(browseIds(text3).slice(0, q.limit), ctx)).filter((m) => m.game === game2.key || m.game === `steam-${app2}`);
     for (let m of mods) {
       let r = page4.rows.get(m.id);
       m.author ??= names.get(String(m.extra.creator)) ?? null, r && (r.total_votes && Object.assign(m.extra, { ratings: r.total_votes, ...r.star_rating ? { stars: r.star_rating } : {} }), withRequires(m, r.num_children ?? null), items.set(m.id, { ...m, extra: { ...m.extra } }));
@@ -41457,16 +41456,16 @@ function discover() {
   existsSync5(join7(mc, "mods")) && add({ kind: "minecraft", name: ".minecraft", path: mc, game: "minecraft", mods: files(join7(mc, "mods")).filter((f) => /\.jar(\.disabled)?$/.test(f)).length });
   for (let i2 of dirs(join7(local, "ModOrganizer"))) existsSync5(join7(local, "ModOrganizer", i2, "ModOrganizer.ini")) && add({ kind: "mod-organizer-2", name: i2, path: join7(local, "ModOrganizer", i2), game: findGame(ini(text(join7(local, "ModOrganizer", i2, "ModOrganizer.ini")) ?? "", "gameName") ?? "")?.key ?? null });
   for (let g2 of dirs(join7(appdata, "Vortex"))) existsSync5(join7(appdata, "Vortex", g2, "mods")) && add({ kind: "vortex", name: g2, path: join7(appdata, "Vortex", g2, "mods"), game: findGame({ skyrimse: "skyrim se", fallout4: "fallout 4" }[g2] ?? g2)?.key ?? g2, mods: dirs(join7(appdata, "Vortex", g2, "mods")).length });
-  for (let s of steam2) for (let app of dirs(join7(s, "steamapps", "workshop", "content"))) {
-    let key = findGameBySteam(app);
-    add({ kind: "steam-workshop", name: `workshop ${app}`, path: join7(s, "steamapps", "workshop", "content", app), game: key, mods: dirs(join7(s, "steamapps", "workshop", "content", app)).length });
+  for (let s of steam2) for (let app2 of dirs(join7(s, "steamapps", "workshop", "content"))) {
+    let key = findGameBySteam(app2);
+    add({ kind: "steam-workshop", name: `workshop ${app2}`, path: join7(s, "steamapps", "workshop", "content", app2), game: key, mods: dirs(join7(s, "steamapps", "workshop", "content", app2)).length });
   }
   let pz = join7(homedir3(), "Zomboid", "mods");
   existsSync5(pz) && add({ kind: "zomboid", name: "Zomboid local mods", path: pz, game: "project-zomboid", mods: dirs(pz).length });
   for (let d of loadConfig().scanDirs) existsSync5(d) && add({ kind: "custom", name: basename(d), path: d });
   return out;
 }
-var findGameBySteam = (app) => ({ 108600: "project-zomboid", 4e3: "garrys-mod", 294100: "rimworld" })[app] ?? null;
+var findGameBySteam = (app2) => ({ 108600: "project-zomboid", 4e3: "garrys-mod", 294100: "rimworld" })[app2] ?? null;
 function prism(path2) {
   let cfg = text(join7(path2, "instance.cfg")) ?? "", gameVersion = null, loader = null;
   try {
@@ -43370,10 +43369,10 @@ async function complete(read4, gaps, note, signal) {
 }
 var list5 = (l, n = 12) => l.slice(0, n).join(", ") + (l.length > n ? ` and ${l.length - n} more` : "");
 function workshopGame(key) {
-  let known2 = gameByKey(key), app = /^steam-(\d+)$/.exec(key ?? "")?.[1];
-  if (known2 || !app) return known2;
-  let def = { key, name: `Steam app ${app}`, aliases: [], ids: { steam: app }, engine: "other", loaders: [], defaultLoader: null, exports: ["universal"], packFrom: ["steam"], basePackages: [], vocabulary: [], notes: ["Mod Atlas has no dedicated adapter for this game; exports use the universal manifest."] };
-  for (let k of [def.key, `steam${app}`]) store().setKv(`game:${k}`, def);
+  let known2 = gameByKey(key), app2 = /^steam-(\d+)$/.exec(key ?? "")?.[1];
+  if (known2 || !app2) return known2;
+  let def = { key, name: `Steam app ${app2}`, aliases: [], ids: { steam: app2 }, engine: "other", loaders: [], defaultLoader: null, exports: ["universal"], packFrom: ["steam"], basePackages: [], vocabulary: [], notes: ["Mod Atlas has no dedicated adapter for this game; exports use the universal manifest."] };
+  for (let k of [def.key, `steam${app2}`]) store().setKv(`game:${k}`, def);
   return def;
 }
 async function importCollection(source, o = {}) {
@@ -44150,7 +44149,7 @@ main{padding:28px 16px 110px}
 const $=i=>document.getElementById(i);
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c.filter(Boolean));return e};
 const NOTES={thunderstore:'Lethal Company, Valheim, R.E.P.O., BONELAB',modrinth:'Minecraft',curseforge:'Without a key, only lookups of known projects',modio:'BONELAB and more. Needs a key for the full catalog',nexus:'Skyrim, Fallout and most PC games',steam:'Workshop. A key makes search faster and steadier',github:'A token raises the rate limit',gitlab:'A token raises the rate limit',gamebanana:'Source games, fighting games and more',modworkshop:'PAYDAY and heist games',moddb:'Partial: front listing pages only',gta5mods:'GTA V. Partial: popular and recent mods'};
-let S,step=0,timer;const opened=new Set();
+let S,step=0,timer;const opened=new Set(),inApp=new URLSearchParams(location.search).has('app');
 function say(t,bad){const m=$('msg');m.textContent=t;m.className=bad?'bad':'';clearTimeout(timer);if(t)timer=setTimeout(()=>m.textContent='',bad?9000:5000)}
 const api=async(m,b)=>{const r=await fetch('api'+location.search,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
 async function act(b,btn){if(btn)btn.disabled=true;try{say((await api('POST',b)).message);await load();return true}catch(e){say(e.message,true);await load().catch(()=>{});return false}finally{if(btn)btn.disabled=false}}
@@ -44176,10 +44175,12 @@ async function save(){if(!dirty)return true;dirty=false;const ok=await act({pref
 async function go(n){if(step===2&&n!==2&&!await save())return;step=n;document.querySelectorAll('section').forEach((s,i)=>s.hidden=i!==n);document.querySelectorAll('.tab').forEach((t,i)=>i===n?t.setAttribute('aria-current','step'):t.removeAttribute('aria-current'));$('back').hidden=n===0;$('next').textContent=n===3?'Finish':n===2?'Save and continue':'Continue';scrollTo(0,0)}
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(+t.dataset.s));
 $('back').onclick=()=>go(step-1);
-$('next').onclick=async()=>{if(step<3)return go(step+1);try{await api('POST',{finish:true});document.body.replaceChildren(el('main',{},el('h1',{textContent:'All set'}),el('p',{className:'lead',textContent:'You can close this tab. Open Mod Atlas from your desktop or Start menu, or run mod-atlas ui, to change anything.'})));document.body.style.display='block'}catch(e){say(e.message,true)}};
+$('next').onclick=async()=>{if(step<3)return go(step+1);try{await api('POST',{finish:true});if(inApp)window.close();document.body.replaceChildren(el('main',{},el('h1',{textContent:'All set'}),el('p',{className:'lead',textContent:'You can close this tab. Open Mod Atlas from your desktop or Start menu, or run mod-atlas ui, to change anything.'})));document.body.style.display='block'}catch(e){say(e.message,true)}};
 ['nov','nsfw','ex'].forEach(i=>$(i).addEventListener('input',()=>{dirty=true;if(i==='nov')$('novv').textContent=Math.round($('nov').value*100)+'%'}));
 go(0);load().catch(e=>say(e.message,true));
-`, PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas setup</title><style>${STYLE}</style></head><body>${BODY}<script>${SCRIPT}</script></body></html>`;
+// The packaged app stops itself when this stops arriving.
+if(inApp)setInterval(()=>fetch('ping'+location.search).catch(()=>{}),20000);
+`, PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas setup</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23151517'/%3E%3Cpath d='M24 8 19 19 13 13Z' fill='%23ececee'/%3E%3Cpath d='M8 24 13 13 19 19Z' fill='%237a7a84'/%3E%3C/svg%3E"><style>${STYLE}</style></head><body>${BODY}<script>${SCRIPT}</script></body></html>`;
 
 // src/ui.ts
 var CHECKS = {
@@ -44220,14 +44221,15 @@ async function apply(b, setup) {
     return saveConfig({ novelty: Math.max(0, Math.min(1, Number(b.prefs.novelty) || 0)), allowNsfw: !!b.prefs.allowNsfw, exclude: b.prefs.exclude.map(String).slice(0, 500) }), "Preferences saved.";
   throw new Error("nothing to change");
 }
-async function serveUi(port = 0, setup) {
-  let key = randomBytes8(24).toString("base64url"), own2 = "", server = createServer3((req, res) => {
+async function serveUi(port = 0, setup, idleMs = 0) {
+  let key = randomBytes8(24).toString("base64url"), own2 = "", seen = Date.now(), server = createServer3((req, res) => {
     let u = new URL(req.url ?? "/", "http://127.0.0.1"), k = Buffer.from(u.searchParams.get("k") ?? ""), json3 = (c, o) => {
       res.writeHead(c, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o));
     };
     if (req.headers.host !== own2 || k.length !== key.length || !timingSafeEqual2(k, Buffer.from(key)) || req.headers.origin && req.headers.origin !== `http://${own2}`) return json3(403, { error: "open the exact address printed by mod-atlas ui" });
+    if (seen = Date.now(), req.method === "GET" && u.pathname === "/ping") return json3(200, {});
     if (req.method === "GET" && u.pathname === "/") {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" }).end(PAGE);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" }).end(PAGE);
       return;
     }
     if (u.pathname !== "/api") return json3(404, { error: "not found" });
@@ -44251,9 +44253,36 @@ async function serveUi(port = 0, setup) {
       })();
     });
   });
-  return await new Promise((r, j) => {
+  if (await new Promise((r, j) => {
     server.once("error", j), server.listen(port, "127.0.0.1", r);
-  }), own2 = `127.0.0.1:${server.address().port}`, { url: `http://${own2}/?k=${key}`, server };
+  }), own2 = `127.0.0.1:${server.address().port}`, idleMs) {
+    let timer = setInterval(() => {
+      Date.now() - seen > idleMs && (server.close(), server.closeAllConnections());
+    }, Math.min(idleMs, 1e4));
+    server.on("close", () => clearInterval(timer));
+  }
+  return { url: `http://${own2}/?k=${key}`, server };
+}
+
+// src/util/app.ts
+import { execFile, spawn as spawn2 } from "node:child_process";
+import { existsSync as existsSync8 } from "node:fs";
+import { basename as basename3, dirname as dirname3, join as join10 } from "node:path";
+import { isSea } from "node:sea";
+var APP_EXE = "Mod Atlas.exe", CLI_EXE = "mod-atlas.exe", packaged = () => isSea(), isApp = (exe = process.execPath) => basename3(exe).toLowerCase() === APP_EXE.toLowerCase();
+function serverCommand(script, exe = process.execPath, sea = packaged()) {
+  return sea ? { command: isApp(exe) ? join10(dirname3(exe), CLI_EXE) : exe, args: [] } : { command: exe, args: [script] };
+}
+var appRoot = (script, exe = process.execPath, sea = packaged()) => sea ? dirname3(exe) : dirname3(dirname3(script)), edge = () => [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].flatMap((d) => d ? [join10(d, "Microsoft", "Edge", "Application", "msedge.exe")] : []).find((p) => existsSync8(p));
+function openPage(url3, ownWindow) {
+  let browser = ownWindow && process.platform === "win32" ? edge() : void 0;
+  if (browser) {
+    spawn2(browser, [`--app=${url3}`, "--window-size=900,820"], { detached: !0, stdio: "ignore" }).on("error", () => openPage(url3, !1)).unref();
+    return;
+  }
+  let [cmd2, args2] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url3]] : [process.platform === "darwin" ? "open" : "xdg-open", [url3]];
+  execFile(cmd2, args2, () => {
+  });
 }
 
 // src/cli.ts
@@ -44270,12 +44299,12 @@ var HELP = `Mod Atlas ${VERSION}
   mod-atlas unconfigure         remove them again
   mod-atlas sync <game>         download a game's catalogue now
   mod-atlas doctor              check this installation and every provider
-`, self = fileURLToPath(import.meta.url), [cmd = "serve", ...args] = process.argv.slice(2), flag2 = (n) => {
+`, self = fileURLToPath(import.meta.url), app = packaged() && isApp(), [cmd = app ? "ui" : "serve", ...args] = process.argv.slice(2), flag2 = (n) => {
   let i2 = args.indexOf(`--${n}`);
   return i2 >= 0 ? args[i2 + 1] : void 0;
 }, skillDir = () => {
-  let d = join10(resolve5(dirname3(self), ".."), "skill", "mod-atlas");
-  return existsSync8(d) ? d : null;
+  let d = join11(appRoot(self), "skill", "mod-atlas");
+  return existsSync9(d) ? d : null;
 };
 async function askSecret(q) {
   if (process.stdout.write(q), !process.stdin.isTTY) {
@@ -44326,10 +44355,9 @@ Bearer token for this run: ${token}`}`);
       return;
     }
     case "ui": {
-      let { url: url3, server } = await serveUi(0, { command: { command: process.execPath, args: [self] }, skill: skillDir() });
+      let own2 = app || args.includes("--app"), { url: url3, server } = await serveUi(0, { command: serverCommand(self), skill: skillDir() }, own2 ? 18e4 : 0);
       server.on("close", () => process.exit(0)), console.log(`Setup page: ${url3}
-Press Finish on the page, or Ctrl+C here, when you are done.`), args.includes("--no-open") || execFile(process.platform === "win32" ? "rundll32" : process.platform === "darwin" ? "open" : "xdg-open", process.platform === "win32" ? ["url.dll,FileProtocolHandler", url3] : [url3], () => {
-      });
+Press Finish on the page, or Ctrl+C here, when you are done.`), args.includes("--no-open") || openPage(own2 ? `${url3}&app=1` : url3, own2);
       return;
     }
     case "setup": {
@@ -44349,7 +44377,7 @@ Press Finish on the page, or Ctrl+C here, when you are done.`), args.includes("-
       return;
     case "configure":
     case "unconfigure": {
-      let l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir(), void 0, args.includes("--all"));
+      let l = configure(cmd === "configure" ? serverCommand(self) : null, skillDir(), void 0, args.includes("--all"));
       console.log(l.join(`
 `) || "No supported AI client found. See docs/INSTALL.md for manual setup.");
       return;

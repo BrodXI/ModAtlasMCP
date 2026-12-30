@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { configure } from "./clients.ts";
@@ -13,6 +12,7 @@ import { serveHttp } from "./http.ts";
 import { PROVIDERS } from "./providers/index.ts";
 import { createServer, VERSION } from "./server.ts";
 import { serveUi } from "./ui.ts";
+import { appRoot, isApp, openPage, packaged, serverCommand } from "./util/app.ts";
 import { dataDir } from "./util/paths.ts";
 
 const HELP = `Mod Atlas ${VERSION}
@@ -29,10 +29,12 @@ const HELP = `Mod Atlas ${VERSION}
   mod-atlas doctor              check this installation and every provider
 `;
 const self = fileURLToPath(import.meta.url);
-const [cmd = "serve", ...args] = process.argv.slice(2);
+// Double-clicking "Mod Atlas.exe" opens the setup window; everything else defaults to the MCP server.
+const app = packaged() && isApp();
+const [cmd = app ? "ui" : "serve", ...args] = process.argv.slice(2);
 const flag = (n: string): string | undefined => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 
-const skillDir = (): string | null => { const d = join(resolve(dirname(self), ".."), "skill", "mod-atlas"); return existsSync(d) ? d : null; };
+const skillDir = (): string | null => { const d = join(appRoot(self), "skill", "mod-atlas"); return existsSync(d) ? d : null; };
 
 /** Reads a secret without echoing it. */
 async function askSecret(q: string): Promise<string> {
@@ -67,10 +69,12 @@ async function main(): Promise<void> {
       return;
     }
     case "ui": {
-      const { url, server } = await serveUi(0, { command: { command: process.execPath, args: [self] }, skill: skillDir() });
+      const own = app || args.includes("--app");
+      // A closed window sends no goodbye, so the app stops once the page has been silent for a while.
+      const { url, server } = await serveUi(0, { command: serverCommand(self), skill: skillDir() }, own ? 180_000 : 0);
       server.on("close", () => process.exit(0));
       console.log(`Setup page: ${url}\nPress Finish on the page, or Ctrl+C here, when you are done.`);
-      if (!args.includes("--no-open")) execFile(process.platform === "win32" ? "rundll32" : process.platform === "darwin" ? "open" : "xdg-open", process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url], () => undefined);
+      if (!args.includes("--no-open")) openPage(own ? `${url}&app=1` : url, own);
       return;
     }
     case "setup": {
@@ -88,8 +92,8 @@ async function main(): Promise<void> {
       console.log("removed");
       return;
     case "configure": case "unconfigure": {
-      // Prefer the Node that is running now: the installer may have brought its own.
-      const l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir(), undefined, args.includes("--all"));
+      // Register whatever is running now: the packaged program, or the Node the script installer brought.
+      const l = configure(cmd === "configure" ? serverCommand(self) : null, skillDir(), undefined, args.includes("--all"));
       console.log(l.join("\n") || "No supported AI client found. See docs/INSTALL.md for manual setup.");
       return;
     }
