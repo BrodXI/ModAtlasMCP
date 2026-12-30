@@ -4,7 +4,8 @@
 
 1. Download this repository (Code > Download ZIP) and unpack it.
 2. Double-click `installer\install.cmd`.
-3. Restart your AI client.
+3. A setup page opens in your browser: connect your AI app, choose mod sites, add any keys, then press Finish.
+4. Restart your AI client.
 
 No administrator rights are needed. If Node 22.13 or newer is missing, a private copy is downloaded from nodejs.org and checked against its published checksum. The installer adds Mod Atlas to Claude Desktop, Claude Code, Cursor, VS Code and Windsurf where it finds them, keeps a `.before-mod-atlas` backup of each config file, and copies the skill to `%USERPROFILE%\.claude\skills`.
 
@@ -12,7 +13,7 @@ No administrator rights are needed. If Node 22.13 or newer is missing, a private
 |---|---|
 | Update | `installer\update.cmd` in `%LOCALAPPDATA%\Programs\ModAtlas` |
 | Uninstall | `installer\uninstall.cmd` there. Add `-Data` to delete keys, packs and the index too |
-| Settings and keys | Start menu > Mod Atlas settings, or `mod-atlas ui` |
+| Settings and keys | Start menu > Mod Atlas settings, or `mod-atlas ui` (opens the same setup page) |
 
 The updater downloads the `main` branch, so it works once this code is on `main`.
 
@@ -31,7 +32,7 @@ Update with `git pull`. Remove with `node dist/mod-atlas.mjs unconfigure`. These
 
 ## Provider keys (optional)
 
-Enter them in the settings page or with `mod-atlas setup`. Never paste them into a chat. They are stored with Windows DPAPI, the macOS Keychain or the Linux secret service; if none is available, in a file only you can read.
+Enter them in the setup page or with `mod-atlas setup`. Never paste them into a chat. They are stored with Windows DPAPI, the macOS Keychain or the Linux secret service; if none is available, in a file only you can read.
 
 | Provider | Without a key | With a key |
 |---|---|---|
