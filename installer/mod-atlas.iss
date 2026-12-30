@@ -79,6 +79,97 @@ begin
   end;
 end;
 
+{ Run over an existing install, the wizard starts by offering Update or Uninstall, as a Windows Installer package does. }
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1B6B0E-5B0C-4C57-9B1E-2F7E4F0A9D31}_is1';
+var
+  ChoicePage: TInputOptionWizardPage;
+  Leaving: Boolean;
+
+function InstalledVersion: String;
+begin
+  if not RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Result) then Result := '';
+end;
+
+{ 1 when this setup is newer than the installed copy, 0 when it is the same, -1 when it is older. }
+function Direction: Integer;
+var
+  Old, New: Int64;
+begin
+  Result := 1;
+  if StrToVersion(InstalledVersion, Old) and StrToVersion('{#Version}', New) then
+    Result := ComparePackedVersion(New, Old);
+end;
+
+function ActionName: String;
+begin
+  if Direction > 0 then Result := 'Update'
+  else if Direction = 0 then Result := 'Repair'
+  else Result := 'Downgrade';
+end;
+
+function InitializeSetup: Boolean;
+begin
+  { An unattended run never replaces a newer copy with an older one. }
+  Result := not (WizardSilent and (InstalledVersion <> '') and (Direction < 0));
+end;
+
+procedure InitializeWizard;
+var
+  First: String;
+begin
+  if InstalledVersion = '' then exit;
+  WizardForm.Caption := ActionName + ' Mod Atlas';
+  ChoicePage := CreateInputOptionPage(wpWelcome, 'Mod Atlas is already installed',
+    'Installed version: ' + InstalledVersion + '.   This setup: {#Version}.',
+    'Choose what to do, then click Next. Your keys, settings and packs are kept either way.', True, False);
+  if Direction > 0 then First := 'Update to version {#Version}'
+  else if Direction = 0 then First := 'Repair: install version {#Version} again'
+  else First := 'Replace the newer version with {#Version}';
+  ChoicePage.Add(First);
+  ChoicePage.Add('Uninstall Mod Atlas');
+  ChoicePage.SelectedValueIndex := 0;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  { The licence was accepted when Mod Atlas was first installed. }
+  Result := (PageID = wpLicense) and (InstalledVersion <> '');
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Uninstaller: String;
+  Code: Integer;
+begin
+  Result := True;
+  if (ChoicePage = nil) or (CurPageID <> ChoicePage.ID) or (ChoicePage.SelectedValueIndex <> 1) then exit;
+  Result := False;
+  if RegQueryStringValue(HKCU, UninstallKey, 'UninstallString', Uninstaller) and
+     Exec(RemoveQuotes(Uninstaller), '', '', SW_SHOW, ewNoWait, Code) then
+  begin
+    Leaving := True;
+    WizardForm.Close;
+  end
+  else
+    MsgBox('Could not start the uninstaller. Use Windows Settings, then Apps.', mbError, MB_OK);
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if Leaving then Confirm := False;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpReady) and (InstalledVersion <> '') then
+  begin
+    WizardForm.PageNameLabel.Caption := 'Ready to ' + Lowercase(ActionName);
+    WizardForm.PageDescriptionLabel.Caption := 'Installed version ' + InstalledVersion + ', new version {#Version}. Your keys, settings and packs are kept.';
+    WizardForm.NextButton.Caption := ActionName;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then SetOnPath(True);

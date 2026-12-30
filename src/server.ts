@@ -33,7 +33,7 @@ import type { ModRecord, ProviderId } from "./types.ts";
 import { mapPool } from "./util/pool.ts";
 import { isStop, stem, words } from "./util/text.ts";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 const INSTRUCTIONS = `Mod Atlas finds, researches, compares and assembles game mods across Thunderstore, Modrinth, CurseForge, Nexus, Steam Workshop, mod.io, GameBanana, ModDB, GitHub, GitLab, ModWorkshop and GTA5-Mods. Providers are chosen for you from the game.
 - Describe the experience to search_mods (style "niche") and pass your own "concepts": short phrases a mod author would write. Your concepts matter more than the wording of the query.
 - Mod ids look like provider:id. Pass them between tools unchanged.

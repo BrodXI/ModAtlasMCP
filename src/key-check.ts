@@ -12,7 +12,7 @@ interface Probe { url: string; header: (key: string) => Record<string, string>; 
 const PROBES: Record<Exclude<CredentialId, "curseforge" | "modio">, Probe> = {
   // Steam answers 403, not 401, to a key it does not know.
   steam: { url: "https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/?appid=108600&numperpage=1", header: (k) => ({ "x-webapi-key": k }), rejects: [401, 403] },
-  nexus: { url: "https://api.nexusmods.com/v1/users/validate.json", header: (k) => ({ apikey: k, "application-name": "ModAtlas", "application-version": "0.1.0" }), rejects: [401] },
+  nexus: { url: "https://api.nexusmods.com/v1/users/validate.json", header: (k) => ({ apikey: k, "application-name": "ModAtlas", "application-version": "0.2.0" }), rejects: [401] },
   github: { url: "https://api.github.com/user", header: (k) => ({ authorization: `Bearer ${k}` }), rejects: [401] },
   gitlab: { url: "https://gitlab.com/api/v4/personal_access_tokens/self", header: (k) => ({ "private-token": k }), rejects: [401] },
 };

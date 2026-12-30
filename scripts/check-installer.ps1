@@ -35,6 +35,54 @@ $ports = Get-NetTCPConnection -State Listen -OwningProcess $ui.Id -ErrorAction S
 Check (-not $ui.HasExited -and $ports) "Mod Atlas.exe serves the setup page"
 Stop-Process -Id $ui.Id
 
+# Update over a running install, through the app's own download and launch path.
+$data = "$env:LOCALAPPDATA\ModAtlas"
+Set-Content "$data\keep-me.txt" "saved"
+$psi = [Diagnostics.ProcessStartInfo]::new("$app\mod-atlas.exe"); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true
+$server = [Diagnostics.Process]::Start($psi)
+$ui = Start-Process "$app\Mod Atlas.exe" -ArgumentList "ui", "--app", "--no-open" -PassThru
+Start-Sleep -Seconds 3
+$newer = (Get-ChildItem build\upgrade\ModAtlas-Setup-99.0.0.exe).FullName
+node scripts/check-update.ts $newer 99.0.0 "$PWD\build\update.log"
+Check ($LASTEXITCODE -eq 0) "update started"
+$key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1B6B0E-5B0C-4C57-9B1E-2F7E4F0A9D31}_is1"
+for ($i = 0; $i -lt 90 -and -not ((Get-ItemProperty $key).DisplayVersion -eq "99.0.0" -and (Test-Path build\update.log) -and (Select-String "Log closed" build\update.log -Quiet)); $i++) { Start-Sleep -Seconds 2 }
+if (Test-Path build\update.log) { Get-Content build\update.log -Tail 30 }
+Check ((Get-ItemProperty $key).DisplayVersion -eq "99.0.0") "updated in place"
+Check ($server.HasExited -and $ui.HasExited) "running copies were closed for the update"
+$again = Get-Process "Mod Atlas" -ErrorAction SilentlyContinue
+Check ($again) "app reopened after the update"
+$again | Stop-Process -Force
+Check ((Get-Content "$data\keep-me.txt") -eq "saved") "saved data kept"
+Check ((& "$app\mod-atlas.exe" version) -eq $version) "program runs after the update"
+$c = Get-Content $config -Raw | ConvertFrom-Json
+Check ($c.mcpServers.'mod-atlas'.command -eq "$app\mod-atlas.exe" -and $c.mcpServers.other) "AI app still connected"
+Check (Test-Path "$desktop\Mod Atlas.lnk") "desktop shortcut kept"
+
+# A newer setup over a running install, unattended.
+$data = "$env:LOCALAPPDATA\ModAtlas"
+Set-Content "$data\keep-me.txt" "saved"
+$psi = [Diagnostics.ProcessStartInfo]::new("$app\mod-atlas.exe"); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true
+$server = [Diagnostics.Process]::Start($psi)
+Start-Sleep -Seconds 3
+$newer = (Get-ChildItem build\upgrade\ModAtlas-Setup-99.0.0.exe).FullName
+$p = Start-Process $newer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/LOG=build\update.log" -Wait -PassThru
+Check ($p.ExitCode -eq 0) "newer setup finished over a running copy"
+$key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1B6B0E-5B0C-4C57-9B1E-2F7E4F0A9D31}_is1"
+Check ((Get-ItemProperty $key).DisplayVersion -eq "99.0.0") "updated in place"
+Check ((Get-Content "$data\keep-me.txt") -eq "saved") "saved data kept"
+Check ((& "$app\mod-atlas.exe" version) -eq $version) "program runs after the update"
+$c = Get-Content $config -Raw | ConvertFrom-Json
+Check ($c.mcpServers.'mod-atlas'.command -eq "$app\mod-atlas.exe" -and $c.mcpServers.other) "AI app still connected"
+Check (Test-Path "$desktop\Mod Atlas.lnk") "desktop shortcut kept"
+# An older setup run unattended must leave the newer copy alone.
+$p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+Check ($p.ExitCode -ne 0 -and (Get-ItemProperty $key).DisplayVersion -eq "99.0.0") "older setup refused"
+
+# What a person sees when the newer version is installed and they open a setup file.
+./scripts/shoot-wizard.ps1 -Setup $setup -Out build\wizard-older
+./scripts/shoot-wizard.ps1 -Setup $newer -Out build\wizard-same
+
 $p = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
 Check ($p.ExitCode -eq 0) "uninstaller finished"
 Start-Sleep -Seconds 5

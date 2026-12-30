@@ -1,6 +1,6 @@
 {
   "name": "mod-atlas",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "One MCP server for discovering, researching, comparing and assembling game mods across twelve providers.",
   "license": "MIT",
   "type": "module",

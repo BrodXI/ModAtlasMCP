@@ -10,7 +10,7 @@ import { iso, isoFromUnix, onlyArgs, record, repoLink, saysDiscontinued, type Ct
 
 // The keyless GraphQL route was found by reading ModWrench (MIT) and confirmed live; see docs/RESEARCH.md.
 const GQL = "https://api.nexusmods.com/v2/graphql";
-const APP = { "application-name": "ModAtlas", "application-version": "0.1.0" };
+const APP = { "application-name": "ModAtlas", "application-version": "0.2.0" };
 async function gql<T>(query: string, variables: Record<string, unknown>, ttl: number, ctx: Ctx): Promise<T> {
   const r = await getJson<{ data: T | null; errors?: { message: string }[] }>(GQL, { method: "POST", headers: { "content-type": "application/json", ...APP }, body: JSON.stringify({ query, variables }), ttl, ...ctx });
   if (r.errors?.length || !r.data) {

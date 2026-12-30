@@ -40041,7 +40041,7 @@ init_db();
 init_http();
 init_text();
 init_base();
-var GQL = "https://api.nexusmods.com/v2/graphql", APP = { "application-name": "ModAtlas", "application-version": "0.1.0" };
+var GQL = "https://api.nexusmods.com/v2/graphql", APP = { "application-name": "ModAtlas", "application-version": "0.2.0" };
 async function gql(query, variables, ttl, ctx) {
   let r = await getJson(GQL, { method: "POST", headers: { "content-type": "application/json", ...APP }, body: JSON.stringify({ query, variables }), ttl, ...ctx });
   if (r.errors?.length || !r.data) {
@@ -43549,7 +43549,7 @@ async function research(uid, want, signal) {
 
 // src/server.ts
 init_text();
-var VERSION = "0.1.0", INSTRUCTIONS = `Mod Atlas finds, researches, compares and assembles game mods across Thunderstore, Modrinth, CurseForge, Nexus, Steam Workshop, mod.io, GameBanana, ModDB, GitHub, GitLab, ModWorkshop and GTA5-Mods. Providers are chosen for you from the game.
+var VERSION = "0.2.0", INSTRUCTIONS = `Mod Atlas finds, researches, compares and assembles game mods across Thunderstore, Modrinth, CurseForge, Nexus, Steam Workshop, mod.io, GameBanana, ModDB, GitHub, GitLab, ModWorkshop and GTA5-Mods. Providers are chosen for you from the game.
 - Describe the experience to search_mods (style "niche") and pass your own "concepts": short phrases a mod author would write. Your concepts matter more than the wording of the query.
 - Mod ids look like provider:id. Pass them between tools unchanged.
 - A score is an ordering aid. "unknown" means no evidence, never "fine". Only "runtime-tested" means it was run.
@@ -44072,7 +44072,7 @@ init_http();
 var NAMES = { curseforge: "CurseForge", modio: "mod.io", steam: "Steam", nexus: "Nexus Mods", github: "GitHub", gitlab: "GitLab" }, PROBES = {
   // Steam answers 403, not 401, to a key it does not know.
   steam: { url: "https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/?appid=108600&numperpage=1", header: (k) => ({ "x-webapi-key": k }), rejects: [401, 403] },
-  nexus: { url: "https://api.nexusmods.com/v1/users/validate.json", header: (k) => ({ apikey: k, "application-name": "ModAtlas", "application-version": "0.1.0" }), rejects: [401] },
+  nexus: { url: "https://api.nexusmods.com/v1/users/validate.json", header: (k) => ({ apikey: k, "application-name": "ModAtlas", "application-version": "0.2.0" }), rejects: [401] },
   github: { url: "https://api.github.com/user", header: (k) => ({ authorization: `Bearer ${k}` }), rejects: [401] },
   gitlab: { url: "https://gitlab.com/api/v4/personal_access_tokens/self", header: (k) => ({ "private-token": k }), rejects: [401] }
 };
