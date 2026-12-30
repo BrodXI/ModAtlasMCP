@@ -44,6 +44,8 @@ $psi.CreateNoWindow = $true
 $server = [Diagnostics.Process]::Start($psi)
 Start-Sleep -Seconds 3
 $newer = (Get-ChildItem build\upgrade\ModAtlas-Setup-99.0.0.exe).FullName
+# The wizard a person gets when they open a newer setup file.
+./scripts/shoot-wizard.ps1 -Setup $newer -Out build\wizard-update
 $p = Start-Process $newer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/LOG=build\update.log" -Wait -PassThru
 Check ($p.ExitCode -eq 0) "newer setup finished over a running copy"
 Check ($server.HasExited) "running server was closed for the update"
