@@ -39,11 +39,14 @@ Stop-Process -Id $ui.Id
 $data = "$env:LOCALAPPDATA\ModAtlas"
 Set-Content "$data\keep-me.txt" "saved"
 $psi = [Diagnostics.ProcessStartInfo]::new("$app\mod-atlas.exe"); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true
+# Its own hidden console, as under an AI app. Closing it must not send Ctrl+C to this script's console.
+$psi.CreateNoWindow = $true
 $server = [Diagnostics.Process]::Start($psi)
 Start-Sleep -Seconds 3
 $newer = (Get-ChildItem build\upgrade\ModAtlas-Setup-99.0.0.exe).FullName
 $p = Start-Process $newer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/LOG=build\update.log" -Wait -PassThru
 Check ($p.ExitCode -eq 0) "newer setup finished over a running copy"
+Check ($server.HasExited) "running server was closed for the update"
 $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1B6B0E-5B0C-4C57-9B1E-2F7E4F0A9D31}_is1"
 Check ((Get-ItemProperty $key).DisplayVersion -eq "99.0.0") "updated in place"
 Check ((Get-Content "$data\keep-me.txt") -eq "saved") "saved data kept"

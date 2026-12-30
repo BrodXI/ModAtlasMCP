@@ -43,7 +43,9 @@ jobs:
         if: always()
         with:
           name: wizard-pages
-          path: build/wizard-*.png
+          path: |
+            build/wizard-*.png
+            build/*.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
