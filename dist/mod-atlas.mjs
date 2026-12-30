@@ -12051,8 +12051,8 @@ var require_lexer = __commonJS({
       hasChars(n) {
         return this.pos + n <= this.buffer.length;
       }
-      setNext(state) {
-        return this.buffer = this.buffer.substring(this.pos), this.pos = 0, this.lineEndPos = null, this.next = state, null;
+      setNext(state2) {
+        return this.buffer = this.buffer.substring(this.pos), this.pos = 0, this.lineEndPos = null, this.next = state2, null;
       }
       peek(n) {
         return this.buffer.substr(this.pos, n);
@@ -16963,9 +16963,9 @@ function settle(inst, answer) {
 function isRecursiveSchema(inst) {
   return isRecursive(inst, /* @__PURE__ */ new Set(), !0) !== NONE;
 }
-function bucketFor(state, inst) {
-  let bucket = state.buckets.get(inst);
-  return bucket || (bucket = /* @__PURE__ */ new WeakMap(), state.buckets.set(inst, bucket)), bucket;
+function bucketFor(state2, inst) {
+  let bucket = state2.buckets.get(inst);
+  return bucket || (bucket = /* @__PURE__ */ new WeakMap(), state2.buckets.set(inst, bucket)), bucket;
 }
 var handoff, open = [], memo = {
   alloc(_inst, payload, empty) {
@@ -17001,13 +17001,13 @@ var handoff, open = [], memo = {
         let input2 = payload.value;
         if (!isRef(input2))
           return base(payload, ctx);
-        let state = ctx[STATE];
-        state || (state = { buckets: /* @__PURE__ */ new WeakMap(), backEdges: void 0 }, ctx[STATE] = state);
+        let state2 = ctx[STATE];
+        state2 || (state2 = { buckets: /* @__PURE__ */ new WeakMap(), backEdges: void 0 }, ctx[STATE] = state2);
         let bucket;
-        lastCtx === ctx ? bucket = lastBucket : (bucket = bucketFor(state, inst), lastCtx = ctx, lastBucket = bucket);
+        lastCtx === ctx ? bucket = lastBucket : (bucket = bucketFor(state2, inst), lastCtx = ctx, lastBucket = bucket);
         let hit = bucket.get(input2);
         if (hit)
-          return payload.value = hit.value, hit.issues ? hit.issues.length && payload.issues.push(...cloneIssues(hit.issues)) : (payload.memo = !0, state.backEdges ?? (state.backEdges = /* @__PURE__ */ new WeakSet()), state.backEdges.add(hit.value)), payload;
+          return payload.value = hit.value, hit.issues ? hit.issues.length && payload.issues.push(...cloneIssues(hit.issues)) : (payload.memo = !0, state2.backEdges ?? (state2.backEdges = /* @__PURE__ */ new WeakSet()), state2.backEdges.add(hit.value)), payload;
         handoff = bucket;
         let depth = open.length, result = base(payload, ctx);
         handoff = void 0;
@@ -29883,22 +29883,38 @@ var claudeCli = (args2) => {
     return !1;
   }
 };
-function configure(cmd2, skillSource) {
+function hasEntry(file3, key) {
+  try {
+    return !!JSON.parse(readFileSync(file3, "utf8").replace(/^\ufeff/, ""))[key]?.["mod-atlas"];
+  } catch {
+    return !1;
+  }
+}
+var CODE = "Claude Code";
+function clientStatus() {
+  let out = /* @__PURE__ */ new Map();
+  for (let c of clients()) if (c.present) {
+    let name = c.name.replace(" (Store)", "");
+    out.set(name, (out.get(name) ?? !1) || hasEntry(c.file, c.key));
+  }
+  return claudeCli(["--version"]) && out.set(CODE, hasEntry(join(homedir(), ".claude.json"), "mcpServers")), [...out].map(([name, connected]) => ({ name, connected }));
+}
+function configure(cmd2, skillSource, only) {
   let log2 = [];
   for (let c of clients())
-    if (c.present)
+    if (!(!c.present || only && c.name.replace(" (Store)", "") !== only))
       try {
         log2.push(`${c.name}: ${editConfig(c.file, c.key, cmd2)}`);
       } catch (e) {
         log2.push(`${c.name}: skipped, ${e.message}`);
       }
-  if (claudeCli(["--version"])) {
+  if ((!only || only === CODE) && claudeCli(["--version"])) {
     claudeCli(["mcp", "remove", "--scope", "user", "mod-atlas"]);
     let q = (s) => process.platform === "win32" && /\s/.test(s) ? `"${s}"` : s;
     cmd2 ? log2.push(`Claude Code: ${claudeCli(["mcp", "add", "--scope", "user", "mod-atlas", "--", q(cmd2.command), ...cmd2.args.map(q)]) ? "added" : "could not be configured; see docs/INSTALL.md"}`) : log2.push("Claude Code: removed");
   }
   let skill = join(homedir(), ".claude", "skills", "mod-atlas");
-  return cmd2 ? skillSource && existsSync(skillSource) && (mkdirSync(skill, { recursive: !0 }), cpSync(skillSource, skill, { recursive: !0 }), log2.push(`Skill: installed to ${skill}`)) : existsSync(join(skill, "SKILL.md")) && (rmSync(skill, { recursive: !0, force: !0 }), log2.push("Skill: removed")), log2;
+  return cmd2 ? skillSource && existsSync(skillSource) && (mkdirSync(skill, { recursive: !0 }), cpSync(skillSource, skill, { recursive: !0 }), log2.push(`Skill: installed to ${skill}`)) : !only && existsSync(join(skill, "SKILL.md")) && (rmSync(skill, { recursive: !0, force: !0 }), log2.push("Skill: removed")), log2;
 }
 
 // src/cli.ts
@@ -37746,9 +37762,9 @@ function browseData(html) {
     let raw = /<script type="application\/json" id="valve-ssr-data"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
     if (!raw) return { rows, names: names2 };
     let q = JSON.parse(JSON.parse(raw).renderContext.queryData);
-    for (let { queryKey: [k, id3], state } of q.queries) {
-      if (k === "workshop_browse") for (let r of state.data?.results ?? []) rows.set(r.publishedfileid, r);
-      let name = k === "PlayerLinkDetails" ? state.data?.public_data?.persona_name : null;
+    for (let { queryKey: [k, id3], state: state2 } of q.queries) {
+      if (k === "workshop_browse") for (let r of state2.data?.results ?? []) rows.set(r.publishedfileid, r);
+      let name = k === "PlayerLinkDetails" ? state2.data?.public_data?.persona_name : null;
       name && names2.set(String(id3), name);
     }
   } catch {
@@ -39609,11 +39625,11 @@ async function solve(rootsIn, o) {
   }
 }
 function loadOrder(uids, deps) {
-  let out = [], state = /* @__PURE__ */ new Map(), all = new Set(uids), visit2 = (u) => {
-    if (!(state.has(u) || !all.has(u))) {
-      state.set(u, 1);
+  let out = [], state2 = /* @__PURE__ */ new Map(), all = new Set(uids), visit2 = (u) => {
+    if (!(state2.has(u) || !all.has(u))) {
+      state2.set(u, 1);
       for (let d of [...deps(u)].sort()) visit2(d);
-      state.set(u, 2), out.push(u);
+      state2.set(u, 2), out.push(u);
     }
   };
   for (let u of uids) visit2(u);
@@ -43184,7 +43200,7 @@ var import_yaml3 = __toESM(require_dist2(), 1);
 init_db();
 init_http();
 init_types();
-var CODE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, split5 = (source) => {
+var CODE2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, split5 = (source) => {
   let m = /^([a-z0-9-]{2,}):(.+)$/s.exec(source);
   return m && !/^https?$/i.test(m[1]) ? { community: m[1].toLowerCase(), rest: m[2].trim() } : { community: null, rest: source };
 };
@@ -43207,7 +43223,7 @@ function parseProfile(zip) {
   return { name: typeof y.profileName == "string" ? y.profileName.slice(0, 80) : "Imported profile", community: typeof y.community == "string" ? y.community : null, mods };
 }
 async function read2(rest, signal) {
-  if (CODE.test(rest)) {
+  if (CODE2.test(rest)) {
     let r = await getText(`${BASE}/api/experimental/legacyprofile/get/${rest}/`, { ttl: 0, maxBytes: 2e7, ...signal ? { signal } : {} });
     if (!r.text.startsWith("#r2modman")) throw new Error("that code does not hold a mod manager profile");
     return Buffer.from(r.text.slice(9).trim(), "base64");
@@ -43289,7 +43305,7 @@ var profileImporter = {
   label: "r2modman or Gale profile (.r2z path or code)",
   accepts: (source) => {
     let r = split5(source).rest;
-    return CODE.test(r) || /\.r2z$/i.test(r);
+    return CODE2.test(r) || /\.r2z$/i.test(r);
   },
   run: run2
 };
@@ -43347,9 +43363,9 @@ async function importCollection(source, o = {}) {
   if (!game2) throw new Error(`could not tell which game ${c.name} is for`);
   let changes = [], mine = c.items.filter((i2) => i2.mod.game === c.game), other = c.items.filter((i2) => i2.mod.game !== c.game);
   other.length && changes.push(`left out ${other.length} item(s) made for another game: ${list5(other.map((i2) => i2.mod.name))}`);
-  for (let state of ["unavailable", "unread"]) {
-    let l = c.missing.filter((m) => m.state === state);
-    l.length && changes.push(`${l.length} listed item(s) ${state === "unavailable" ? "are not publicly available any more" : "could not be checked"}: ${list5(l.map((m) => m.name ? `${m.name} (steam:${m.id})` : `steam:${m.id}`))}`);
+  for (let state2 of ["unavailable", "unread"]) {
+    let l = c.missing.filter((m) => m.state === state2);
+    l.length && changes.push(`${l.length} listed item(s) ${state2 === "unavailable" ? "are not publicly available any more" : "could not be checked"}: ${list5(l.map((m) => m.name ? `${m.name} (steam:${m.id})` : `steam:${m.id}`))}`);
   }
   c.collections.length > 1 && changes.push(`opened ${c.collections.length - 1} linked collection(s): ${list5(c.collections.slice(1).map((x2) => `${x2.name} (${x2.items} items)`))}`), c.repeats && changes.push(`${c.repeats} repeated listing(s) counted once`);
   for (let p of c.cycles) changes.push(`collections link in a circle: ${p.map((id3) => c.collections.find((x2) => x2.id === id3)?.name ?? id3).join(" > ")}`);
@@ -44024,19 +44040,164 @@ function serveHttp(o) {
 import { randomBytes as randomBytes8, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import { createServer as createServer3 } from "node:http";
 init_credentials();
-var PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas settings</title>
-<style>:root{color-scheme:light dark;--line:color-mix(in srgb,currentColor 18%,transparent);--dim:color-mix(in srgb,currentColor 65%,transparent)}body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2.5rem auto;padding:0 1rem}h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:2.2rem 0 .3rem}p{margin:.2rem 0;color:var(--dim)}.row{display:grid;grid-template-columns:1fr auto;gap:.2rem 1rem;padding:.8rem 0;border-top:1px solid var(--line)}.row p{grid-column:1/-1;font-size:.9rem}.state{font-size:.9rem}form{grid-column:1/-1;display:flex;gap:.5rem;flex-wrap:wrap}input:not([type=checkbox]):not([type=range]),textarea{font:inherit;padding:.4rem .5rem;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;flex:1;min-width:12rem}button{font:inherit;padding:.4rem .9rem;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid Highlight;outline-offset:1px}textarea{width:100%;box-sizing:border-box;min-height:5rem}#msg{position:sticky;top:0;background:Canvas;padding:.4rem 0;min-height:1.5rem}</style>
-<h1>Mod Atlas settings</h1><div id="msg" role="status"></div>
-<h2>Providers</h2><div id="prov"></div>
-<h2>Preferences</h2><div class="row"><label for="nov">Prefer little-known mods</label><output id="novv"></output><form><input id="nov" type="range" min="0" max="1" step="0.05" style="flex:1"></form></div>
-<div class="row"><label for="nsfw">Include adult-tagged mods</label><input id="nsfw" type="checkbox"></div>
-<div class="row"><label for="ex">Never recommend</label><p>One mod id or word per line.</p><form><textarea id="ex"></textarea></form></div><button id="save">Save preferences</button>
-<script>const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;const api=async(m,b)=>{const r=await fetch('api'+location.search,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
-const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
-async function load(){const s=await api('GET');$('prov').replaceChildren(...s.providers.map(p=>{const box=el('input',{type:'checkbox',checked:!p.disabled});box.onchange=()=>act({toggle:p.id,on:box.checked});const row=el('div',{className:'row'},el('label',{},box,' '+p.label),el('span',{className:'state',textContent:p.state}),el('p',{textContent:p.coverage}));if(p.credential){const i=el('input',{type:'password',autocomplete:'off',placeholder:p.credLabel,ariaLabel:p.credLabel});const f=el('form',{},i,el('button',{textContent:'Save key'}));f.onsubmit=e=>{e.preventDefault();act({credential:p.credential,value:i.value})};if(p.source==='stored'){const d=el('button',{type:'button',textContent:'Remove key'});d.onclick=()=>act({credential:p.credential,value:null});f.append(d)}const a=el('a',{href:p.credUrl,target:'_blank',rel:'noreferrer',textContent:'Get a key'});f.append(a);row.append(f)}return row}));$('nov').value=s.config.novelty;$('novv').textContent=Math.round(s.config.novelty*100)+'%';$('nsfw').checked=s.config.allowNsfw;$('ex').value=s.config.exclude.join('\\n')}
-async function act(b){try{const r=await api('POST',b);say(r.message);await load()}catch(e){say(e.message)}}
-$('nov').oninput=()=>$('novv').textContent=Math.round($('nov').value*100)+'%';$('save').onclick=()=>act({prefs:{novelty:+$('nov').value,allowNsfw:$('nsfw').checked,exclude:$('ex').value.split('\\n').map(x=>x.trim()).filter(Boolean)}});load().catch(e=>say(e.message))</script></html>`;
-async function serveUi(port = 0) {
+init_curseforge();
+init_modio_auth();
+
+// src/ui-page.ts
+var STYLE = `
+:root{color-scheme:dark;--bg:#0d0d0e;--side:#111113;--card:#151517;--raise:#1c1c1f;--line:#26262a;--edge:#38383e;--text:#ececee;--dim:#9a9aa3;--ok:#7fd3a0;--warn:#e2b869;--bad:#ef8a8a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:grid;grid-template-columns:232px 1fr;-webkit-font-smoothing:antialiased}
+nav{background:var(--side);border-right:1px solid var(--line);padding:28px 16px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px;padding:0 10px 24px}
+.tab{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--dim);text-align:left;padding:10px;border-radius:9px;font-weight:500}
+.tab i{font-style:normal;width:22px;height:22px;border-radius:50%;border:1px solid var(--edge);display:grid;place-items:center;font-size:12px;flex:none}
+.tab[aria-current]{background:var(--raise);color:var(--text)}
+.tab[aria-current] i{background:var(--text);border-color:var(--text);color:var(--bg)}
+.ver{margin-top:auto;padding:0 10px;font-size:12px;color:var(--dim)}
+main{width:100%;max-width:720px;margin:0 auto;padding:48px 32px 120px}
+h1{font-size:26px;font-weight:650;letter-spacing:-.02em}
+.lead{color:var(--dim);margin:6px 0 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:14px;padding:16px 18px}
+.row+.row,.card>.more{border-top:1px solid var(--line)}
+.grow{flex:1;min-width:0}
+.name{font-weight:600}
+.sub{color:var(--dim);font-size:13px}
+.pill{font-size:12px;border:1px solid var(--edge);border-radius:99px;padding:2px 10px;color:var(--dim);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:#2c4a39}
+.pill.warn{color:var(--warn);border-color:#4a3f27}
+button,input,textarea{font:inherit;color:inherit}
+button,.btn{cursor:pointer;border:1px solid var(--edge);background:var(--raise);border-radius:9px;padding:8px 16px;font-weight:550;white-space:nowrap}
+button:hover,.btn:hover{border-color:#55555d}
+button.main{background:var(--text);border-color:var(--text);color:var(--bg)}
+button.quiet{background:none;border-color:transparent;color:var(--dim)}
+button:disabled{opacity:.5;cursor:default}
+a{color:var(--text);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.sw{appearance:none;width:38px;height:22px;border-radius:99px;background:var(--line);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:var(--dim);top:2px;left:2px;transition:left .15s}
+.sw:checked{background:var(--text);border-color:var(--text)}
+.sw:checked::after{left:18px;background:var(--bg)}
+details>summary{cursor:pointer;color:var(--dim);font-size:13px;list-style:none;padding:10px 18px;border-top:1px solid var(--line)}
+details>summary::before{content:"+ "}
+details[open]>summary::before{content:"- "}
+.more{padding:14px 18px;display:grid;gap:10px}
+.more form{display:flex;gap:8px;flex-wrap:wrap}
+input[type=password],textarea{background:var(--bg);border:1px solid var(--edge);border-radius:9px;padding:9px 12px;flex:1;min-width:200px;width:100%}
+textarea{min-height:96px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--text)}
+.foot{display:flex;justify-content:space-between;gap:12px;margin-top:28px}
+.foot .main{margin-left:auto}
+#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--raise);border:1px solid var(--edge);border-radius:10px;padding:10px 16px;max-width:min(560px,92vw);box-shadow:0 8px 30px #000a;z-index:2}
+#msg:empty{display:none}
+#msg.bad{border-color:#5a2e2e;color:var(--bad)}
+code{display:block;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:13px/1.5 ui-monospace,Consolas,monospace}
+[hidden]{display:none!important}
+@media(max-width:700px){
+body{display:block}
+nav{position:sticky;height:auto;flex-direction:row;flex-wrap:wrap;gap:4px;padding:12px;border-right:0;border-bottom:1px solid var(--line);z-index:1}
+.brand{width:100%;padding:0 4px 8px}
+.tab{flex:1;width:auto;flex-direction:column;gap:4px;font-size:12px;padding:8px 2px;text-align:center}
+.ver{display:none}
+main{padding:28px 16px 110px}
+.row{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+`, BODY = `
+<nav aria-label="Setup steps">
+<div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="13" cy="13" r="11"/><path d="M2 13h22M13 2c-7 6-7 16 0 22M13 2c7 6 7 16 0 22"/></svg>Mod Atlas</div>
+<button class="tab" data-s="0"><i>1</i>AI apps</button><button class="tab" data-s="1"><i>2</i>Mod sites</button><button class="tab" data-s="2"><i>3</i>Preferences</button><button class="tab" data-s="3"><i>4</i>Finish</button>
+<div class="ver" id="ver"></div>
+</nav>
+<main>
+<section><h1>Connect your AI app</h1><p class="lead">Mod Atlas works inside the AI app you already use. Connect the ones you want.</p><div id="apps"></div></section>
+<section hidden><h1>Choose mod sites</h1><p class="lead">Most work right away. A key unlocks more on some sites. Keys stay on this computer.</p><div id="prov"></div></section>
+<section hidden><h1>Set your taste</h1><p class="lead">How Mod Atlas picks what to suggest.</p>
+<div class="card">
+<div class="more"><div style="display:flex;justify-content:space-between"><label class="name" for="nov">Favor little-known mods</label><output id="novv" for="nov"></output></div><input id="nov" type="range" min="0" max="1" step="0.05"></div>
+<div class="row"><label class="grow name" for="nsfw">Include adult-tagged mods</label><input id="nsfw" class="sw" type="checkbox"></div>
+<div class="more"><label class="name" for="ex">Never recommend</label><div class="sub">One mod id or word per line.</div><textarea id="ex"></textarea></div>
+</div></section>
+<section hidden><h1>You're ready</h1><p class="lead">Restart your AI app, then ask it for mods. For example:</p><code>Find me a snowy survival mod for Minecraft 1.21.1 Fabric.</code><div class="card" style="margin-top:20px"><div id="sum"></div></div></section>
+<div class="foot"><button id="back" class="quiet">Back</button><button id="next" class="main">Continue</button></div>
+</main>
+<div id="msg" role="status"></div>
+`, SCRIPT = `
+const $=i=>document.getElementById(i);
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c.filter(Boolean));return e};
+const NOTES={thunderstore:'Lethal Company, Valheim, R.E.P.O., BONELAB',modrinth:'Minecraft',curseforge:'Without a key, only lookups of known projects',modio:'BONELAB and more. Needs a key for the full catalog',nexus:'Skyrim, Fallout and most PC games',steam:'Workshop. A key makes search faster and steadier',github:'A token raises the rate limit',gitlab:'A token raises the rate limit',gamebanana:'Source games, fighting games and more',modworkshop:'PAYDAY and heist games',moddb:'Partial: front listing pages only',gta5mods:'GTA V. Partial: popular and recent mods'};
+let S,step=0,timer;const opened=new Set();
+function say(t,bad){const m=$('msg');m.textContent=t;m.className=bad?'bad':'';clearTimeout(timer);if(t)timer=setTimeout(()=>m.textContent='',bad?9000:5000)}
+const api=async(m,b)=>{const r=await fetch('api'+location.search,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
+async function act(b,btn){if(btn)btn.disabled=true;try{say((await api('POST',b)).message);await load();return true}catch(e){say(e.message,true);await load().catch(()=>{});return false}finally{if(btn)btn.disabled=false}}
+function apps(){const c=S.clients||[];if(!c.length)return[el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:'No supported AI app found'}),el('div',{className:'sub',textContent:'Install Claude, Cursor, VS Code or Windsurf, then reload this page. Manual steps are in docs/INSTALL.md.'}))))];
+return[el('div',{className:'card'},...c.map(a=>{const b=el('button',{textContent:a.connected?'Disconnect':'Connect',className:a.connected?'quiet':'main'});b.onclick=()=>act({client:a.name,connect:!a.connected},b);return el('div',{className:'row'},el('div',{className:'grow name',textContent:a.name}),el('span',{className:a.connected?'pill ok':'pill',textContent:a.connected?'Connected':'Not connected'}),b)}))]}
+function site(p){const box=el('input',{type:'checkbox',className:'sw',checked:!p.disabled,ariaLabel:'Use '+p.label});box.onchange=()=>act({toggle:p.id,on:box.checked});
+const has=p.source&&p.source!=='missing';const label=p.disabled?'Off':has?'Key added':!p.ready?'Needs a key':p.id==='curseforge'||p.id==='modio'?'Limited':'Ready';
+const card=el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name',textContent:p.label}),el('div',{className:'sub',textContent:NOTES[p.id]||''})),el('span',{className:p.disabled?'pill':label==='Needs a key'||label==='Limited'?'pill warn':'pill ok',textContent:label}),box));
+if(!p.credential)return card;
+const i=el('input',{type:'password',autocomplete:'off',placeholder:p.credLabel,ariaLabel:p.credLabel});const f=el('form',{},i,el('button',{textContent:'Save key',className:'main'}));
+f.onsubmit=async e=>{e.preventDefault();if(!i.value.trim())return say('Paste a key first.',true);await act({credential:p.credential,value:i.value},f.querySelector('button'))};
+if(has&&p.checkable){const t=el('button',{type:'button',textContent:'Check key'});t.onclick=()=>act({check:p.id},t);f.append(t)}
+if(p.source==='stored'){const r=el('button',{type:'button',textContent:'Remove',className:'quiet'});r.onclick=()=>act({credential:p.credential,value:null},r);f.append(r)}
+const d=el('details',{open:opened.has(p.id)},el('summary',{textContent:has?'Manage key':'Add a key'}),el('div',{className:'more'},f,el('div',{className:'sub'},p.source==='environment'?'A key is set by an environment variable, which wins over a saved one. ':'',el('a',{href:p.credUrl,target:'_blank',rel:'noreferrer',textContent:'Get a key from '+p.label}))));
+d.ontoggle=()=>d.open?opened.add(p.id):opened.delete(p.id);card.append(d);return card}
+function summary(){const c=(S.clients||[]).filter(a=>a.connected).map(a=>a.name),on=S.providers.filter(p=>!p.disabled&&(p.ready||(p.source&&p.source!=='missing')));
+const row=(k,v)=>el('div',{className:'row'},el('div',{className:'grow name',textContent:k}),el('div',{className:'sub',textContent:v}));
+return[row('AI apps',c.join(', ')||'None connected yet'),row('Mod sites',on.length+' of '+S.providers.length+' on')]}
+function prefs(){$('nov').value=S.config.novelty;$('novv').textContent=Math.round(S.config.novelty*100)+'%';$('nsfw').checked=S.config.allowNsfw;$('ex').value=S.config.exclude.join('\\n')}
+let dirty=false;
+async function load(){S=await api('GET');$('ver').textContent='Version '+S.version;$('apps').replaceChildren(...apps());$('prov').replaceChildren(...S.providers.map(site));$('sum').replaceChildren(...summary());if(!dirty)prefs()}
+async function save(){if(!dirty)return true;dirty=false;const ok=await act({prefs:{novelty:+$('nov').value,allowNsfw:$('nsfw').checked,exclude:$('ex').value.split('\\n').map(x=>x.trim()).filter(Boolean)}});if(!ok)dirty=true;return ok}
+async function go(n){if(step===2&&n!==2&&!await save())return;step=n;document.querySelectorAll('section').forEach((s,i)=>s.hidden=i!==n);document.querySelectorAll('.tab').forEach((t,i)=>i===n?t.setAttribute('aria-current','step'):t.removeAttribute('aria-current'));$('back').hidden=n===0;$('next').textContent=n===3?'Finish':n===2?'Save and continue':'Continue';scrollTo(0,0)}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(+t.dataset.s));
+$('back').onclick=()=>go(step-1);
+$('next').onclick=async()=>{if(step<3)return go(step+1);try{await api('POST',{finish:true});document.body.replaceChildren(el('main',{},el('h1',{textContent:'All set'}),el('p',{className:'lead',textContent:'You can close this tab. Open Mod Atlas settings from the Start menu, or run mod-atlas ui, to change anything.'})));document.body.style.display='block'}catch(e){say(e.message,true)}};
+['nov','nsfw','ex'].forEach(i=>$(i).addEventListener('input',()=>{dirty=true;if(i==='nov')$('novv').textContent=Math.round($('nov').value*100)+'%'}));
+go(0);load().catch(e=>say(e.message,true));
+`, PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas setup</title><style>${STYLE}</style></head><body>${BODY}<script>${SCRIPT}</script></body></html>`;
+
+// src/ui.ts
+var CHECKS = {
+  curseforge: async () => {
+    let r = await validateCurseforgeCredential({ signal: AbortSignal.timeout(15e3) });
+    if (r.status !== "valid") throw new Error(r.status === "missing" ? "No key saved yet." : "CurseForge rejected this key.");
+    return "CurseForge accepted the key.";
+  },
+  modio: async () => (await validateConfiguredModio(AbortSignal.timeout(15e3)), "mod.io accepted the key.")
+};
+function state(setup) {
+  let c = loadConfig();
+  return {
+    version: VERSION,
+    config: { novelty: c.novelty, allowNsfw: c.allowNsfw, exclude: c.exclude },
+    clients: setup ? clientStatus() : null,
+    providers: Object.values(PROVIDERS).map((p) => {
+      let cr = p.credential;
+      return { id: p.id, label: p.label, coverage: p.coverage, disabled: c.disabledProviders.includes(p.id), ready: usable(p), credential: cr, source: cr ? credentialSource(cr) : null, credLabel: cr ? CREDENTIALS[cr].label : null, credUrl: cr ? CREDENTIALS[cr].url : null, checkable: p.id in CHECKS };
+    })
+  };
+}
+async function apply(b, setup) {
+  if (b.toggle && Object.hasOwn(PROVIDERS, b.toggle)) {
+    let off = new Set(loadConfig().disabledProviders);
+    return b.on ? off.delete(b.toggle) : off.add(b.toggle), saveConfig({ disabledProviders: [...off] }), "Saved.";
+  }
+  if (b.credential && isCredentialId(b.credential))
+    return b.value === null ? (removeCredential(b.credential), "Key removed.") : `Key saved in ${setCredential(b.credential, b.value ?? "")}. Restart your AI app to use it.`;
+  if (b.check && Object.hasOwn(CHECKS, b.check)) return CHECKS[b.check]();
+  if (b.client && setup) {
+    if (!clientStatus().some((c) => c.name === b.client)) throw new Error("that app was not found on this computer");
+    let log2 = configure(b.connect ? setup.command : null, setup.skill, b.client);
+    if (log2.some((l) => /skipped|could not/.test(l))) throw new Error(log2.join(" \xB7 "));
+    return b.connect ? `${b.client} connected. Restart it to start using Mod Atlas.` : `${b.client} disconnected.`;
+  }
+  if (b.prefs)
+    return saveConfig({ novelty: Math.max(0, Math.min(1, Number(b.prefs.novelty) || 0)), allowNsfw: !!b.prefs.allowNsfw, exclude: b.prefs.exclude.map(String).slice(0, 500) }), "Preferences saved.";
+  throw new Error("nothing to change");
+}
+async function serveUi(port = 0, setup) {
   let key = randomBytes8(24).toString("base64url"), own2 = "", server = createServer3((req, res) => {
     let u = new URL(req.url ?? "/", "http://127.0.0.1"), k = Buffer.from(u.searchParams.get("k") ?? ""), json3 = (c, o) => {
       res.writeHead(c, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o));
@@ -44047,32 +44208,24 @@ async function serveUi(port = 0) {
       return;
     }
     if (u.pathname !== "/api") return json3(404, { error: "not found" });
-    if (req.method === "GET") {
-      let c = loadConfig();
-      return json3(200, { config: { novelty: c.novelty, allowNsfw: c.allowNsfw, exclude: c.exclude }, providers: Object.values(PROVIDERS).map((p) => {
-        let cr = p.credential;
-        return { id: p.id, label: p.label, coverage: p.coverage, disabled: c.disabledProviders.includes(p.id), state: c.disabledProviders.includes(p.id) ? "off" : usable(p) ? "ready" : "needs a key", credential: cr, source: cr ? credentialSource(cr) : null, credLabel: cr ? CREDENTIALS[cr].label : null, credUrl: cr ? CREDENTIALS[cr].url : null };
-      }) });
-    }
+    if (req.method === "GET") return json3(200, state(setup));
     if (req.method !== "POST" || !/^application\/json/.test(req.headers["content-type"] ?? "")) return json3(405, { error: "unsupported request" });
     let body = "";
     req.on("data", (d) => {
       body += d, body.length > 1e5 && req.destroy();
     }), req.on("end", () => {
-      try {
-        let b = JSON.parse(body);
-        if (b.toggle && b.toggle in PROVIDERS) {
-          let off = new Set(loadConfig().disabledProviders);
-          return b.on ? off.delete(b.toggle) : off.add(b.toggle), saveConfig({ disabledProviders: [...off] }), json3(200, { message: "Saved." });
+      (async () => {
+        try {
+          let b = JSON.parse(body);
+          if (b.finish)
+            return res.on("finish", () => {
+              server.close(), server.closeAllConnections();
+            }), json3(200, { message: "Setup finished." });
+          json3(200, { message: await apply(b, setup) });
+        } catch (e) {
+          json3(400, { error: e.message });
         }
-        if (b.credential && isCredentialId(b.credential))
-          return b.value === null ? (removeCredential(b.credential), json3(200, { message: "Key removed." })) : json3(200, { message: `Key saved in ${setCredential(b.credential, b.value ?? "")}. Restart your AI client to use it.` });
-        if (b.prefs)
-          return saveConfig({ novelty: Math.max(0, Math.min(1, Number(b.prefs.novelty) || 0)), allowNsfw: !!b.prefs.allowNsfw, exclude: b.prefs.exclude.map(String).slice(0, 500) }), json3(200, { message: "Preferences saved." });
-        json3(400, { error: "nothing to change" });
-      } catch (e) {
-        json3(400, { error: e.message });
-      }
+      })();
     });
   });
   return await new Promise((r, j) => {
@@ -44086,7 +44239,7 @@ var HELP = `Mod Atlas ${VERSION}
 
   mod-atlas                     run as an MCP server over stdio (what AI clients start)
   mod-atlas http [--port 3920]  run over HTTP; needs MODATLAS_HTTP_TOKEN or prints a new token
-  mod-atlas ui                  open the settings page (providers, keys, preferences)
+  mod-atlas ui                  open setup and settings (AI apps, mod sites, keys, preferences)
   mod-atlas setup [name]        store a provider key from the terminal
   mod-atlas key remove <name>   delete a stored key
   mod-atlas configure           add Mod Atlas and its skill to the AI clients on this computer
@@ -44096,6 +44249,9 @@ var HELP = `Mod Atlas ${VERSION}
 `, self = fileURLToPath(import.meta.url), [cmd = "serve", ...args] = process.argv.slice(2), flag2 = (n) => {
   let i2 = args.indexOf(`--${n}`);
   return i2 >= 0 ? args[i2 + 1] : void 0;
+}, skillDir = () => {
+  let d = join10(resolve5(dirname3(self), ".."), "skill", "mod-atlas");
+  return existsSync8(d) ? d : null;
 };
 async function askSecret(q) {
   if (process.stdout.write(q), !process.stdin.isTTY) {
@@ -44146,9 +44302,9 @@ Bearer token for this run: ${token}`}`);
       return;
     }
     case "ui": {
-      let { url: url3 } = await serveUi();
-      console.log(`Settings page: ${url3}
-Press Ctrl+C when you are finished.`), args.includes("--no-open") || execFile(process.platform === "win32" ? "rundll32" : process.platform === "darwin" ? "open" : "xdg-open", process.platform === "win32" ? ["url.dll,FileProtocolHandler", url3] : [url3], () => {
+      let { url: url3, server } = await serveUi(0, { command: { command: process.execPath, args: [self] }, skill: skillDir() });
+      server.on("close", () => process.exit(0)), console.log(`Setup page: ${url3}
+Press Finish on the page, or Ctrl+C here, when you are done.`), args.includes("--no-open") || execFile(process.platform === "win32" ? "rundll32" : process.platform === "darwin" ? "open" : "xdg-open", process.platform === "win32" ? ["url.dll,FileProtocolHandler", url3] : [url3], () => {
       });
       return;
     }
@@ -44169,7 +44325,7 @@ Press Ctrl+C when you are finished.`), args.includes("--no-open") || execFile(pr
       return;
     case "configure":
     case "unconfigure": {
-      let root = resolve5(dirname3(self), ".."), l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, existsSync8(join10(root, "skill", "mod-atlas")) ? join10(root, "skill", "mod-atlas") : null);
+      let l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir());
       console.log(l.join(`
 `) || "No supported AI client found. See docs/INSTALL.md for manual setup.");
       return;

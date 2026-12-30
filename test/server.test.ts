@@ -1,7 +1,7 @@
 import { home } from "./setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,7 +10,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createServer } from "../src/server.ts";
 import { serveHttp } from "../src/http.ts";
 import { serveUi } from "../src/ui.ts";
-import { editConfig } from "../src/clients.ts";
+import { clientStatus, configure, editConfig } from "../src/clients.ts";
 import { credentialSource, getCredential, removeCredential, setCredential } from "../src/credentials.ts";
 import { quote } from "../src/format.ts";
 import { startJob, waitJob } from "../src/jobs.ts";
@@ -97,3 +97,36 @@ test("client setup keeps other servers, backs up, and is reversible", () => {
   writeFileSync(f, "{ // comment\n}");
   assert.throws(() => editConfig(f, "mcpServers", null), /not plain JSON/);
 });
+
+/** Points every per-user folder at the test folder and hides any installed "claude" command. */
+async function withFakeHome<T>(run: (dir: string) => Promise<T> | T): Promise<T> {
+  const dir = join(home, "fake-home"), keys = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "PATH"] as const;
+  const before = keys.map((k) => process.env[k]);
+  Object.assign(process.env, { HOME: dir, USERPROFILE: dir, APPDATA: join(dir, "roaming"), LOCALAPPDATA: join(dir, "local"), XDG_CONFIG_HOME: join(dir, "xdg"), PATH: "" });
+  mkdirSync(join(dir, ".cursor"), { recursive: true });
+  mkdirSync(join(dir, ".codeium", "windsurf"), { recursive: true });
+  try { return await run(dir); } finally { keys.forEach((k, i) => { if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i]; }); }
+}
+test("one AI app can be connected and disconnected without touching the others", () => withFakeHome((dir) => {
+  const skill = join(dir, "skill-src");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "x");
+  const cmd = { command: "node", args: ["m.mjs"] };
+  configure(cmd, skill);
+  assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: true }, { name: "Windsurf", connected: true }]);
+  configure(null, skill, "Cursor");
+  assert.deepEqual(clientStatus(), [{ name: "Cursor", connected: false }, { name: "Windsurf", connected: true }]);
+  assert.ok(existsSync(join(dir, ".claude", "skills", "mod-atlas", "SKILL.md")));
+}));
+test("setup page connects apps, refuses unknown ones, and Finish closes it", () => withFakeHome(async (dir) => {
+  const { url, server } = await serveUi(0, { command: { command: "node", args: ["m.mjs"] }, skill: null });
+  const api = url.replace("/?", "/api?");
+  const post = (b: object) => fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+  assert.equal((await post({ client: "Cursor", connect: true })).status, 200);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, ".cursor", "mcp.json"), "utf8")).mcpServers["mod-atlas"], { command: "node", args: ["m.mjs"] });
+  assert.equal((await post({ client: "Notepad", connect: true })).status, 400);
+  assert.equal((await post({ check: "curseforge" })).status, 400);
+  const closed = new Promise((r) => server.on("close", r));
+  assert.equal((await post({ finish: true })).status, 200);
+  await closed;
+}));

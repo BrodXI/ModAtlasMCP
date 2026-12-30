@@ -1,24 +1,54 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { clientStatus, configure, type Command } from "./clients.ts";
 import { loadConfig, saveConfig } from "./config.ts";
 import { credentialSource, CREDENTIALS, isCredentialId, removeCredential, setCredential } from "./credentials.ts";
+import { validateCurseforgeCredential } from "./providers/curseforge.ts";
 import { PROVIDERS, usable } from "./providers/index.ts";
+import { validateConfiguredModio } from "./providers/modio-auth.ts";
+import { VERSION } from "./server.ts";
+import { PAGE } from "./ui-page.ts";
 
-/** One-page settings screen. Listens on this computer only; the address carries a one-time secret. */
-const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mod Atlas settings</title>
-<style>:root{color-scheme:light dark;--line:color-mix(in srgb,currentColor 18%,transparent);--dim:color-mix(in srgb,currentColor 65%,transparent)}body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2.5rem auto;padding:0 1rem}h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:2.2rem 0 .3rem}p{margin:.2rem 0;color:var(--dim)}.row{display:grid;grid-template-columns:1fr auto;gap:.2rem 1rem;padding:.8rem 0;border-top:1px solid var(--line)}.row p{grid-column:1/-1;font-size:.9rem}.state{font-size:.9rem}form{grid-column:1/-1;display:flex;gap:.5rem;flex-wrap:wrap}input:not([type=checkbox]):not([type=range]),textarea{font:inherit;padding:.4rem .5rem;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;flex:1;min-width:12rem}button{font:inherit;padding:.4rem .9rem;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid Highlight;outline-offset:1px}textarea{width:100%;box-sizing:border-box;min-height:5rem}#msg{position:sticky;top:0;background:Canvas;padding:.4rem 0;min-height:1.5rem}</style>
-<h1>Mod Atlas settings</h1><div id="msg" role="status"></div>
-<h2>Providers</h2><div id="prov"></div>
-<h2>Preferences</h2><div class="row"><label for="nov">Prefer little-known mods</label><output id="novv"></output><form><input id="nov" type="range" min="0" max="1" step="0.05" style="flex:1"></form></div>
-<div class="row"><label for="nsfw">Include adult-tagged mods</label><input id="nsfw" type="checkbox"></div>
-<div class="row"><label for="ex">Never recommend</label><p>One mod id or word per line.</p><form><textarea id="ex"></textarea></form></div><button id="save">Save preferences</button>
-<script>const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;const api=async(m,b)=>{const r=await fetch('api'+location.search,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
-const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
-async function load(){const s=await api('GET');$('prov').replaceChildren(...s.providers.map(p=>{const box=el('input',{type:'checkbox',checked:!p.disabled});box.onchange=()=>act({toggle:p.id,on:box.checked});const row=el('div',{className:'row'},el('label',{},box,' '+p.label),el('span',{className:'state',textContent:p.state}),el('p',{textContent:p.coverage}));if(p.credential){const i=el('input',{type:'password',autocomplete:'off',placeholder:p.credLabel,ariaLabel:p.credLabel});const f=el('form',{},i,el('button',{textContent:'Save key'}));f.onsubmit=e=>{e.preventDefault();act({credential:p.credential,value:i.value})};if(p.source==='stored'){const d=el('button',{type:'button',textContent:'Remove key'});d.onclick=()=>act({credential:p.credential,value:null});f.append(d)}const a=el('a',{href:p.credUrl,target:'_blank',rel:'noreferrer',textContent:'Get a key'});f.append(a);row.append(f)}return row}));$('nov').value=s.config.novelty;$('novv').textContent=Math.round(s.config.novelty*100)+'%';$('nsfw').checked=s.config.allowNsfw;$('ex').value=s.config.exclude.join('\\n')}
-async function act(b){try{const r=await api('POST',b);say(r.message);await load()}catch(e){say(e.message)}}
-$('nov').oninput=()=>$('novv').textContent=Math.round($('nov').value*100)+'%';$('save').onclick=()=>act({prefs:{novelty:+$('nov').value,allowNsfw:$('nsfw').checked,exclude:$('ex').value.split('\\n').map(x=>x.trim()).filter(Boolean)}});load().catch(e=>say(e.message))</script></html>`;
+/** What connecting an AI app needs: how to start this server, and where its skill is. */
+export interface Setup { command: Command; skill: string | null }
+interface Request { toggle?: string; on?: boolean; credential?: string; value?: string | null; check?: string; client?: string; connect?: boolean; finish?: boolean; prefs?: { novelty: number; allowNsfw: boolean; exclude: string[] } }
 
-export async function serveUi(port = 0): Promise<{ url: string; server: Server }> {
+/** Asks the site whether the saved key works. Only the two sites with a safe check offer this. */
+const CHECKS: Record<string, () => Promise<string>> = {
+  curseforge: async () => { const r = await validateCurseforgeCredential({ signal: AbortSignal.timeout(15_000) }); if (r.status !== "valid") throw new Error(r.status === "missing" ? "No key saved yet." : "CurseForge rejected this key."); return "CurseForge accepted the key."; },
+  modio: async () => { await validateConfiguredModio(AbortSignal.timeout(15_000)); return "mod.io accepted the key."; },
+};
+
+function state(setup?: Setup): object {
+  const c = loadConfig();
+  return {
+    version: VERSION,
+    config: { novelty: c.novelty, allowNsfw: c.allowNsfw, exclude: c.exclude },
+    clients: setup ? clientStatus() : null,
+    providers: Object.values(PROVIDERS).map((p) => { const cr = p.credential; return { id: p.id, label: p.label, coverage: p.coverage, disabled: c.disabledProviders.includes(p.id), ready: usable(p), credential: cr, source: cr ? credentialSource(cr) : null, credLabel: cr ? CREDENTIALS[cr].label : null, credUrl: cr ? CREDENTIALS[cr].url : null, checkable: p.id in CHECKS }; }),
+  };
+}
+
+/** Applies one change from the page and returns the line to show for it. */
+async function apply(b: Request, setup?: Setup): Promise<string> {
+  if (b.toggle && Object.hasOwn(PROVIDERS, b.toggle)) { const off = new Set(loadConfig().disabledProviders); if (b.on) off.delete(b.toggle); else off.add(b.toggle); saveConfig({ disabledProviders: [...off] }); return "Saved."; }
+  if (b.credential && isCredentialId(b.credential)) {
+    if (b.value === null) { removeCredential(b.credential); return "Key removed."; }
+    return `Key saved in ${setCredential(b.credential, b.value ?? "")}. Restart your AI app to use it.`;
+  }
+  if (b.check && Object.hasOwn(CHECKS, b.check)) return CHECKS[b.check]!();
+  if (b.client && setup) {
+    if (!clientStatus().some((c) => c.name === b.client)) throw new Error("that app was not found on this computer");
+    const log = configure(b.connect ? setup.command : null, setup.skill, b.client);
+    if (log.some((l) => /skipped|could not/.test(l))) throw new Error(log.join(" · "));
+    return b.connect ? `${b.client} connected. Restart it to start using Mod Atlas.` : `${b.client} disconnected.`;
+  }
+  if (b.prefs) { saveConfig({ novelty: Math.max(0, Math.min(1, Number(b.prefs.novelty) || 0)), allowNsfw: !!b.prefs.allowNsfw, exclude: b.prefs.exclude.map(String).slice(0, 500) }); return "Preferences saved."; }
+  throw new Error("nothing to change");
+}
+
+/** The setup screen. Listens on this computer only; the address carries a one-time secret. */
+export async function serveUi(port = 0, setup?: Setup): Promise<{ url: string; server: Server }> {
   const key = randomBytes(24).toString("base64url");
   let own = "";
   const server = createServer((req, res) => {
@@ -28,22 +58,17 @@ export async function serveUi(port = 0): Promise<{ url: string; server: Server }
     if (req.headers.host !== own || k.length !== key.length || !timingSafeEqual(k, Buffer.from(key)) || (req.headers.origin && req.headers.origin !== `http://${own}`)) return json(403, { error: "open the exact address printed by mod-atlas ui" });
     if (req.method === "GET" && u.pathname === "/") { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" }).end(PAGE); return; }
     if (u.pathname !== "/api") return json(404, { error: "not found" });
-    if (req.method === "GET") {
-      const c = loadConfig();
-      return json(200, { config: { novelty: c.novelty, allowNsfw: c.allowNsfw, exclude: c.exclude }, providers: Object.values(PROVIDERS).map((p) => { const cr = p.credential; return { id: p.id, label: p.label, coverage: p.coverage, disabled: c.disabledProviders.includes(p.id), state: c.disabledProviders.includes(p.id) ? "off" : usable(p) ? "ready" : "needs a key", credential: cr, source: cr ? credentialSource(cr) : null, credLabel: cr ? CREDENTIALS[cr].label : null, credUrl: cr ? CREDENTIALS[cr].url : null }; }) });
-    }
+    if (req.method === "GET") return json(200, state(setup));
     if (req.method !== "POST" || !/^application\/json/.test(req.headers["content-type"] ?? "")) return json(405, { error: "unsupported request" });
     let body = "";
     req.on("data", (d: Buffer) => { body += d; if (body.length > 100_000) req.destroy(); });
-    req.on("end", () => {
+    req.on("end", () => void (async () => {
       try {
-        const b = JSON.parse(body) as { toggle?: string; on?: boolean; credential?: string; value?: string | null; prefs?: { novelty: number; allowNsfw: boolean; exclude: string[] } };
-        if (b.toggle && b.toggle in PROVIDERS) { const off = new Set(loadConfig().disabledProviders); if (b.on) off.delete(b.toggle); else off.add(b.toggle); saveConfig({ disabledProviders: [...off] }); return json(200, { message: "Saved." }); }
-        if (b.credential && isCredentialId(b.credential)) { if (b.value === null) { removeCredential(b.credential); return json(200, { message: "Key removed." }); } return json(200, { message: `Key saved in ${setCredential(b.credential, b.value ?? "")}. Restart your AI client to use it.` }); }
-        if (b.prefs) { saveConfig({ novelty: Math.max(0, Math.min(1, Number(b.prefs.novelty) || 0)), allowNsfw: !!b.prefs.allowNsfw, exclude: b.prefs.exclude.map(String).slice(0, 500) }); return json(200, { message: "Preferences saved." }); }
-        json(400, { error: "nothing to change" });
+        const b = JSON.parse(body) as Request;
+        if (b.finish) { res.on("finish", () => { server.close(); server.closeAllConnections(); }); return json(200, { message: "Setup finished." }); }
+        json(200, { message: await apply(b, setup) });
       } catch (e) { json(400, { error: (e as Error).message }); }
-    });
+    })());
   });
   await new Promise<void>((r, j) => { server.once("error", j); server.listen(port, "127.0.0.1", r); });
   own = `127.0.0.1:${(server.address() as { port: number }).port}`;

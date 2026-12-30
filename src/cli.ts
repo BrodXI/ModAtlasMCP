@@ -19,7 +19,7 @@ const HELP = `Mod Atlas ${VERSION}
 
   mod-atlas                     run as an MCP server over stdio (what AI clients start)
   mod-atlas http [--port 3920]  run over HTTP; needs MODATLAS_HTTP_TOKEN or prints a new token
-  mod-atlas ui                  open the settings page (providers, keys, preferences)
+  mod-atlas ui                  open setup and settings (AI apps, mod sites, keys, preferences)
   mod-atlas setup [name]        store a provider key from the terminal
   mod-atlas key remove <name>   delete a stored key
   mod-atlas configure           add Mod Atlas and its skill to the AI clients on this computer
@@ -30,6 +30,8 @@ const HELP = `Mod Atlas ${VERSION}
 const self = fileURLToPath(import.meta.url);
 const [cmd = "serve", ...args] = process.argv.slice(2);
 const flag = (n: string): string | undefined => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+
+const skillDir = (): string | null => { const d = join(resolve(dirname(self), ".."), "skill", "mod-atlas"); return existsSync(d) ? d : null; };
 
 /** Reads a secret without echoing it. */
 async function askSecret(q: string): Promise<string> {
@@ -64,8 +66,9 @@ async function main(): Promise<void> {
       return;
     }
     case "ui": {
-      const { url } = await serveUi();
-      console.log(`Settings page: ${url}\nPress Ctrl+C when you are finished.`);
+      const { url, server } = await serveUi(0, { command: { command: process.execPath, args: [self] }, skill: skillDir() });
+      server.on("close", () => process.exit(0));
+      console.log(`Setup page: ${url}\nPress Finish on the page, or Ctrl+C here, when you are done.`);
       if (!args.includes("--no-open")) execFile(process.platform === "win32" ? "rundll32" : process.platform === "darwin" ? "open" : "xdg-open", process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url], () => undefined);
       return;
     }
@@ -84,9 +87,8 @@ async function main(): Promise<void> {
       console.log("removed");
       return;
     case "configure": case "unconfigure": {
-      const root = resolve(dirname(self), "..");
       // Prefer the Node that is running now: the installer may have brought its own.
-      const l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, existsSync(join(root, "skill", "mod-atlas")) ? join(root, "skill", "mod-atlas") : null);
+      const l = configure(cmd === "configure" ? { command: process.execPath, args: [self] } : null, skillDir());
       console.log(l.join("\n") || "No supported AI client found. See docs/INSTALL.md for manual setup.");
       return;
     }

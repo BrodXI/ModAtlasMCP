@@ -36,13 +36,31 @@ export function editConfig(file: string, key: Client["key"], cmd: Command | null
 const claudeCli = (args: string[]): boolean => {
   try { execFileSync("claude", args, { stdio: "ignore", timeout: 30_000, shell: process.platform === "win32", windowsHide: true }); return true; } catch { return false; }
 };
-export function configure(cmd: Command | null, skillSource: string | null): string[] {
+export interface ClientStatus { name: string; connected: boolean }
+/** True when the file already has a mod-atlas entry. Reads only; an unreadable file counts as not connected. */
+function hasEntry(file: string, key: Client["key"]): boolean {
+  try {
+    const j = JSON.parse(readFileSync(file, "utf8").replace(/^\ufeff/, "")) as Record<string, Record<string, unknown> | undefined>;
+    return !!j[key]?.["mod-atlas"];
+  } catch { return false; }
+}
+const CODE = "Claude Code";
+/** The AI apps found on this computer, one row per name, and whether Mod Atlas is set up in each. */
+export function clientStatus(): ClientStatus[] {
+  const out = new Map<string, boolean>();
+  for (const c of clients()) if (c.present) { const name = c.name.replace(" (Store)", ""); out.set(name, (out.get(name) ?? false) || hasEntry(c.file, c.key)); }
+  // Claude Code keeps user-wide servers here; reading it is far quicker than asking its command line.
+  if (claudeCli(["--version"])) out.set(CODE, hasEntry(join(homedir(), ".claude.json"), "mcpServers"));
+  return [...out].map(([name, connected]) => ({ name, connected }));
+}
+/** Adds (or, with a null command, removes) Mod Atlas. "only" limits this to one app by its clientStatus name. */
+export function configure(cmd: Command | null, skillSource: string | null, only?: string): string[] {
   const log: string[] = [];
   for (const c of clients()) {
-    if (!c.present) continue;
+    if (!c.present || (only && c.name.replace(" (Store)", "") !== only)) continue;
     try { log.push(`${c.name}: ${editConfig(c.file, c.key, cmd)}`); } catch (e) { log.push(`${c.name}: skipped, ${(e as Error).message}`); }
   }
-  if (claudeCli(["--version"])) {
+  if ((!only || only === CODE) && claudeCli(["--version"])) {
     claudeCli(["mcp", "remove", "--scope", "user", "mod-atlas"]);
     // Passed through a shell on Windows, so paths with spaces need quoting there.
     const q = (s: string): string => (process.platform === "win32" && /\s/.test(s) ? `"${s}"` : s);
@@ -50,7 +68,8 @@ export function configure(cmd: Command | null, skillSource: string | null): stri
     else log.push("Claude Code: removed");
   }
   const skill = join(homedir(), ".claude", "skills", "mod-atlas");
-  if (!cmd) { if (existsSync(join(skill, "SKILL.md"))) { rmSync(skill, { recursive: true, force: true }); log.push("Skill: removed"); } }
+  // Removing one app keeps the skill, which the others may still be using.
+  if (!cmd) { if (!only && existsSync(join(skill, "SKILL.md"))) { rmSync(skill, { recursive: true, force: true }); log.push("Skill: removed"); } }
   else if (skillSource && existsSync(skillSource)) { mkdirSync(skill, { recursive: true }); cpSync(skillSource, skill, { recursive: true }); log.push(`Skill: installed to ${skill}`); }
   return log;
 }

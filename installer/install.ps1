@@ -67,5 +67,10 @@ try {
     $lnk.TargetPath = "$Dir\mod-atlas.cmd"; $lnk.Arguments = "ui"; $lnk.Save()
     Say "Start menu: Mod Atlas settings"
   }
-  Write-Host "`nDone. Restart your AI client, then ask it for mods. Optional provider keys: Start menu > Mod Atlas settings."
+  Write-Host "`nDone. Restart your AI client, then ask it for mods. Settings and keys: Start menu > Mod Atlas settings."
+  # Show the setup page, except in unattended runs. Its window closes when you press Finish on the page.
+  if (-not $NoConfigure -and -not $env:MODATLAS_NO_PAUSE) {
+    Say "Opening setup in your browser"
+    Start-Process -FilePath "$Dir\mod-atlas.cmd" -ArgumentList "ui" -WindowStyle Minimized
+  }
 } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
