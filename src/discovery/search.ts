@@ -51,6 +51,8 @@ export interface SearchResult {
   corrections: Record<string, string>;
   ms: number;
   notes: string[];
+  /** A page read failed for a passing reason, so the ranking is worth redoing soon. */
+  incomplete?: boolean;
 }
 
 /** Query budget per live provider: enough to cover the concepts without leaning on slower sites. */
@@ -143,18 +145,21 @@ export function diversify(list: Ranked[], strength: number, take: number): Ranke
 }
 
 /** Reads full pages for the given mods, at most `n` at a time, tolerating individual failures. */
-export async function enrich(mods: ModRecord[], signal?: AbortSignal, timeoutMs = 8000): Promise<ModRecord[]> {
+export async function enrich(mods: ModRecord[], signal?: AbortSignal, timeoutMs = 8000, missed?: () => void): Promise<ModRecord[]> {
   const stop = AbortSignal.timeout(timeoutMs);
   const s = signal ? AbortSignal.any([signal, stop]) : stop;
   const out = await mapPool(mods, 10, async (m) => {
     if (m.body !== null) return m;
     const age = genericIndex(m) ? store().bodyAge(m.uid) : null;
     if (age !== null && age < 7 * 864e5) return store().getMod(m.uid) ?? m;
-    if (s.aborted) return m;
+    if (s.aborted) { missed?.(); return m; }
     try {
       const full = await PROVIDERS[m.provider].get(m.id, { signal: s });
       return { ...m, ...full, game: m.game, author: full.author ?? m.author, tags: full.tags.length ? full.tags : m.tags, kind: m.kind, extra: { ...m.extra, ...full.extra } };
-    } catch { return m; }
+    } catch (e) {
+      if (s.aborted || (e instanceof ProviderError && ["timeout", "down", "rate_limit"].includes(e.kind))) missed?.();
+      return m;
+    }
   });
   remember(out.filter((m, i) => m !== mods[i] && genericIndex(m)));
   signal?.throwIfAborted();
@@ -378,10 +383,12 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   if (o.game.key === "bonelab" && /\b(?:maps?|levels?|avatars?|spawnables?)\b/i.test(o.query) && reports.some((r) => r.provider === "modio" && (r.status === "failed" || r.status === "skipped")))
     notes.push("Most BONELAB maps, avatars and spawnables are on mod.io, which was not fully searched. A free mod.io API key (run mod-atlas ui) adds them.");
   const n = o.enrich ?? 0;
+  let missed = 0;
   if (n > 0 && ranked.length) {
     o.onProgress?.(`reading ${Math.min(n, ranked.length)} mod pages`);
     const top = ranked.slice(0, n);
-    const full = await enrich(top.map((r) => r.mod), o.signal);
+    const full = await enrich(top.map((r) => r.mod), o.signal, 8000, () => missed++);
+    if (missed) notes.push(`${missed} mod page(s) could not be read just now; those are ranked on their listing alone.`);
     ranked = [...rank(top.map((r, i) => ({ ...r, mod: full[i]! }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
   }
   if (cfg.embeddings && o.allowEmbeddings !== false) {
@@ -391,7 +398,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
   ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
-  return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+  return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...(missed ? { incomplete: true } : {}) };
 }
 
 /** Themes too broad to stand for a part of a request. */

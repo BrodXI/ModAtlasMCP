@@ -59,6 +59,15 @@ export const TONES: Record<string, { on: string; terms: string }> = {
   goofy: { on: "goofy|silly|meme|memes|joke|funny|comedic|comedy|cartoonish|cartoony", terms: "meme|memes|funny|goofy|silly|joke|lol|sus|among us|amogus|anime|vine boom|fart|dance|emote|fnaf|sonic|shrek|spongebob|skibidi|minion|peter griffin|freddy|pokemon|hatsune|miku|vtuber|hololive|gamer|bruh|cute|waifu|femboy" },
 };
 
+/** "FPS boost", "reduce lag": next to a performance word these say what to do about it, not a second subject. */
+const PERFORMANCE_MODIFIERS = new Set("boost booster improve improvement increase gain higher more enhance fix reduce less".split(" ").map(stem));
+const PERFORMANCE_WORDS = new Set("performance fps lag stutter framerate optimization optimisation".split(" ").map(stem));
+function performanceModifiers(text: string): Set<string> {
+  const s = words(text).map(stem), out = new Set<string>();
+  s.forEach((w, i) => { if (PERFORMANCE_WORDS.has(w)) for (const n of [s[i - 1], s[i + 1]]) if (n && PERFORMANCE_MODIFIERS.has(n)) out.add(n); });
+  return out;
+}
+
 export interface Group {
   name: string;
   /** Stemmed terms with their weight; 1 = the user's own words. */
@@ -137,9 +146,10 @@ export function parseRequest(query: string, game: GameDef | null, concepts: read
     }
   const covered = new Set(groups.flatMap((x) => x.terms.map((t) => t.t)));
   const triggers = new Set(Object.values(C).flatMap((c) => list(c.on).map((o) => stemmed(o).trim())));
+  const modifiers = groups.some((x) => x.name === "performance") ? performanceModifiers(rest) : new Set<string>();
   for (const w of new Set(words(rest).filter((x) => !isStop(x)).map((x) => x))) {
     const t = stem(w);
-    if (vocab.has(t) || covered.has(t) || (expand && triggers.has(t)) || /^\d+$/.test(w)) continue;
+    if (modifiers.has(t) || vocab.has(t) || covered.has(t) || (expand && triggers.has(t)) || /^\d+$/.test(w)) continue;
     groups.push({ name: w, source: "request", weight: groups.length ? 0.7 : 1, terms: [term(w, 1)] });
   }
   return { game: g, text: rest.replace(/\s+/g, " ").trim(), groups, avoid };
