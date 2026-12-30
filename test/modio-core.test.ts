@@ -195,3 +195,8 @@ test("platform filter is supported by the response, not merely the requested hea
  await assert.rejects(()=>api.inspect({view:"file",gameId:7,modId:55,fileId:88,platform:"android"},{}),/No approved/);
  const files=await api.inspect({view:"files",gameId:7,modId:55,platform:"android"},{});assert.deepEqual(files.data,[]);assert.equal(files.coverage,"partial");
 });
+
+test("a rejected mod.io page says which numbers were wrong, and is still rejected", async () => {
+  const api = makeModioApi(async () => ({ data: [{ id: 1 }], result_count: 1, result_offset: 0, result_limit: 5, result_total: 0 }));
+  await assert.rejects(api.inspect({ view: "games", limit: 5 }, {}), /inconsistent pagination envelope \(asked offset 0 limit 5; got rows 1, result_count 1, result_offset 0, result_limit 5, result_total 0\)/);
+});

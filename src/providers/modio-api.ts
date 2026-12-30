@@ -24,7 +24,9 @@ function page(x:unknown, offset:number, limit:number):ModioPage {
   if(!Array.isArray(b.data))bad("missing result array");
   const rows=list(b.data).map(obj), total=natural(b.result_total),count=natural(b.result_count),off=natural(b.result_offset),actualLimit=natural(b.result_limit);
   if(total===null||off!==offset||count!==rows.length||rows.length>limit||actualLimit===null || actualLimit>limit || rows.length>actualLimit || (rows.length>0 && total<offset+rows.length))
-    return bad("inconsistent pagination envelope");
+    // The numbers say which rule failed. Anything that is not a whole number shows as "invalid".
+    return bad("inconsistent pagination envelope (asked offset "+offset+" limit "+limit+"; got rows "+rows.length+", "+
+      Object.entries({count,offset:off,limit:actualLimit,total}).map(([k,v])=>"result_"+k+" "+(v??"invalid")).join(", ")+")");
   if(rows.length===0 && offset<total)bad("non-advancing result page");
   return {rows,offset,limit:actualLimit,total,next:rows.length && offset+rows.length<total?offset+rows.length:null};
 }

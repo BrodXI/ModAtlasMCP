@@ -22,8 +22,13 @@ export function serveHttp(o: { port: number; host: string; token: string; allowe
       let s = typeof id === "string" ? sessions.get(id) : undefined;
       if (id && !s) return end(404, "unknown session");
       if (!s) {
-        for (const [k, v] of sessions) if (Date.now() - v.at > 36e5) { void v.t.close(); sessions.delete(k); }
-        if (sessions.size >= 32) return end(503, "too many sessions");
+        // Clients often reconnect without ending the old session, and an idle one may still come back. So a
+        // session is dropped only to make room, oldest first; its client gets 404 and starts a new one.
+        while (sessions.size >= 32) {
+          const [k, v] = [...sessions].reduce((a, b) => (b[1].at < a[1].at ? b : a));
+          sessions.delete(k);
+          void v.t.close();
+        }
         const t = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomBytes(18).toString("base64url"), onsessioninitialized: (sid) => { sessions.set(sid, { t, at: Date.now() }); } });
         t.onclose = () => { if (t.sessionId) sessions.delete(t.sessionId); };
         await createServer().connect(t as never);

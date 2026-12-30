@@ -26,3 +26,8 @@
 - Theme coverage and setting contradictions are word rules: only a snow setting excludes desert or jungle titles.
 - Built packs are a starting point: themes can be thinly served, and compatibility checks read metadata and archives, never run the game.
 - Vortex deployment reading assumes a `gameId` field that has not been checked against a real manifest. Nothing was run on Windows in this upgrade.
+
+## Open issues
+
+- mod.io full-text searches in Blade & Sorcery were rejected live with "inconsistent pagination envelope". The failing number is not yet known; the error now lists what was asked and returned. The rejected response stays in the HTTP cache for 60 seconds.
+- "Session terminated" through a private MCP proxy has not been traced on the affected machine. In `mod-atlas http`, a restart still ends every session; a client has to initialize again when it gets 404.

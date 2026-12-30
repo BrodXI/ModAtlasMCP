@@ -1708,7 +1708,7 @@ function page(x2, offset, limit) {
   let b = obj2(x2);
   Array.isArray(b.data) || bad2("missing result array");
   let rows = list2(b.data).map(obj2), total = natural(b.result_total), count2 = natural(b.result_count), off = natural(b.result_offset), actualLimit = natural(b.result_limit);
-  return total === null || off !== offset || count2 !== rows.length || rows.length > limit || actualLimit === null || actualLimit > limit || rows.length > actualLimit || rows.length > 0 && total < offset + rows.length ? bad2("inconsistent pagination envelope") : (rows.length === 0 && offset < total && bad2("non-advancing result page"), { rows, offset, limit: actualLimit, total, next: rows.length && offset + rows.length < total ? offset + rows.length : null });
+  return total === null || off !== offset || count2 !== rows.length || rows.length > limit || actualLimit === null || actualLimit > limit || rows.length > actualLimit || rows.length > 0 && total < offset + rows.length ? bad2("inconsistent pagination envelope (asked offset " + offset + " limit " + limit + "; got rows " + rows.length + ", " + Object.entries({ count: count2, offset: off, limit: actualLimit, total }).map(([k, v]) => "result_" + k + " " + (v ?? "invalid")).join(", ") + ")") : (rows.length === 0 && offset < total && bad2("non-advancing result page"), { rows, offset, limit: actualLimit, total, next: rows.length && offset + rows.length < total ? offset + rows.length : null });
 }
 function liveFile(p, platform) {
   if (!platform) return null;
@@ -38404,7 +38404,9 @@ function scoreMod(m, c) {
     let hit = matchFocus(m, f);
     subjectFit = Math.min(subjectFit, hit), f.sourceOnly?.test(m.summary) && (subjectFit *= 0.64, warnings.push("may be a framework rather than standalone gameplay")), hit === 1 && f.facet.every((t) => t.test(m.name)) && (r = Math.max(r, 0.99), subjectTitle = !0), hit === 1 ? (r = Math.max(r, 0.76), reasons.unshift(`listing describes ${f.label}`), f.strong && !f.strong.test([m.name, m.summary, m.body ?? "", ...m.tags].join(" ")) && (subjectFit = Math.min(subjectFit, 0.82), warnings.push("described as dark; pitch-black lighting is unconfirmed"))) : hit > 0 && warnings.push(`only partial evidence for ${f.label}`);
   }
-  let d = doc(m), bad3 = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
+  let d = doc(m);
+  c.parsed.groups.length > 0 && c.parsed.groups.every((g2) => g2.name === "performance") && (m.kind === "map" || d.tags.includes(" map ")) && !/\b(?:performance|fps|optimi[sz])/i.test(m.name) && (r *= 0.6, warnings.push("a map that mentions performance, not a performance mod"));
+  let bad3 = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
   bad3 && (r *= 0.25, warnings.push(`mentions "${bad3.t}", which you asked to avoid (${bad3.why})`));
   let comp = null;
   if (c.gameVersion && m.gameVersions.length) {
@@ -40800,7 +40802,14 @@ var C = {
   economy: { on: "economy|trading|shop|shops|money", terms: "economy|trading|shop|currency|market|money|merchant" }
 }, TONES = {
   goofy: { on: "goofy|silly|meme|memes|joke|funny|comedic|comedy|cartoonish|cartoony", terms: "meme|memes|funny|goofy|silly|joke|lol|sus|among us|amogus|anime|vine boom|fart|dance|emote|fnaf|sonic|shrek|spongebob|skibidi|minion|peter griffin|freddy|pokemon|hatsune|miku|vtuber|hololive|gamer|bruh|cute|waifu|femboy" }
-}, list4 = (s) => s.split("|"), term = (raw, w) => ({ raw, t: words(raw).map(stem).join(" "), w });
+}, PERFORMANCE_MODIFIERS = new Set("boost booster improve improvement increase gain higher more enhance fix reduce less".split(" ").map(stem)), PERFORMANCE_WORDS = new Set("performance fps lag stutter framerate optimization optimisation".split(" ").map(stem));
+function performanceModifiers(text3) {
+  let s = words(text3).map(stem), out = /* @__PURE__ */ new Set();
+  return s.forEach((w, i2) => {
+    if (PERFORMANCE_WORDS.has(w)) for (let n of [s[i2 - 1], s[i2 + 1]]) n && PERFORMANCE_MODIFIERS.has(n) && out.add(n);
+  }), out;
+}
+var list4 = (s) => s.split("|"), term = (raw, w) => ({ raw, t: words(raw).map(stem).join(" "), w });
 function negatives(text3) {
   let neg = [];
   return { rest: text3.replace(/\b(?:without|minimal|minimi[sz]e|avoid(?:ing)?|exclud(?:e|ing)|no|not|less|never|zero|free of|nothing)\s+(?:any\s+|too\s+much\s+)?((?:[\w-]+)(?:\s*(?:,|or|and|\/)\s*[\w-]+)*(?:\s+(?:content|stuff|mods?|humou?r))?)/gi, (_m, g2) => (neg.push(g2), " ")), neg };
@@ -40839,10 +40848,10 @@ function parseRequest(query, game2, concepts = [], expand = !0) {
       let direct = hits.some((h) => stemmed(name).includes(stemmed(h).trim()) || h === list4(c.on)[0] || list4(c.terms).some((t) => stemmed(t) === stemmed(h)));
       groups.push({ name, source: "expanded", weight: direct ? 1 : 0.6, terms: list4(c.terms).map((t, i2) => term(t, s.includes(stemmed(t)) ? 1 : 0.85 - Math.min(i2, 8) * 0.04)) });
     }
-  let covered = new Set(groups.flatMap((x2) => x2.terms.map((t) => t.t))), triggers = new Set(Object.values(C).flatMap((c) => list4(c.on).map((o) => stemmed(o).trim())));
+  let covered = new Set(groups.flatMap((x2) => x2.terms.map((t) => t.t))), triggers = new Set(Object.values(C).flatMap((c) => list4(c.on).map((o) => stemmed(o).trim()))), modifiers = groups.some((x2) => x2.name === "performance") ? performanceModifiers(rest) : /* @__PURE__ */ new Set();
   for (let w of new Set(words(rest).filter((x2) => !isStop(x2)).map((x2) => x2))) {
     let t = stem(w);
-    vocab.has(t) || covered.has(t) || expand && triggers.has(t) || /^\d+$/.test(w) || groups.push({ name: w, source: "request", weight: groups.length ? 0.7 : 1, terms: [term(w, 1)] });
+    modifiers.has(t) || vocab.has(t) || covered.has(t) || expand && triggers.has(t) || /^\d+$/.test(w) || groups.push({ name: w, source: "request", weight: groups.length ? 0.7 : 1, terms: [term(w, 1)] });
   }
   return { game: g2, text: rest.replace(/\s+/g, " ").trim(), groups, avoid };
 }
@@ -40947,17 +40956,18 @@ function diversify(list6, strength, take) {
   let chosen = new Set(out);
   return [...out, ...list6.filter((r) => !chosen.has(r))];
 }
-async function enrich(mods, signal, timeoutMs = 8e3) {
+async function enrich(mods, signal, timeoutMs = 8e3, missed) {
   let stop = AbortSignal.timeout(timeoutMs), s = signal ? AbortSignal.any([signal, stop]) : stop, out = await mapPool(mods, 10, async (m) => {
     if (m.body !== null) return m;
     let age2 = genericIndex(m) ? store().bodyAge(m.uid) : null;
     if (age2 !== null && age2 < 7 * 864e5) return store().getMod(m.uid) ?? m;
-    if (s.aborted) return m;
+    if (s.aborted)
+      return missed?.(), m;
     try {
       let full = await PROVIDERS[m.provider].get(m.id, { signal: s });
       return { ...m, ...full, game: m.game, author: full.author ?? m.author, tags: full.tags.length ? full.tags : m.tags, kind: m.kind, extra: { ...m.extra, ...full.extra } };
-    } catch {
-      return m;
+    } catch (e) {
+      return (s.aborted || e instanceof ProviderError && ["timeout", "down", "rate_limit"].includes(e.kind)) && missed?.(), m;
     }
   });
   return remember3(out.filter((m, i2) => m !== mods[i2] && genericIndex(m))), signal?.throwIfAborted(), out;
@@ -41098,11 +41108,11 @@ async function searchMods(o) {
     }), ranked.length && notes.push("No single listing covers every part of the request; these cover only some of it."));
   }
   !ranked.length && ctx.focus?.length && notes.push("No candidates describe the requested subject in the available listings."), o.game.key === "bonelab" && /\b(?:maps?|levels?|avatars?|spawnables?)\b/i.test(o.query) && reports.some((r) => r.provider === "modio" && (r.status === "failed" || r.status === "skipped")) && notes.push("Most BONELAB maps, avatars and spawnables are on mod.io, which was not fully searched. A free mod.io API key (run mod-atlas ui) adds them.");
-  let n = o.enrich ?? 0;
+  let n = o.enrich ?? 0, missed = 0;
   if (n > 0 && ranked.length) {
     o.onProgress?.(`reading ${Math.min(n, ranked.length)} mod pages`);
-    let top = ranked.slice(0, n), full = await enrich(top.map((r) => r.mod), o.signal);
-    ranked = [...rank2(top.map((r, i2) => ({ ...r, mod: full[i2] }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
+    let top = ranked.slice(0, n), full = await enrich(top.map((r) => r.mod), o.signal, 8e3, () => missed++);
+    missed && notes.push(`${missed} mod page(s) could not be read just now; those are ranked on their listing alone.`), ranked = [...rank2(top.map((r, i2) => ({ ...r, mod: full[i2] }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
   }
   if (cfg.embeddings && o.allowEmbeddings !== !1) {
     let semanticPool = ranked.slice(0, 60).filter((r) => genericIndex(r.mod)), sem = semanticPool.length ? await semanticScores(cfg.embeddings, o.query, semanticPool.map((r) => `${r.mod.name}. ${r.mod.summary}`), o.signal).catch(() => null) : [];
@@ -41110,7 +41120,7 @@ async function searchMods(o) {
       r.score.total = Math.round((r.score.total * 0.75 + sem[i2] * 25) * 10) / 10;
     }), ranked.sort((a, b) => b.score.total - a.score.total)) : notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  return ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+  return ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...missed ? { incomplete: !0 } : {} };
 }
 var BROAD = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), ESTABLISHED = /* @__PURE__ */ new Set(["performance", "quality of life"]);
 function cover(ranked, parsed) {
@@ -43565,7 +43575,7 @@ async function cachedSearch(o) {
   let { signal, onProgress, ...k } = o, key = JSON.stringify({ ...k, game: o.game.key, providerIds: o.game.ids, cfg: loadConfig() }), hit = recent.get(key);
   if (hit && Date.now() - hit.at < 6e5) return { ...hit.r, ms: 0 };
   let r = await searchMods(o);
-  return !r.providers.some((p) => p.provider === "curseforge" || p.provider === "modio") && r.providers.every((p) => p.status === "ok" || p.status === "skipped") && (recent.set(key, { at: Date.now(), r }), recent.size > 20 && recent.delete(recent.keys().next().value)), r;
+  return !r.providers.some((p) => p.provider === "curseforge" || p.provider === "modio") && r.providers.every((p) => p.status === "ok" || p.status === "skipped") && (recent.set(key, { at: Date.now() - (r.incomplete ? 54e4 : 0), r }), recent.size > 20 && recent.delete(recent.keys().next().value)), r;
 }
 var jobText = (j) => `job ${j.id} (${j.kind}): ${j.state}${j.state === "running" ? `, ${j.note}${j.total ? ` ${j.done}/${j.total}` : ""}, ${Math.round((Date.now() - j.startedAt) / 1e3)}s so far` : ""}`, describes = (query, game2) => /\b(?:mods|with|without|for|like|that|no|where)\b/i.test(query) || parseRequest(query, game2).groups.some((g2) => g2.source === "expanded");
 function createServer2() {
@@ -44039,8 +44049,10 @@ function serveHttp(o) {
       let id3 = req.headers["mcp-session-id"], s = typeof id3 == "string" ? sessions.get(id3) : void 0;
       if (id3 && !s) return end(404, "unknown session");
       if (!s) {
-        for (let [k, v] of sessions) Date.now() - v.at > 36e5 && (v.t.close(), sessions.delete(k));
-        if (sessions.size >= 32) return end(503, "too many sessions");
+        for (; sessions.size >= 32; ) {
+          let [k, v] = [...sessions].reduce((a, b) => b[1].at < a[1].at ? b : a);
+          sessions.delete(k), v.t.close();
+        }
         let t = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomBytes7(18).toString("base64url"), onsessioninitialized: (sid) => {
           sessions.set(sid, { t, at: Date.now() });
         } });
