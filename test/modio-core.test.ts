@@ -195,3 +195,18 @@ test("platform filter is supported by the response, not merely the requested hea
  await assert.rejects(()=>api.inspect({view:"file",gameId:7,modId:55,fileId:88,platform:"android"},{}),/No approved/);
  const files=await api.inspect({view:"files",gameId:7,modId:55,platform:"android"},{});assert.deepEqual(files.data,[]);assert.equal(files.coverage,"partial");
 });
+
+test("a rejected mod.io page says which numbers were wrong, and is still rejected", async () => {
+  const api = makeModioApi(async () => ({ data: [{ id: 1 }], result_count: 1, result_offset: 0, result_limit: 5, result_total: 0 }));
+  await assert.rejects(api.inspect({ view: "games", limit: 5 }, {}), /inconsistent pagination envelope \(asked offset 0 limit 5; got rows 1, result_count 1, result_offset 0, result_limit 5, result_total 0\)/);
+});
+
+test("an empty mod.io page that reports the default limit of 100 is an empty result, not an error", async () => {
+  for (const offset of [0, 5]) {
+    const api = makeModioApi(async () => ({ data: [], result_count: 0, result_offset: offset, result_limit: 100, result_total: 0 }));
+    const r = await api.inspect({ view: "games", limit: 5, offset }, {}) as { data: unknown; nextOffset: number | null; limit: number };
+    assert.deepEqual([r.data, r.nextOffset, r.limit], [[], null, 5]);
+  }
+  const over = makeModioApi(async () => ({ data: [{ id: 1 }], result_count: 1, result_offset: 0, result_limit: 100, result_total: 1 }));
+  await assert.rejects(over.inspect({ view: "games", limit: 5 }, {}), /inconsistent pagination envelope/);
+});

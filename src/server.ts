@@ -60,7 +60,8 @@ async function cachedSearch(o: SearchOptions): Promise<SearchResult> {
   const r = await searchMods(o);
   // A search that missed a provider is worth repeating, so it is not remembered.
   if (!r.providers.some((p) => p.provider === "curseforge" || p.provider === "modio") && r.providers.every((p) => p.status === "ok" || p.status === "skipped")) {
-    recent.set(key, { at: Date.now(), r });
+    // One with unread pages is held only long enough to page through it.
+    recent.set(key, { at: Date.now() - (r.incomplete ? 540_000 : 0), r });
     if (recent.size > 20) recent.delete(recent.keys().next().value!);
   }
   return r;

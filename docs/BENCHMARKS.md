@@ -51,3 +51,7 @@ Dependency correctness and top-5 relevance have no scored set; they are covered 
 ## Exact names and saved choices (main 4b6ae84 → this change)
 
 Live, keyless, one Linux container, single runs. `scripts/live/compare.ts`: 27/28 → 28/28 judged queries (SKSE on Nexus now ranks the script extender first; it still takes 2 to 3 requests, about 0.55 s cold). `scripts/bench/engine-live.ts`: 22/22 first answers before and after; median response 1639 → 1624 bytes. Sites vary between runs: one run showed a single 15 s Nexus lookup that three repeats did not reproduce.
+
+## "fps boost" and sessions (29dd791 → this change)
+
+Live Nexus, keyless, Blade & Sorcery, one Linux container. "fps boost": listings in the top 20 with no performance word in name or summary went from 4 (including "Boosted Gear - High School DxD") to 1; `FPS` and `performance` from 2 to 1. Repeat median 12 → 9 ms; first answer about 1 s before and after. mod.io was not benchmarked (no key in this environment).

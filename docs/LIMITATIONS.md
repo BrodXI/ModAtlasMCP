@@ -26,3 +26,7 @@
 - Theme coverage and setting contradictions are word rules: only a snow setting excludes desert or jungle titles.
 - Built packs are a starting point: themes can be thinly served, and compatibility checks read metadata and archives, never run the game.
 - Vortex deployment reading assumes a `gameId` field that has not been checked against a real manifest. Nothing was run on Windows in this upgrade.
+
+## Open issues
+
+- "Session terminated" through a private MCP proxy has not been reproduced: on the affected machine direct HTTP and a local MCPProxy recovered as expected, and the private proxy route was unreachable. In `mod-atlas http`, a restart still ends every session; a client has to initialize again when it gets 404.
