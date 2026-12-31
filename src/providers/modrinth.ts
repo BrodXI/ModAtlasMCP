@@ -160,6 +160,13 @@ export const modrinth: Provider = {
     const r = await getJson<Version[]>(`${API}/project/${encodeURIComponent(id)}/version?include_changelog=false`, { ttl: 3600_000, ...ctx });
     return r.map(toVersion);
   },
+  async fits(id, { gameVersion, loader }, ctx) {
+    // Loaders whose releases may run here without being a build for this loader.
+    const also = loader === "quilt" ? ["fabric"] : loader === "neoforge" && gameVersion === "1.20.1" ? ["forge"] : [];
+    const r = await getJson<Version[]>(`${API}/project/${encodeURIComponent(id)}/version?${qs({ include_changelog: "false", game_versions: JSON.stringify([gameVersion]), loaders: JSON.stringify([loader, ...also, "datapack"]) })}`, { ttl: 1800_000, ...ctx });
+    if (r.some((v) => v.loaders.includes(loader) || v.loaders.includes("datapack"))) return true;
+    return r.length ? null : false;
+  },
   async changelog(id, ctx) {
     const r = await getJson<Version[]>(`${API}/project/${encodeURIComponent(id)}/version`, { ttl: 6 * 3600_000, ...ctx });
     return r.slice(0, 10).map((v) => `## ${v.version_number} (${v.date_published.slice(0, 10)}, ${v.game_versions.slice(-3).join("/")})\n${plain(v.changelog ?? "", 2500) || "(no text)"}`).join("\n\n") || null;

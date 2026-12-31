@@ -156,6 +156,7 @@ export interface Resolved { entries: PackEntry[]; dropped: { uid: string; reason
 /** Picks versions, pulls in dependencies and orders the result. */
 export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; category: string | null; ranked?: Ranked })[], o: Pick<BuildOptions, "game" | "gameVersion" | "loader" | "signal" | "onProgress">): Promise<Resolved> {
   const newest = new Map<string, string>();
+  const unlisted = new Set<string>();
   const asked = new Set(roots.map((r) => r.uid));
   let read = 0;
   const sol = await solve(roots, {
@@ -165,11 +166,14 @@ export async function resolveEntries(roots: (Root & { role: PackEntry["role"]; c
     async candidates(uid) {
       const all = await versionsOf(uid, o.signal);
       if (all[0]) newest.set(uid, all[0].id);
+      else unlisted.add(uid);
       asked.add(uid);
       o.onProgress?.("reading requirements", ++read, asked.size);
       return usableVersions(all, o.gameVersion ?? null, o.loader ?? null);
     },
   });
+  // No releases listed at all says nothing about compatibility, so it must not read as a mismatch.
+  for (const d of sol.dropped) if (unlisted.has(d.uid)) d.reason = "no releases are listed, so compatibility is unknown";
   const mods = await details([...sol.chosen.keys()], o.signal);
   const byRoot = new Map(roots.map((r) => [r.uid, r]));
   const deps = (u: string): string[] => sol.chosen.get(u)!.dependencies.filter((d) => d.kind === "required" && d.uid && sol.chosen.has(d.uid)).map((d) => d.uid!);
@@ -247,7 +251,7 @@ export async function buildPack(o: BuildOptions): Promise<Pack> {
   const from = (o.providers ?? (o.game.packFrom.length ? o.game.packFrom : Object.keys(PROVIDERS).filter((p) => p !== "github" && p !== "gitlab"))).filter((p) => p !== "curseforge");
   if (!from.length) throw new Error("No provider eligible for persistent pack discovery.");
   const lists = await mapPool(cats, 3, async (c) => {
-    const r = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8000, providers: from, ...(o.signal ? { signal: o.signal } : {}) });
+    const r = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, verify: 0, deadlineMs: 8000, providers: from, ...(o.signal ? { signal: o.signal } : {}) });
     say(`searched "${c.name}"`, ++searched, cats.length);
     const pool = r.results.filter((x) => (x.score.factors.relevance ?? 0) >= 0.4 && x.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x.score.factors.compatibility !== 0 && !x.score.warnings.some((w) => w.startsWith("mentions")) && !x.mod.extra.reuploadOf && /^(mod|undefined)$/.test(String(x.mod.extra.projectType)) && !(multiplayer && NO_MULTIPLAYER.test(`${x.mod.name}. ${x.mod.summary}. ${x.mod.body ?? ""}`))
       && !offSetting(o.experience, x.mod.name)

@@ -1,8 +1,10 @@
 import type { GameDef } from "../games.ts";
 import type { ModRecord } from "../types.ts";
-import { attributionSignal, fusionEvidence, matchFocus, searchFocus, type Focus } from "./evidence.ts";
+import { asksFusionSupport, attributionSignal, isFusion, fusionEvidence, matchFocus, searchFocus, type Focus } from "./evidence.ts";
 import type { Parsed } from "./concepts.ts";
 import { splitName, stemmed } from "../util/text.ts";
+import { compatibility, declares, targetName, type CompatState, type Want } from "./compat-state.ts";
+export { declares };
 
 export const WEIGHTS = { relevance: 30, compatibility: 20, implementation: 15, community: 10, maintenance: 10, originality: 10, performance: 5 };
 export type Factor = keyof typeof WEIGHTS;
@@ -16,6 +18,8 @@ export interface Score {
   reasons: string[];
   warnings: string[];
   matched: string[];
+  /** Present when a game version or loader was asked about. */
+  compatibility?: CompatState;
 }
 export interface RankContext {
   parsed: Parsed;
@@ -28,6 +32,8 @@ export interface RankContext {
   /** Inverse document frequency per stemmed term, from the candidate pool. */
   focus?: Focus[];
   idf: Map<string, number>;
+  /** Provider answers about one release supporting both constraints, by uid. */
+  verified?: ReadonlyMap<string, boolean>;
 }
 const clamp = (x: number): number => Math.max(0, Math.min(1, x));
 const days = (iso: string | null): number | null => (iso ? (Date.now() - Date.parse(iso)) / 864e5 : null);
@@ -105,34 +111,35 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   const bad = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
   if (bad) { r *= 0.25; warnings.push(`mentions "${bad.t}", which you asked to avoid (${bad.why})`); }
 
-  // Compatibility: only what the author declared for the version and loader asked about.
+  // Compatibility: only what the author declared, or a provider confirmed, for the version and loader asked about.
+  const want: Want = { gameVersion: c.gameVersion, loader: c.loader };
+  const verified = c.verified?.get(m.uid);
+  const fit = compatibility(m, want, verified);
   let comp: number | null = null;
   if (c.gameVersion && m.gameVersions.length) {
     const ok = declares(m.gameVersions, c.gameVersion);
-    comp = ok ? 1 : 0;
-    if (ok) reasons.push(`declares support for ${c.gameVersion}`); else warnings.push(`does not list ${c.gameVersion}; declares ${m.gameVersions.slice(-3).join(", ")}`);
+    if (ok) { comp = 1; reasons.push(`declares support for ${c.gameVersion}`); }
+    else { comp = fit.version === false ? 0 : null; warnings.push(`does not list ${c.gameVersion}; declares ${m.gameVersions.slice(-3).join(", ")}`); }
   }
   if (c.loader && m.loaders.length) {
-    const ok = m.loaders.includes(c.loader);
-    if (!ok && c.loader === "quilt" && m.loaders.includes("fabric")) { warnings.push("Fabric listed; Quilt compatibility unconfirmed"); }
-    else if (!ok) { comp = 0; warnings.push(`no ${c.loader} build listed`); } else comp ??= 0.8;
+    if (fit.build === false) { comp = 0; warnings.push(`no ${c.loader} build listed`); }
+    else if (fit.build === true) comp ??= 0.8;
+    else if (c.loader === "quilt" && m.loaders.includes("fabric")) warnings.push("Fabric listed; Quilt compatibility unconfirmed");
+    else warnings.push(`${c.loader} build not listed, but not ruled out`);
   }
-
-  if (c.gameVersion && c.loader && comp !== 0) {
-    const list = m.extra.compatibilityPairs;
-    const paired = Array.isArray(list) && list.some((item: unknown) => !!item && typeof item === "object"
-      && "gameVersion" in item && typeof item.gameVersion === "string" && declares([item.gameVersion], c.gameVersion!)
-      && "loader" in item && typeof item.loader === "string" && item.loader.toLowerCase() === c.loader!.toLowerCase());
-    if (paired) {
-      comp = 1;
-      reasons.push("a listed file declares both the requested game version and loader");
-    } else {
-      if (comp !== null) comp = Math.min(comp,0.65);
-      warnings.push("no single release confirmed for both the requested game version and loader");
-    }
-  }
+  if (c.gameVersion && c.loader && fit.state === "compatible") {
+    comp = 1;
+    if (verified) reasons.push("a release confirms both the requested game version and loader");
+    else if (Array.isArray(m.extra.compatibilityPairs)) reasons.push("a listed file declares both the requested game version and loader");
+  } else if (c.gameVersion && c.loader && fit.state === "incompatible") {
+    if (verified === false) warnings.unshift("no release supports both the requested game version and loader");
+    comp = 0;
+  } else if (c.gameVersion && c.loader && comp !== 0 && (fit.version !== null || fit.build !== null)) {
+    if (comp !== null) comp = Math.min(comp, 0.65);
+    warnings.push("no single release confirmed for both the requested game version and loader");
+  } else if ((c.gameVersion || c.loader) && fit.state === "unknown" && comp === null) warnings.push(`compatibility with ${targetName(want)} unknown`);
   let fusionWeight = 1;
-  if (c.game?.key === "bonelab" && /\bfusion\b/i.test(c.parsed.text)) {
+  if (c.game?.key === "bonelab" && asksFusionSupport(c.parsed.text) && !isFusion(m)) {
     const evidence = fusionEvidence(m);
     if (evidence.state === "declared") reasons.unshift(evidence.reason);
     else { warnings.unshift(evidence.reason); fusionWeight = evidence.state === "contradicted" ? 0.18 : evidence.state === "inferred" ? 0.87 : 0.8; }
@@ -199,13 +206,7 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
   else if (comp === null && c.gameVersion && c.loader) total *= 0.93; // less evidence than separately declared fields
   if (m.deprecated) total *= 0.5;
   const share = known / den;
-  return { total: Math.round(total * 10) / 10, factors, confidence: share > 0.85 ? "high" : share > 0.6 ? "medium" : "low", reasons, warnings, matched: rel.matched };
+  return { total: Math.round(total * 10) / 10, factors, ...(c.gameVersion || c.loader ? { compatibility: fit.state } : {}), confidence: share > 0.85 ? "high" : share > 0.6 ? "medium" : "low", reasons, warnings, matched: rel.matched };
 }
 /** Median likes per download. Measured on 2026-12-28 for Thunderstore, Modrinth, Nexus, Steam and GTA5-Mods; the rest are estimates. */
 const RATE: Partial<Record<string, number>> = { thunderstore: 0.00007, modrinth: 0.0017, nexus: 0.025, steam: 0.029, gamebanana: 0.01, gta5mods: 0.005, modworkshop: 0.02, modio: 0.01, curseforge: 0.0001 };
-/** A bare major such as Project Zomboid's "Build 42" covers 42.13. "1" says nothing: every Minecraft release starts with it. */
-export function declares(list: readonly string[], want: string): boolean {
-  const normal = (s: string): string => s.trim().toLowerCase().replace(/^b(?:uild)?\s*(?=\d)/, "");
-  const n = normal(want), major = n.split(".")[0]!;
-  return list.some((v) => { const d = normal(v); return d === n || (d === major && d !== "1"); });
-}

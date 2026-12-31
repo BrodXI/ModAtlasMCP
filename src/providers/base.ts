@@ -34,6 +34,8 @@ export interface Provider {
   /** Full details including long text. */
   get(id: string, ctx: Ctx): Promise<ModRecord>;
   versions(id: string, ctx: Ctx): Promise<VersionRecord[]>;
+  /** Asks the provider whether one release has both. true: yes; false: none does; null: it cannot tell. */
+  fits?(id: string, want: { gameVersion: string; loader: string }, ctx: Ctx): Promise<boolean | null>;
   changelog?(id: string, ctx: Ctx): Promise<string | null>;
   sync?(game: GameDef, ctx: Ctx & { onProgress?: (done: number, total: number, note: string) => void; force?: boolean }): Promise<{ added: number; total: number; skipped: boolean }>;
 }

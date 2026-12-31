@@ -24,6 +24,7 @@
 - The keyless 152-item Steam collection takes about eight import runs to read every requirement list.
 - Top-five relevance, dependency correctness and recovery from provider failures have no benchmark.
 - Theme coverage and setting contradictions are word rules: only a snow setting excludes desert or jungle titles.
+- A requested game version or loader leaves out what a site declares it cannot run on, and names it. Only Modrinth and CurseForge can confirm both in one release (the 20 leading results); Thunderstore, Nexus, GameBanana, ModDB, GitHub, GitLab and ModWorkshop state neither, so their results stay, marked unconfirmed or unknown. A version or loader read from the query wording only affects ranking. CurseForge without a key sees a partial file list, so it can confirm support but not rule it out. GTA V editions are read from titles and never exclude.
 - Built packs are a starting point: themes can be thinly served, and compatibility checks read metadata and archives, never run the game.
 - Vortex deployment reading assumes a `gameId` field that has not been checked against a real manifest. Nothing was run on Windows in this upgrade.
 
