@@ -30,5 +30,6 @@
 
 ## Open issues
 
-- "Session terminated" through MCPProxy: MCPProxy (0.79.1 and 0.79.2) ends a client's HTTP session 30 minutes after its last request, and there is no setting for it. A client that does not initialize again on the 404 keeps failing until it reconnects or MCPProxy restarts. Reproduced with a shortened timeout and the MCP Python SDK; not yet confirmed on the private proxy route. Mod Atlas cannot change it, because the session is between the client and MCPProxy.
+- "Session terminated" through MCPProxy: MCPProxy (0.79.1 and 0.79.2) ends a client's HTTP session 30 minutes after its last request, and there is no setting for it. A client that does not initialize again on the 404 keeps failing until it reconnects or MCPProxy restarts. Seen with local MCPProxy clients and reproduced with a shortened timeout and the MCP Python SDK. Mod Atlas cannot change it, because the session is between the client and MCPProxy.
+- The original "Session terminated" report on a private tunnel route is still unexplained. That route's wrapper opens a new MCPProxy session for every call, so the idle limit does not apply to it.
 - In `mod-atlas http`, a restart ends every session; a client has to initialize again when it gets 404.
