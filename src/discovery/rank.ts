@@ -108,6 +108,8 @@ export function scoreMod(m: ModRecord, c: RankContext): Score {
     r *= 0.6;
     warnings.push("a map that mentions performance, not a performance mod");
   }
+  // "Faster" or "render" in passing is not about performance: the listing itself has to say so.
+  if (perfOnly && !/performance|fps|optimi[sz]|\blag|stutter|frame ?rate/i.test([m.name, m.summary, ...m.tags].join(" "))) r *= 0.4;
   const bad = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
   if (bad) { r *= 0.25; warnings.push(`mentions "${bad.t}", which you asked to avoid (${bad.why})`); }
 
