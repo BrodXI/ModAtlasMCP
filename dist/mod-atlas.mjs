@@ -40695,16 +40695,19 @@ function asksFusionSupport(query) {
   let w = words(nameAndAuthor(query)?.name ?? query);
   return w.includes("fusion") && w.some((x2) => x2 !== "fusion" && x2 !== "download" && x2 !== "latest" && !FUSION_FILLER.has(x2));
 }
-var WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
-function isWeapon(m) {
-  if (m.tags.some((t) => /\b(?:weapons?|guns?|firearms?|melee)\b/i.test(t))) return 1;
+var WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i, FIREARM = /\b(?:guns?|gunplay|firearms?|rifles?|pistols?|shotguns?|smgs?|revolvers?)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
+function isWeapon(m, noun = WEAPON) {
   let said = `${m.summary}
-${(m.body ?? "").slice(0, 2e3)}`;
-  return /\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(WEAPON) || /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i.test(said) ? 1 : WEAPON.test(splitName(m.name)) ? 0.6 : WEAPON.test(m.summary) ? 0.4 : 0;
+${(m.body ?? "").slice(0, 2e3)}`, guns = noun === FIREARM;
+  return m.tags.some((t) => (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t)) || guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${splitName(m.name)} ${m.summary}`) || /\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(noun) || (guns ? /\b(?:guns?|firearms?)\s+(?:mod|pack)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i).test(said) ? 1 : noun.test(splitName(m.name)) ? 0.6 : noun.test(m.summary) ? 0.4 : 0;
 }
 function searchFocus(query) {
   let q = query.toLowerCase(), result = [];
-  return /flash[- ]?lights?|handheld torch/.test(q) && result.push({ label: "flashlight", facet: [/\b(?:flash[- ]?lights?|handheld torches|handheld torch|tactical light|weapon light|headlamps?)\b/i] }), /\b(forest|woodland|woods)\b/.test(q) && /\b(dark|pitch[- ]black|blackout|unlit)\b/.test(q) && result.push({ label: "dark forest setting", anchor: /\b(forests?|woodlands?|woods)\b/i, facet: [/\b(forests?|woodlands?|woods)\b/i, /\b(dark(?:ness)?|pitch[- ]black|blackout|unlit|unilluminated)\b/i], strong: /\b(pitch[- ]black|unlit|no ambient light|complete darkness)\b/i }), /\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q) && result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] }), /\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q) && result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly: /\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] }), /\babandoned villages?\b/.test(q) && result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] }), !result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q) && result.push({ label: "weapons", facet: [WEAPON], judge: isWeapon }), result;
+  if (/flash[- ]?lights?|handheld torch/.test(q) && result.push({ label: "flashlight", facet: [/\b(?:flash[- ]?lights?|handheld torches|handheld torch|tactical light|weapon light|headlamps?)\b/i] }), /\b(forest|woodland|woods)\b/.test(q) && /\b(dark|pitch[- ]black|blackout|unlit)\b/.test(q) && result.push({ label: "dark forest setting", anchor: /\b(forests?|woodlands?|woods)\b/i, facet: [/\b(forests?|woodlands?|woods)\b/i, /\b(dark(?:ness)?|pitch[- ]black|blackout|unlit|unilluminated)\b/i], strong: /\b(pitch[- ]black|unlit|no ambient light|complete darkness)\b/i }), /\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q) && result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] }), /\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q) && result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly: /\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] }), /\babandoned villages?\b/.test(q) && result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] }), !result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q)) {
+    let guns = !/\bweapons?\b/.test(q);
+    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => isWeapon(m, guns ? FIREARM : WEAPON) });
+  }
+  return result;
 }
 function matchFocus(m, f) {
   if (f.judge) return f.judge(m);
@@ -40979,6 +40982,17 @@ function dedupe(mods) {
     return { mod, alsoOn: listings.map((x2) => x2.uid), listings };
   });
 }
+async function linkRepos(pool, signal) {
+  let linked = new Set(pool.filter((m) => m.provider !== "modrinth" && projectRepo(m) !== null).map((m) => titleId(m.name))), want = pool.filter((m) => m.provider === "modrinth" && m.sourceUrl === null && linked.has(titleId(m.name))).slice(0, 20);
+  if (!want.length) return;
+  let stop = AbortSignal.timeout(4e3), full = await modrinthProjects(want.map((m) => m.id), { signal: signal ? AbortSignal.any([signal, stop]) : stop }).catch(() => []);
+  signal?.throwIfAborted();
+  let source = new Map(full.map((m) => [m.uid, m.sourceUrl]));
+  pool.forEach((m, i2) => {
+    let url3 = source.get(m.uid);
+    url3 && (pool[i2] = { ...m, sourceUrl: url3 });
+  });
+}
 function joinByRepo(groups) {
   let shared2 = /* @__PURE__ */ new Map(), out = [];
   for (let group of groups) {
@@ -41145,7 +41159,16 @@ async function searchMods(o) {
       ...e ? { note: stop.aborted ? `stopped at the ${deadline / 1e3}s limit` : e.message } : warnings.size ? { note: [...warnings].join("; ").slice(0, 400) } : {}
     }), o.onProgress?.(`${p.label}: ${hits} candidates`);
   })), asked = uniq([o.query.trim(), o.query.replace(/\b(?:the|mod)\b/gi, " ").replace(/\s+/g, " ").trim()]).filter(Boolean), named = (m) => asked.map((q) => matchListing(m, q)).reduce((a, b) => b.score > a.score ? b : a), credited = nameAndAuthor(o.query);
-  await ask(run3, queries), o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
+  await ask(run3, queries);
+  let kindAsked = o.mode === "exact" || requestedFilters ? void 0 : searchFocus(o.query).find((f) => f.label === "guns" || f.label === "weapons");
+  if (kindAsked && run3.some((p) => p.id === "modrinth")) {
+    let signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
+    await PROVIDERS.modrinth.search({ text: kindAsked.label.slice(0, -1), limit: 20, sort: "downloads", gameVersion, loader, kinds: o.kinds ?? null }, o.game, { signal }).then((r) => {
+      take(r), remember3(r);
+    }, () => {
+    });
+  }
+  o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
   let required2 = { gameVersion: o.gameVersion ?? null, loader: o.loader ?? null }, filtering = !!(required2.gameVersion || required2.loader);
   if (o.mode === "exact" && filtering && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => p.fits && !reports.some((r) => r.provider === p.id && r.status === "failed")), [parsed.text], !0), o.mode === "exact" && ![...found.values()].some((m) => named(m).score >= 0.8) && !db2.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run3.some((p) => p.id === m.provider) && named(m).score >= 0.8)) {
     let ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length), guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
@@ -41178,9 +41201,17 @@ async function searchMods(o) {
     let have = new Set(parsed.groups.map((g2) => g2.name));
     parsed.groups.push(...respelled()?.groups.filter((g2) => !have.has(g2.name)) ?? []);
   }
-  let ctx = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...cfg.weights, ...o.weights }, idf: poolIdf(pool, parsed) }, verified = /* @__PURE__ */ new Map();
+  let ctx = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...cfg.weights, ...o.weights }, idf: poolIdf(pool, parsed) };
+  await linkRepos(pool, o.signal);
+  let verified = /* @__PURE__ */ new Map();
   ctx.verified = verified;
-  let ruledOut = (m) => filtering && compatibility(m, required2, verified.get(m.uid)).state === "incompatible", entries = dedupe(pool.filter((m) => !ruledOut(m))), dropped = new Map(pool.filter(ruledOut).map((m) => [m.uid, m])), unverified = 0, confirm = async (list6, score) => {
+  let ruledOut = (m) => filtering && compatibility(m, required2, verified.get(m.uid)).state === "incompatible", dropped = new Map(pool.filter(ruledOut).map((m) => [m.uid, m])), eligible = (all) => {
+    let ok3 = all.filter((m) => !ruledOut(m));
+    return ok3.length < all.length && ok3.every((m) => (m.provider === "github" || m.provider === "gitlab") && compatibility(m, required2).state === "unknown") ? [] : ok3;
+  }, entries = dedupe(pool).flatMap((e) => {
+    let [mod, ...listings] = eligible([e.mod, ...e.listings]);
+    return mod ? [{ mod, alsoOn: listings.map((m) => m.uid), listings }] : [];
+  }), unverified = 0, confirm = async (list6, score) => {
     let top = o.verify ?? 20, want = { gameVersion, loader };
     for (let round = 0; round < 3 && top > 0; round++) {
       let lead = list6.slice(0, top).map((r) => r.mod), before = verified.size;
@@ -41190,7 +41221,7 @@ async function searchMods(o) {
         let e = r;
         if (ruledOut(r.mod)) {
           dropped.set(r.mod.uid, r.mod);
-          let [next2, ...rest] = (r.listings ?? []).filter((m) => !ruledOut(m));
+          let [next2, ...rest] = eligible([r.mod, ...r.listings ?? []]);
           if (!next2) return [];
           e = { mod: next2, alsoOn: rest.map((m) => m.uid), listings: rest };
         }
@@ -41244,7 +41275,13 @@ async function searchMods(o) {
       r.score.total = Math.round((r.score.total * 0.75 + sem[i2] * 25) * 10) / 10;
     }), ranked.sort((a, b) => b.score.total - a.score.total)) : notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  return ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...excluded ? { excluded } : {}, ...missed || unverified ? { incomplete: !0 } : {} };
+  ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
+  let kind = o.mode !== "niche" ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : void 0;
+  if (kind) {
+    let lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
+    ranked = [...lead, ...ranked.filter((r) => !lead.includes(r))];
+  }
+  return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...excluded ? { excluded } : {}, ...missed || unverified ? { incomplete: !0 } : {} };
 }
 var BROAD = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), ESTABLISHED = /* @__PURE__ */ new Set(["performance", "quality of life"]);
 function cover(ranked, parsed) {
@@ -41501,7 +41538,7 @@ Fetched ${d.fetchedAt.slice(0, 16)}Z. Platform numbers are first-hand; page text
 }
 function bestText(m, b, s, target) {
   let o = [], src = s.best, next2 = b.successors[0], top = b.better[0], where = src ? `${src.mod.provider}${src.version ? ` ${one(src.version.version)}` : ""}` : "no listing", name = one(src?.mod.name ?? m.name);
-  b.blocked && next2 ? o.push(`**Best result: ${one(next2.name)}** \`${next2.uid}\` by ${one(next2.author ?? "unknown")}`, next2.url, `${name} is ${b.blocked}; this looks like its continuation. Read its page before relying on it.`) : b.blocked && top ? o.push(`**${name} is ${b.blocked}. Closest working replacement: ${one(top.r.mod.name)}** \`${top.r.mod.uid}\``, top.r.mod.url, "Judged by description, so check that it does what you want.") : b.blocked ? o.push(`**${name} is ${b.blocked}, and no replacement was found.** Best listing: ${where} \`${src?.mod.uid ?? m.uid}\``) : (o.push(`**Best result: ${name} from ${where}** \`${src?.mod.uid ?? m.uid}\``, src?.mod.url ?? m.url, `Why this listing: ${s.reason}.`), o.push(top ? `Consider instead: ${one(top.r.mod.name)} \`${top.r.mod.uid}\` (${top.why.join("; ")}).` : b.close.length ? "Alternatives: the closest ones by description are below. Nothing shows that any of them is clearly better." : "Alternatives: no other mod found that does the same job.")), src?.fits === !1 && o.push(`No listing declares a version for ${target}.`), o.push(`
+  b.blocked && next2 ? o.push(`**Best result: ${one(next2.name)}** \`${next2.uid}\` by ${one(next2.author ?? "unknown")}`, next2.url, `${name} is ${b.blocked}; this looks like its continuation. Read its page before relying on it.`) : b.blocked && top ? o.push(`**${name} is ${b.blocked}. Closest working replacement: ${one(top.r.mod.name)}** \`${top.r.mod.uid}\``, top.r.mod.url, "Judged by description, so check that it does what you want.") : b.blocked ? o.push(`**${name} is ${b.blocked}, and no replacement was found.** ${src?.fits === !1 ? "Its listing, not for your version:" : "Best listing:"} ${where} \`${src?.mod.uid ?? m.uid}\``) : (o.push(`**Best result: ${name} from ${where}** \`${src?.mod.uid ?? m.uid}\``, src?.mod.url ?? m.url, `Why this listing: ${s.reason}.`), o.push(top ? `Consider instead: ${one(top.r.mod.name)} \`${top.r.mod.uid}\` (${top.why.join("; ")}).` : b.close.length ? "Alternatives: the closest ones by description are below. Nothing shows that any of them is clearly better." : "Alternatives: no other mod found that does the same job.")), src?.fits === !1 && o.push(`No listing declares a version for ${target}.`), o.push(`
 Same mod on ${s.listings.length} listing(s):`);
   for (let l of s.listings) {
     let tags2 = [l.status, l.mod.deprecated ? "DEPRECATED" : "", target ? l.fits === !0 ? `fits ${target}` : l.fits === !1 ? `not for ${target}` : `support for ${target} not stated` : "", l.newest ? `newest upload is ${one(l.newest)}` : "", l.direct ? "direct download" : "download on the site", l.verified ? "checksum" : "", l.deps ? "lists dependencies" : "", l.problem ? `versions not read: ${one(l.problem).slice(0, 90)}` : ""].filter(Boolean);

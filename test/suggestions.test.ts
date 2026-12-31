@@ -2,13 +2,14 @@ import "./setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareSources, findBetter } from "../src/discovery/best.ts";
-import { dedupe, successors } from "../src/discovery/search.ts";
+import { dedupe, searchMods, successors } from "../src/discovery/search.ts";
 import { parseRequest } from "../src/discovery/concepts.ts";
 import { matchFocus, searchFocus } from "../src/discovery/evidence.ts";
 import { store } from "../src/db.ts";
 import { findGame, resolveGame } from "../src/games.ts";
 import { PROVIDERS } from "../src/providers/index.ts";
 import { record } from "../src/providers/base.ts";
+import { resetHosts } from "../src/util/http.ts";
 import type { ModRecord, ProviderId } from "../src/types.ts";
 
 const REPO = "https://github.com/CaffeineMC/sodium";
@@ -104,4 +105,30 @@ test("\"Fusion-compatible\" says how, not what", () => {
   const names = parseRequest("Fusion-compatible weapons", findGame("bonelab")!).groups.map((g) => g.name);
   assert.ok(!names.includes("compatible"), names.join());
   assert.ok(parseRequest("compatibility patch", null).groups.some((g) => g.name === "compatibility"));
+});
+
+test("a first search joins the projects although Modrinth's search names no repository, and source code does not outlive a ruled-out project", async () => {
+  const game = (await resolveGame("minecraft"))!, before = { ...PROVIDERS }, real = globalThis.fetch;
+  const [mr, cf, gh] = sodium().map((m) => ({ ...m, name: m.provider === "github" ? "freshmod" : "Freshmod", sourceUrl: "https://github.com/x/freshmod", gameVersions: m.provider === "github" ? [] : ["1.21.1"], loaders: m.provider === "github" ? [] : ["fabric"] }));
+  const rows: Partial<Record<ProviderId, ModRecord>> = { modrinth: { ...mr!, sourceUrl: null }, curseforge: cf!, github: gh! };
+  resetHosts();
+  globalThis.fetch = (async () => new Response(JSON.stringify([{ id: "AANobbMI", slug: "freshmod", title: "Freshmod", description: "", body: "", categories: [], additional_categories: [], loaders: ["fabric"], game_versions: ["1.21.1"], downloads: 1, followers: 1, source_url: "https://github.com/x/freshmod", versions: [], project_type: "mod" }]), { headers: { "content-type": "application/json" } })) as typeof fetch;
+  try {
+    for (const p of Object.values(before)) PROVIDERS[p.id] = { ...p, search: async () => (rows[p.id] ? [{ ...rows[p.id]! }] : []), get: async () => ({ ...rows[p.id]! }), fits: async () => null };
+    const run = (x: object) => searchMods({ query: "Freshmod", game, mode: "exact", providers: ["modrinth", "curseforge", "github"], ...x });
+    const first = await run({});
+    assert.equal(first.results.length, 1, first.results.map((r) => r.mod.uid).join());
+    assert.equal(first.results[0]!.alsoOn.length, 2);
+    const old = await run({ gameVersion: "1.12.2", loader: "fabric" });
+    assert.equal(old.results.length, 0, old.results.map((r) => r.mod.uid).join());
+    assert.match(old.notes.join("\n"), /incompatible with 1\.12\.2 fabric/);
+  } finally { Object.assign(PROVIDERS, before); globalThis.fetch = real; resetHosts(); }
+});
+
+test("guns are not swords", () => {
+  const m = (name: string, summary: string): ModRecord => mc("modrinth", name, name, { summary, body: null });
+  const [f] = searchFocus("gun mods");
+  assert.equal(f!.label, "guns");
+  assert.equal(matchFocus(m("Medieval Weaponry", "Adds swords and spears."), f!), 0);
+  assert.equal(matchFocus(m("Zero", "A complete remaster of the gun mod."), f!), 1);
 });

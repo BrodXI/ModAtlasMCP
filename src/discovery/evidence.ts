@@ -81,13 +81,18 @@ export interface Focus { label: string; facet: RegExp[]; strong?: RegExp; anchor
 
 /** A weapon named as such; in "gun sounds" or "weapon skins" the thing added is something else. */
 const WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
+/** Somebody asking for guns does not want swords. */
+const FIREARM = /\b(?:guns?|gunplay|firearms?|rifles?|pistols?|shotguns?|smgs?|revolvers?)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
 /** Filed under weapons, or said to add them, is evidence. A title that only contains the word is a weaker hint. */
-function isWeapon(m: ModRecord): number {
-  if (m.tags.some((t) => /\b(?:weapons?|guns?|firearms?|melee)\b/i.test(t))) return 1;
+function isWeapon(m: ModRecord, noun: RegExp = WEAPON): number {
   const said = `${m.summary}\n${(m.body ?? "").slice(0, 2000)}`;
-  if (/\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(WEAPON) || /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i.test(said)) return 1;
-  if (WEAPON.test(splitName(m.name))) return 0.6;
-  return WEAPON.test(m.summary) ? 0.4 : 0;
+  const guns = noun === FIREARM;
+  // A weapon category does not say the weapons are guns, so for guns the words must say so too.
+  if (m.tags.some((t) => (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t))) return 1;
+  if (guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${splitName(m.name)} ${m.summary}`)) return 1;
+  if (/\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(noun) || (guns ? /\b(?:guns?|firearms?)\s+(?:mod|pack)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i).test(said)) return 1;
+  if (noun.test(splitName(m.name))) return 0.6;
+  return noun.test(m.summary) ? 0.4 : 0;
 }
 export function searchFocus(query: string): Focus[] {
   const q = query.toLowerCase();
@@ -98,8 +103,10 @@ export function searchFocus(query: string): Focus[] {
   if (/\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q)) result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly:/\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] });
   if (/\babandoned villages?\b/.test(q)) result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] });
   // Weapons as the thing asked for ("Fusion weapons"), not as a qualifier ("weapon sounds") or something to avoid.
-  if (!result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q))
-    result.push({ label: "weapons", facet: [WEAPON], judge: isWeapon });
+  if (!result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q)) {
+    const guns = !/\bweapons?\b/.test(q);
+    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => isWeapon(m, guns ? FIREARM : WEAPON) });
+  }
   return result;
 }
 export function matchFocus(m: ModRecord, f: Focus): number {

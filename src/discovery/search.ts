@@ -5,6 +5,7 @@ import { loadConfig } from "../config.ts";
 import { store, typoReach } from "../db.ts";
 import { type GameDef } from "../games.ts";
 import { PROVIDERS, providersFor } from "../providers/index.ts";
+import { modrinthProjects } from "../providers/modrinth.ts";
 import { syncState } from "../providers/thunderstore.ts";
 import type { ErrorKind, FilterName, ModKind, ModRecord, ProviderId } from "../types.ts";
 import { ProviderError } from "../types.ts";
@@ -105,6 +106,22 @@ export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[]; l
     const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || (b.downloads ?? 0) - (a.downloads ?? 0) || a.uid.localeCompare(b.uid));
     return { mod: mod!, alsoOn: listings.map((x) => x.uid), listings };
   });
+}
+
+/**
+ * Modrinth's search names no repository, so a listing there cannot be matched to one that does. When another site's
+ * listing of the same title names the mod's repository, read those Modrinth projects in one request.
+ */
+async function linkRepos(pool: ModRecord[], signal?: AbortSignal): Promise<void> {
+  const linked = new Set(pool.filter((m) => m.provider !== "modrinth" && projectRepo(m) !== null).map((m) => titleId(m.name)));
+  const want = pool.filter((m) => m.provider === "modrinth" && m.sourceUrl === null && linked.has(titleId(m.name))).slice(0, 20);
+  if (!want.length) return;
+  const stop = AbortSignal.timeout(4000);
+  const full = await modrinthProjects(want.map((m) => m.id), { signal: signal ? AbortSignal.any([signal, stop]) : stop }).catch(() => []);
+  signal?.throwIfAborted();
+  const source = new Map(full.map((m) => [m.uid, m.sourceUrl]));
+  // Replace rather than change: the records may be shared with the provider's cache.
+  pool.forEach((m, i) => { const url = source.get(m.uid); if (url) pool[i] = { ...m, sourceUrl: url }; });
 }
 
 /** Groups that point at one project repository under one title are one project, unless a provider then appears twice. */
@@ -332,6 +349,13 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const named = (m: ModRecord): Named => asked.map((q) => matchListing(m, q)).reduce((a, b) => (b.score > a.score ? b : a));
   const credited = nameAndAuthor(o.query);
   await ask(run, queries);
+  // A kind of content is asked for. Text relevance alone can bury the mods most people mean by it, so ask once by use.
+  const kindAsked = o.mode === "exact" || requestedFilters ? undefined : searchFocus(o.query).find((f) => f.label === "guns" || f.label === "weapons");
+  if (kindAsked && run.some((p) => p.id === "modrinth")) {
+    const signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
+    await PROVIDERS.modrinth.search({ text: kindAsked.label.slice(0, -1), limit: 20, sort: "downloads", gameVersion, loader, kinds: o.kinds ?? null }, o.game, { signal })
+      .then((r) => { take(r); remember(r); }, () => undefined);
+  }
   // "Sodium by jellysquid3": no site searches both at once, so ask for the name alone and check the credit here.
   if (o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED)) await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
   /** Only what the caller passed excludes anything; a version or loader read out of the wording only affects ranking. */
@@ -394,11 +418,21 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     parsed.groups.push(...(respelled()?.groups.filter((g) => !have.has(g.name)) ?? []));
   }
   const ctx: RankContext = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
+  await linkRepos(pool, o.signal);
   const verified = new Map<string, boolean>();
   ctx.verified = verified;
   const ruledOut = (m: ModRecord): boolean => filtering && compatibility(m, required, verified.get(m.uid)).state === "incompatible";
-  const entries = dedupe(pool.filter((m) => !ruledOut(m)));
   const dropped = new Map<string, ModRecord>(pool.filter(ruledOut).map((m) => [m.uid, m]));
+  /** The listings of one project that may still be offered. */
+  const eligible = (all: ModRecord[]): ModRecord[] => {
+    const ok = all.filter((m) => !ruledOut(m));
+    // When every listing that states releases rules the target out, the bare source code is not a way around that.
+    return ok.length < all.length && ok.every((m) => (m.provider === "github" || m.provider === "gitlab") && compatibility(m, required).state === "unknown") ? [] : ok;
+  };
+  const entries = dedupe(pool).flatMap((e) => {
+    const [mod, ...listings] = eligible([e.mod, ...e.listings]);
+    return mod ? [{ mod, alsoOn: listings.map((m) => m.uid), listings }] : [];
+  });
   let unverified = 0;
   /**
    * Confirms the leading results against single releases. One that fails is removed, another listing of the same
@@ -417,7 +451,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
         let e: { mod: ModRecord; alsoOn: string[]; listings?: ModRecord[] } = r;
         if (ruledOut(r.mod)) {
           dropped.set(r.mod.uid, r.mod);
-          const [next, ...rest] = (r.listings ?? []).filter((m) => !ruledOut(m));
+          const [next, ...rest] = eligible([r.mod, ...(r.listings ?? [])]);
           if (!next) return [];
           e = { mod: next, alsoOn: rest.map((m) => m.uid), listings: rest };
         }
@@ -495,6 +529,12 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
   ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
+  // "Gun mods" expects the ones people actually play near the top. A niche request asks for the opposite.
+  const kind = o.mode !== "niche" ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : undefined;
+  if (kind) {
+    const lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
+    ranked = [...lead, ...ranked.filter((r) => !lead.includes(r))];
+  }
   return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...(excluded ? { excluded } : {}), ...(missed || unverified ? { incomplete: true } : {}) };
 }
 

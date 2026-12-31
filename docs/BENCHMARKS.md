@@ -72,3 +72,5 @@ Live on 2026-12-31. Modrinth, Thunderstore and Nexus were asked from a Linux con
 | Sodium on Modrinth, CurseForge and GitHub | three separate projects | one project (mocked test with the live field values; not yet run live) |
 
 The Fusion weapon results are still modest: the pool holds few weapon mods that claim Fusion support, and none was tested in the game.
+
+After the first independent Windows run (a5e3ba2) failed two cases, the follow-up was checked from Linux without keys: Minecraft "gun mods" leads with TaCZ Zero (it was not in the results, then 17th once the most-used Modrinth matches were fetched). The first-search Sodium join and the 1.12.2 source-code leftover are covered by mocked tests until rechecked with a CurseForge key.
