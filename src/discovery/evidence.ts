@@ -83,16 +83,23 @@ export interface Focus { label: string; facet: RegExp[]; strong?: RegExp; anchor
 const WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
 /** Somebody asking for guns does not want swords. */
 const FIREARM = /\b(?:guns?|gunplay|firearms?|rifles?|pistols?|shotguns?|smgs?|revolvers?)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
+/** Gadgets that are called guns and are not weapons. */
+const TOOL_GUN = /\b(?:portal|spawn|build(?:ing)?|grappl(?:e|ing)|glue|gravity|paint(?:ing)?|teleport(?:er|ation)?)[\s-]*guns?\b/gi;
 /** Filed under weapons, or said to add them, is evidence. A title that only contains the word is a weaker hint. */
 function isWeapon(m: ModRecord, noun: RegExp = WEAPON): number {
-  const said = `${m.summary}\n${(m.body ?? "").slice(0, 2000)}`;
+  const real = (s: string): string => s.replace(TOOL_GUN, " ");
+  const name = real(splitName(m.name)), summary = real(m.summary);
+  const said = `${summary}\n${real((m.body ?? "").slice(0, 2000))}`;
   const guns = noun === FIREARM;
   // A weapon category does not say the weapons are guns, so for guns the words must say so too.
-  if (m.tags.some((t) => (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t))) return 1;
-  if (guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${splitName(m.name)} ${m.summary}`)) return 1;
+  // Named for a gadget gun and nothing else: filing it under weapons does not make it one.
+  if (name !== splitName(m.name) && !noun.test(name)) return noun.test(summary.replace(/\bguns?\b/gi, " ")) ? 0.6 : 0.4;
+  // A category shared with tools ("Armor, Tools, and Weapons") does not say which of them this is.
+  if (m.tags.some((t) => !/\btools?\b/i.test(t) && (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t))) return 1;
+  if (guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${name} ${summary}`)) return 1;
   if (/\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(noun) || (guns ? /\b(?:guns?|firearms?)\s+(?:mod|pack)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i).test(said)) return 1;
-  if (noun.test(splitName(m.name))) return 0.6;
-  return noun.test(m.summary) ? 0.4 : 0;
+  if (noun.test(name)) return 0.6;
+  return noun.test(summary) ? 0.4 : 0;
 }
 export function searchFocus(query: string): Focus[] {
   const q = query.toLowerCase();
@@ -105,7 +112,13 @@ export function searchFocus(query: string): Focus[] {
   // Weapons as the thing asked for ("Fusion weapons"), not as a qualifier ("weapon sounds") or something to avoid.
   if (!result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q)) {
     const guns = !/\bweapons?\b/.test(q);
-    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => isWeapon(m, guns ? FIREARM : WEAPON) });
+    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => {
+      const fit = isWeapon(m, guns ? FIREARM : WEAPON);
+      // An armed character, or something that holds or carries weapons, is related to them without being one.
+      if (!/\bnpcs?\b/.test(q) && (m.tags.some((t) => /\bnpcs?\b/i.test(t)) || /\barmed\b[^.!?]{0,30}\bnpcs?\b/i.test(m.summary))) return Math.min(fit, 0.4);
+      if (!/\b(?:sling|holster|attachment)/.test(q) && /\b(?:slings?|holsters?|attachments?)\b/i.test(splitName(m.name))) return Math.min(fit, 0.6);
+      return fit;
+    } });
   }
   return result;
 }

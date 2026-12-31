@@ -40695,17 +40695,20 @@ function asksFusionSupport(query) {
   let w = words(nameAndAuthor(query)?.name ?? query);
   return w.includes("fusion") && w.some((x2) => x2 !== "fusion" && x2 !== "download" && x2 !== "latest" && !FUSION_FILLER.has(x2));
 }
-var WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i, FIREARM = /\b(?:guns?|gunplay|firearms?|rifles?|pistols?|shotguns?|smgs?|revolvers?)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
+var WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i, FIREARM = /\b(?:guns?|gunplay|firearms?|rifles?|pistols?|shotguns?|smgs?|revolvers?)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i, TOOL_GUN = /\b(?:portal|spawn|build(?:ing)?|grappl(?:e|ing)|glue|gravity|paint(?:ing)?|teleport(?:er|ation)?)[\s-]*guns?\b/gi;
 function isWeapon(m, noun = WEAPON) {
-  let said = `${m.summary}
-${(m.body ?? "").slice(0, 2e3)}`, guns = noun === FIREARM;
-  return m.tags.some((t) => (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t)) || guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${splitName(m.name)} ${m.summary}`) || /\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(noun) || (guns ? /\b(?:guns?|firearms?)\s+(?:mod|pack)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i).test(said) ? 1 : noun.test(splitName(m.name)) ? 0.6 : noun.test(m.summary) ? 0.4 : 0;
+  let real = (s) => s.replace(TOOL_GUN, " "), name = real(splitName(m.name)), summary = real(m.summary), said = `${summary}
+${real((m.body ?? "").slice(0, 2e3))}`, guns = noun === FIREARM;
+  return name !== splitName(m.name) && !noun.test(name) ? noun.test(summary.replace(/\bguns?\b/gi, " ")) ? 0.6 : 0.4 : m.tags.some((t) => !/\btools?\b/i.test(t) && (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t)) || guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${name} ${summary}`) || /\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(noun) || (guns ? /\b(?:guns?|firearms?)\s+(?:mod|pack)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i).test(said) ? 1 : noun.test(name) ? 0.6 : noun.test(summary) ? 0.4 : 0;
 }
 function searchFocus(query) {
   let q = query.toLowerCase(), result = [];
   if (/flash[- ]?lights?|handheld torch/.test(q) && result.push({ label: "flashlight", facet: [/\b(?:flash[- ]?lights?|handheld torches|handheld torch|tactical light|weapon light|headlamps?)\b/i] }), /\b(forest|woodland|woods)\b/.test(q) && /\b(dark|pitch[- ]black|blackout|unlit)\b/.test(q) && result.push({ label: "dark forest setting", anchor: /\b(forests?|woodlands?|woods)\b/i, facet: [/\b(forests?|woodlands?|woods)\b/i, /\b(dark(?:ness)?|pitch[- ]black|blackout|unlit|unilluminated)\b/i], strong: /\b(pitch[- ]black|unlit|no ambient light|complete darkness)\b/i }), /\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q) && result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] }), /\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q) && result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly: /\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] }), /\babandoned villages?\b/.test(q) && result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] }), !result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q)) {
     let guns = !/\bweapons?\b/.test(q);
-    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => isWeapon(m, guns ? FIREARM : WEAPON) });
+    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => {
+      let fit = isWeapon(m, guns ? FIREARM : WEAPON);
+      return !/\bnpcs?\b/.test(q) && (m.tags.some((t) => /\bnpcs?\b/i.test(t)) || /\barmed\b[^.!?]{0,30}\bnpcs?\b/i.test(m.summary)) ? Math.min(fit, 0.4) : !/\b(?:sling|holster|attachment)/.test(q) && /\b(?:slings?|holsters?|attachments?)\b/i.test(splitName(m.name)) ? Math.min(fit, 0.6) : fit;
+    } });
   }
   return result;
 }
@@ -41231,8 +41234,8 @@ async function searchMods(o) {
     }
     return unverified && notes.push(`${unverified} release check(s) failed just now; those show compatibility as unconfirmed.`), list6;
   }, exclusions = (relevant) => {
-    let out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x2) => x2.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0));
-    return out.length && notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required2)}, including ${out.slice(0, 3).map((x2) => `${x2.m.name} (${x2.m.uid})`).join(", ")}.`), out.length;
+    let out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x2) => x2.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0)), named3 = dedupe(out.map((x2) => x2.m)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
+    return out.length && notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required2)}, including ${named3.join(", ")}.`), out.length;
   };
   if (o.mode === "exact") {
     let used = (m) => m.downloads ?? m.likes ?? 0, titles = pool.map((m) => m.name), byName = ({ mod, alsoOn, listings }) => {
@@ -41275,10 +41278,10 @@ async function searchMods(o) {
       r.score.total = Math.round((r.score.total * 0.75 + sem[i2] * 25) * 10) / 10;
     }), ranked.sort((a, b) => b.score.total - a.score.total)) : notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
-  let kind = o.mode !== "niche" ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : void 0;
+  ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60), ctx.focus?.some((f) => f.label === "guns" || f.label === "weapons") || (ranked = cover(ranked, parsed));
+  let kind = o.mode !== "niche" && !asksFusionSupport(parsed.text) ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : void 0;
   if (kind) {
-    let lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
+    let lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1 && !/add-?on/i.test(r.mod.name)).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
     ranked = [...lead, ...ranked.filter((r) => !lead.includes(r))];
   }
   return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...excluded ? { excluded } : {}, ...missed || unverified ? { incomplete: !0 } : {} };

@@ -93,7 +93,8 @@ test("asked for weapons, a mention of a gun or of aiming is not a weapon", () =>
   assert.equal(matchFocus(b("Huntsman", "Spider go yeet. Fusion compatible."), f!), 0);
   assert.equal(matchFocus(b("BetterFlatPlayer", "Play on a monitor: aim down sights, weapon wheel, holsters and Fusion support.", ["Code Mods"]), f!), 0);
   assert.equal(matchFocus(b("Gun_SFX", "Adds Gun SFX into the game.", ["Audio"]), f!), 0);
-  assert.equal(matchFocus(b("BuildGun", "Respawn prop builds with the Spawn Gun.", ["Utility"]), f!), 0.6);
+  assert.equal(matchFocus(b("BuildGun", "Respawn prop builds with the Spawn Gun.", ["Utility"]), f!), 0.4);
+  assert.equal(matchFocus(b("Rick_Portal_Gun", "Three portal guns. Walk through them.", ["Custom Weapons"]), f!), 0.4);
   assert.equal(matchFocus(b("MP5K", "An MP5K.", ["Custom Weapons"]), f!), 1);
   assert.equal(matchFocus(b("Godzilla", "Adds three new rifles and a sword."), f!), 1);
   assert.equal(matchFocus(b("TaCZ", "A gun mod with animations."), f!), 1);
@@ -131,4 +132,13 @@ test("guns are not swords", () => {
   assert.equal(f!.label, "guns");
   assert.equal(matchFocus(m("Medieval Weaponry", "Adds swords and spears."), f!), 0);
   assert.equal(matchFocus(m("Zero", "A complete remaster of the gun mod."), f!), 1);
+});
+
+test("a portal gun, an armed character and a sling are not the weapons asked for", () => {
+  const b = (name: string, summary: string, tags: string[] = []): ModRecord => mc("modrinth", name, name, { summary, tags, body: null });
+  const [guns] = searchFocus("gun mods"), [weapons] = searchFocus("Fusion-compatible weapons");
+  assert.ok(matchFocus(b("Portal Gun", "This mod adds the Portal Gun to Minecraft!", ["Armor, Tools, and Weapons"]), guns!) < 0.6);
+  assert.ok(matchFocus(b("Gun Ford", "An armed NPC.", ["NPC"]), weapons!) <= 0.4);
+  assert.equal(matchFocus(b("WeaponSling", "Adds a sling to weapons.", ["Custom Weapons"]), weapons!), 0.6);
+  assert.equal(matchFocus(b("Zero", "A remaster of the gun mod."), guns!), 1);
 });

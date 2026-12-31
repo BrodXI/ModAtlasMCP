@@ -19,6 +19,7 @@
 
 ## Discovery
 - Description search is keyword-bound and can return nothing or loosely related results. When no listing covers every named subject, partial matches are labelled.
+- What counts as a weapon is read from categories and wording: add-ons, NPCs, accessories and gadget "guns" (portal, spawn, grappling) are recognised only when the listing uses those words.
 - A request ending in "weapons" or "guns" is judged by how a listing is filed and what it says it adds. A weapon mod that does neither and names no weapon is left out.
 - Listings are joined across sites by a shared repository only when the repository is named like the mod. A reupload that declares the original's repository and title is joined too, shown as "linked source".
 - Replacements for a mod described only by a goal (performance, immersion) must share a word about how it works. This is still a word rule, not proof that one does the other's job.

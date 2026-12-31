@@ -1,4 +1,4 @@
-import { identityKey, matchFocus, projectRepo, searchFocus, sourceKey, titleId } from "./evidence.ts";
+import { asksFusionSupport, identityKey, matchFocus, projectRepo, searchFocus, sourceKey, titleId } from "./evidence.ts";
 import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, translated, type Named } from "./names.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
@@ -465,7 +465,9 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   /** Says what was left out, so that "not shown" is never read as "does not exist". */
   const exclusions = (relevant: (m: ModRecord) => number): number => {
     const out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0));
-    if (out.length) notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required)}, including ${out.slice(0, 3).map((x) => `${x.m.name} (${x.m.uid})`).join(", ")}.`);
+    // Name each project once, with every listing of it, so none seems to have been overlooked.
+    const named3 = dedupe(out.map((x) => x.m)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
+    if (out.length) notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required)}, including ${named3.join(", ")}.`);
     return out.length;
   };
   if (o.mode === "exact") {
@@ -528,11 +530,14 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     if (sem) { semanticPool.forEach((r, i) => { r.score.total = Math.round((r.score.total * 0.75 + sem[i]! * 25) * 10) / 10; }); ranked.sort((a, b) => b.score.total - a.score.total); }
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
+  ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60);
+  // "Fusion weapons" names one thing, so its two words are not themes that each deserve places near the top.
+  if (!ctx.focus?.some((f) => f.label === "guns" || f.label === "weapons")) ranked = cover(ranked, parsed);
   // "Gun mods" expects the ones people actually play near the top. A niche request asks for the opposite.
-  const kind = o.mode !== "niche" ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : undefined;
+  // A compatibility the request names comes first, so popularity is not moved ahead of it.
+  const kind = o.mode !== "niche" && !asksFusionSupport(parsed.text) ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : undefined;
   if (kind) {
-    const lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
+    const lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1 && !/add-?on/i.test(r.mod.name)).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
     ranked = [...lead, ...ranked.filter((r) => !lead.includes(r))];
   }
   return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...(excluded ? { excluded } : {}), ...(missed || unverified ? { incomplete: true } : {}) };
