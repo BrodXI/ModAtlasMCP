@@ -17,6 +17,11 @@ export function sourceKey(raw: string | null): string | null {
     return u.hostname + path.toLowerCase();
   } catch { return null; }
 }
+/** The declared repository, when its name is the mod's title. A repository holding several mods identifies none of them. */
+export function projectRepo(m: Pick<ModRecord, "name" | "sourceUrl">): string | null {
+  const key = sourceKey(m.sourceUrl);
+  return key && titleId(key.slice(key.lastIndexOf("/") + 1)) === titleId(m.name) ? key : null;
+}
 export function identityKey(m: ModRecord): string | null {
   const author = authorId(m.author), title = titleId(m.name);
   return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
@@ -27,6 +32,9 @@ export function identityEvidence(a: ModRecord, b: ModRecord): { same: string; st
   if (a.uid === b.uid) return { same: "identical provider project ID", strong: true, author };
   // A distinct native project ID can be a fork, port, or reupload. Preserve it.
   if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name)) return null;
+  // Sites spell one author differently and a repository is owned by an organisation, so the project's own
+  // repository, declared by both and named like the mod, identifies it without the names agreeing.
+  if (!author && projectRepo(a) !== null && projectRepo(a) === projectRepo(b)) return { same: "same title and source repository; the credited names differ", strong: true, author };
   if (!author) return null;
   // Most sites publish no repository, so a missing one is not evidence against; two different ones are.
   const x = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
@@ -69,7 +77,30 @@ export function asksFusionSupport(query: string): boolean {
   return w.includes("fusion") && w.some((x) => x !== "fusion" && x !== "download" && x !== "latest" && !FUSION_FILLER.has(x));
 }
 
-export interface Focus { label: string; facet: RegExp[]; strong?: RegExp; anchor?: RegExp; sourceOnly?: RegExp; }
+export interface Focus { label: string; facet: RegExp[]; strong?: RegExp; anchor?: RegExp; sourceOnly?: RegExp; /** Replaces the text test where how a provider files the listing matters. */ judge?: (m: ModRecord) => number; }
+
+/** A weapon named as such; in "gun sounds" or "weapon skins" the thing added is something else. */
+const WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
+/** Somebody asking for guns does not want swords. */
+const FIREARM = /\b(?:guns?|gunplay|firearms?|rifles?|pistols?|shotguns?|smgs?|revolvers?)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i;
+/** Gadgets that are called guns and are not weapons. */
+const TOOL_GUN = /\b(?:portal|spawn|build(?:ing)?|grappl(?:e|ing)|glue|gravity|paint(?:ing)?|teleport(?:er|ation)?)[\s-]*guns?\b/gi;
+/** Filed under weapons, or said to add them, is evidence. A title that only contains the word is a weaker hint. */
+function isWeapon(m: ModRecord, noun: RegExp = WEAPON): number {
+  const real = (s: string): string => s.replace(TOOL_GUN, " ");
+  const name = real(splitName(m.name)), summary = real(m.summary);
+  const said = `${summary}\n${real((m.body ?? "").slice(0, 2000))}`;
+  const guns = noun === FIREARM;
+  // A weapon category does not say the weapons are guns, so for guns the words must say so too.
+  // Named for a gadget gun and nothing else: filing it under weapons does not make it one.
+  if (name !== splitName(m.name) && !noun.test(name)) return noun.test(summary.replace(/\bguns?\b/gi, " ")) ? 0.6 : 0.4;
+  // A category shared with tools ("Armor, Tools, and Weapons") does not say which of them this is.
+  if (m.tags.some((t) => !/\btools?\b/i.test(t) && (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t))) return 1;
+  if (guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${name} ${summary}`)) return 1;
+  if (/\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(noun) || (guns ? /\b(?:guns?|firearms?)\s+(?:mod|pack)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i).test(said)) return 1;
+  if (noun.test(name)) return 0.6;
+  return noun.test(summary) ? 0.4 : 0;
+}
 export function searchFocus(query: string): Focus[] {
   const q = query.toLowerCase();
   const result: Focus[] = [];
@@ -78,9 +109,21 @@ export function searchFocus(query: string): Focus[] {
   if (/\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q)) result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] });
   if (/\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q)) result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly:/\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] });
   if (/\babandoned villages?\b/.test(q)) result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] });
+  // Weapons as the thing asked for ("Fusion weapons"), not as a qualifier ("weapon sounds") or something to avoid.
+  if (!result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q)) {
+    const guns = !/\bweapons?\b/.test(q);
+    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => {
+      const fit = isWeapon(m, guns ? FIREARM : WEAPON);
+      // An armed character, or something that holds or carries weapons, is related to them without being one.
+      if (!/\bnpcs?\b/.test(q) && (m.tags.some((t) => /\bnpcs?\b/i.test(t)) || /\barmed\b[^.!?]{0,30}\bnpcs?\b/i.test(m.summary))) return Math.min(fit, 0.4);
+      if (!/\b(?:sling|holster|attachment)/.test(q) && /\b(?:slings?|holsters?|attachments?)\b/i.test(splitName(m.name))) return Math.min(fit, 0.6);
+      return fit;
+    } });
+  }
   return result;
 }
 export function matchFocus(m: ModRecord, f: Focus): number {
+  if (f.judge) return f.judge(m);
   const text = [m.name, m.summary, m.tags.join(" "), (m.body ?? "").slice(0, 10000)].join(" ");
   if (f.anchor && !f.anchor.test(text)) return 0;
   const matches = f.facet.filter((re) => re.test(text)).length;

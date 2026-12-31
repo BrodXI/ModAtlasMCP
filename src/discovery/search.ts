@@ -1,10 +1,11 @@
-import { identityKey, matchFocus, searchFocus, sourceKey } from "./evidence.ts";
-import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, type Named } from "./names.ts";
+import { asksFusionSupport, identityKey, matchFocus, projectRepo, searchFocus, sourceKey, titleId } from "./evidence.ts";
+import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, translated, type Named } from "./names.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
 import { store, typoReach } from "../db.ts";
 import { type GameDef } from "../games.ts";
 import { PROVIDERS, providersFor } from "../providers/index.ts";
+import { modrinthProjects } from "../providers/modrinth.ts";
 import { syncState } from "../providers/thunderstore.ts";
 import type { ErrorKind, FilterName, ModKind, ModRecord, ProviderId } from "../types.ts";
 import { ProviderError } from "../types.ts";
@@ -101,10 +102,44 @@ export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[]; l
     else unique.push(group);
   }
   const info = (x: ModRecord): number => (x.deprecated ? -5 : 0) + (x.gameVersions.length ? 2 : 0) + (x.body ? 1 : 0) + (x.provider === "github" || x.provider === "gitlab" ? -2 : 0);
-  return unique.map((group) => {
-    const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || a.uid.localeCompare(b.uid));
+  return joinByRepo(unique).map((group) => {
+    const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || (b.downloads ?? 0) - (a.downloads ?? 0) || a.uid.localeCompare(b.uid));
     return { mod: mod!, alsoOn: listings.map((x) => x.uid), listings };
   });
+}
+
+/**
+ * Modrinth's search names no repository, so a listing there cannot be matched to one that does. When another site's
+ * listing of the same title names the mod's repository, read those Modrinth projects in one request.
+ */
+async function linkRepos(pool: ModRecord[], signal?: AbortSignal): Promise<void> {
+  const linked = new Set(pool.filter((m) => m.provider !== "modrinth" && projectRepo(m) !== null).map((m) => titleId(m.name)));
+  const want = pool.filter((m) => m.provider === "modrinth" && m.sourceUrl === null && linked.has(titleId(m.name))).slice(0, 20);
+  if (!want.length) return;
+  const stop = AbortSignal.timeout(4000);
+  const full = await modrinthProjects(want.map((m) => m.id), { signal: signal ? AbortSignal.any([signal, stop]) : stop }).catch(() => []);
+  signal?.throwIfAborted();
+  const source = new Map(full.map((m) => [m.uid, m.sourceUrl]));
+  // Replace rather than change: the records may be shared with the provider's cache.
+  pool.forEach((m, i) => { const url = source.get(m.uid); if (url) pool[i] = { ...m, sourceUrl: url }; });
+}
+
+/** Groups that point at one project repository under one title are one project, unless a provider then appears twice. */
+function joinByRepo(groups: ModRecord[][]): ModRecord[][] {
+  const shared = new Map<string, ModRecord[][]>();
+  const out: ModRecord[][] = [];
+  for (const group of groups) {
+    const m = group.find((x) => projectRepo(x) !== null);
+    if (!m?.game) { out.push(group); continue; }
+    const key = JSON.stringify([m.game, titleId(m.name), projectRepo(m)]);
+    const same = shared.get(key);
+    if (same) same.push(group); else shared.set(key, [group]);
+  }
+  for (const same of shared.values()) {
+    const all = same.flat();
+    if (new Set(all.map((m) => m.provider)).size === all.length) out.push(all); else out.push(...same);
+  }
+  return out;
 }
 
 /** Forge, fabric and quilt are also things people build and craft, so they need wording that means the loader. */
@@ -314,6 +349,13 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const named = (m: ModRecord): Named => asked.map((q) => matchListing(m, q)).reduce((a, b) => (b.score > a.score ? b : a));
   const credited = nameAndAuthor(o.query);
   await ask(run, queries);
+  // A kind of content is asked for. Text relevance alone can bury the mods most people mean by it, so ask once by use.
+  const kindAsked = o.mode === "exact" || requestedFilters ? undefined : searchFocus(o.query).find((f) => f.label === "guns" || f.label === "weapons");
+  if (kindAsked && run.some((p) => p.id === "modrinth")) {
+    const signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
+    await PROVIDERS.modrinth.search({ text: kindAsked.label.slice(0, -1), limit: 20, sort: "downloads", gameVersion, loader, kinds: o.kinds ?? null }, o.game, { signal })
+      .then((r) => { take(r); remember(r); }, () => undefined);
+  }
   // "Sodium by jellysquid3": no site searches both at once, so ask for the name alone and check the credit here.
   if (o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED)) await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
   /** Only what the caller passed excludes anything; a version or loader read out of the wording only affects ranking. */
@@ -376,11 +418,21 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     parsed.groups.push(...(respelled()?.groups.filter((g) => !have.has(g.name)) ?? []));
   }
   const ctx: RankContext = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
+  await linkRepos(pool, o.signal);
   const verified = new Map<string, boolean>();
   ctx.verified = verified;
   const ruledOut = (m: ModRecord): boolean => filtering && compatibility(m, required, verified.get(m.uid)).state === "incompatible";
-  const entries = dedupe(pool.filter((m) => !ruledOut(m)));
   const dropped = new Map<string, ModRecord>(pool.filter(ruledOut).map((m) => [m.uid, m]));
+  /** The listings of one project that may still be offered. */
+  const eligible = (all: ModRecord[]): ModRecord[] => {
+    const ok = all.filter((m) => !ruledOut(m));
+    // When every listing that states releases rules the target out, the bare source code is not a way around that.
+    return ok.length < all.length && ok.every((m) => (m.provider === "github" || m.provider === "gitlab") && compatibility(m, required).state === "unknown") ? [] : ok;
+  };
+  const entries = dedupe(pool).flatMap((e) => {
+    const [mod, ...listings] = eligible([e.mod, ...e.listings]);
+    return mod ? [{ mod, alsoOn: listings.map((m) => m.uid), listings }] : [];
+  });
   let unverified = 0;
   /**
    * Confirms the leading results against single releases. One that fails is removed, another listing of the same
@@ -399,7 +451,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
         let e: { mod: ModRecord; alsoOn: string[]; listings?: ModRecord[] } = r;
         if (ruledOut(r.mod)) {
           dropped.set(r.mod.uid, r.mod);
-          const [next, ...rest] = (r.listings ?? []).filter((m) => !ruledOut(m));
+          const [next, ...rest] = eligible([r.mod, ...(r.listings ?? [])]);
           if (!next) return [];
           e = { mod: next, alsoOn: rest.map((m) => m.uid), listings: rest };
         }
@@ -413,7 +465,12 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   /** Says what was left out, so that "not shown" is never read as "does not exist". */
   const exclusions = (relevant: (m: ModRecord) => number): number => {
     const out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0));
-    if (out.length) notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required)}, including ${out.slice(0, 3).map((x) => `${x.m.name} (${x.m.uid})`).join(", ")}.`);
+    // Name each project once, with every listing of it, so none seems to have been overlooked.
+    // Grouping reorders, so put the closest matches back first before naming three.
+    const place = new Map(out.map((x, i) => [x.m.uid, i]));
+    const first = (e: { mod: ModRecord; alsoOn: string[] }): number => Math.min(...[e.mod.uid, ...e.alsoOn].map((u) => place.get(u)!));
+    const named3 = dedupe(out.map((x) => x.m)).sort((a, b) => first(a) - first(b)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
+    if (out.length) notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required)}, including ${named3.join(", ")}.`);
     return out.length;
   };
   if (o.mode === "exact") {
@@ -476,7 +533,16 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     if (sem) { semanticPool.forEach((r, i) => { r.score.total = Math.round((r.score.total * 0.75 + sem[i]! * 25) * 10) / 10; }); ranked.sort((a, b) => b.score.total - a.score.total); }
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
+  ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60);
+  // "Fusion weapons" names one thing, so its two words are not themes that each deserve places near the top.
+  if (!ctx.focus?.some((f) => f.label === "guns" || f.label === "weapons")) ranked = cover(ranked, parsed);
+  // "Gun mods" expects the ones people actually play near the top. A niche request asks for the opposite.
+  // A compatibility the request names comes first, so popularity is not moved ahead of it.
+  const kind = o.mode !== "niche" && !asksFusionSupport(parsed.text) ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : undefined;
+  if (kind) {
+    const lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1 && !/add-?on/i.test(r.mod.name)).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
+    ranked = [...lead, ...ranked.filter((r) => !lead.includes(r))];
+  }
   return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...(excluded ? { excluded } : {}), ...(missed || unverified ? { incomplete: true } : {}) };
 }
 
@@ -507,6 +573,8 @@ export function successors(m: ModRecord): ModRecord[] {
   if (n.length < 4) return [];
   return store().searchName(m.name, { game: m.game, limit: 60 }).filter((x) => {
     if (!genericIndex(x) || x.uid === m.uid || x.deprecated || x.kind === "modpack" || (x.updatedAt ?? "") <= (m.updatedAt ?? "")) return false;
+    // "Translations for Sodium" and "Extras for Sodium" serve the mod; they do not carry it on.
+    if ((translated(x.name) && !translated(m.name)) || ` ${words(x.name).join(" ")} `.includes(` for ${words(m.name).join(" ")} `)) return false;
     const claims = /\b(fork|continu|reupload|re-upload|updated|fixed|fix|patched|revived|maintained|unofficial|redux|remake|successor)/i.test(`${x.name} ${x.summary}`);
     const k = normName(x.name);
     return claims && (k === n || k.includes(n) || similarity(x.name, m.name) > 0.8);

@@ -113,7 +113,7 @@ export function bestText(m: ModRecord, b: Better, s: Sources, target: string | n
   const name = one(src?.mod.name ?? m.name);
   if (b.blocked && next) o.push(`**Best result: ${one(next.name)}** \`${next.uid}\` by ${one(next.author ?? "unknown")}`, next.url, `${name} is ${b.blocked}; this looks like its continuation. Read its page before relying on it.`);
   else if (b.blocked && top) o.push(`**${name} is ${b.blocked}. Closest working replacement: ${one(top.r.mod.name)}** \`${top.r.mod.uid}\``, top.r.mod.url, "Judged by description, so check that it does what you want.");
-  else if (b.blocked) o.push(`**${name} is ${b.blocked}, and no replacement was found.** Best listing: ${where} \`${src?.mod.uid ?? m.uid}\``);
+  else if (b.blocked) o.push(`**${name} is ${b.blocked}, and no replacement was found.** ${src?.fits === false ? "Its listing, not for your version:" : "Best listing:"} ${where} \`${src?.mod.uid ?? m.uid}\``);
   else {
     o.push(`**Best result: ${name} from ${where}** \`${src?.mod.uid ?? m.uid}\``, src?.mod.url ?? m.url, `Why this listing: ${s.reason}.`);
     o.push(top ? `Consider instead: ${one(top.r.mod.name)} \`${top.r.mod.uid}\` (${top.why.join("; ")}).` : b.close.length ? "Alternatives: the closest ones by description are below. Nothing shows that any of them is clearly better." : "Alternatives: no other mod found that does the same job.");

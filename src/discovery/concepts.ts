@@ -54,6 +54,8 @@ const C: Record<string, Concept> = {
   "medical and injuries": { on: "medical|injury|injuries|wounds|sickness|disease|health", terms: "medical|injury|wound|disease|sickness|bandage|infection|first aid|medicine" },
   economy: { on: "economy|trading|shop|shops|money", terms: "economy|trading|shop|currency|market|money|merchant" },
 };
+/** The words that only name a theme, as opposed to the ways of getting there. */
+export const themeWords = (name: string): string[] => C[name]?.on.split("|").flatMap(words) ?? [];
 /** Tone the user can ask to keep out. Matching mods are penalised hard, with the reason shown. */
 export const TONES: Record<string, { on: string; terms: string }> = {
   goofy: { on: "goofy|silly|meme|memes|joke|funny|comedic|comedy|cartoonish|cartoony", terms: "meme|memes|funny|goofy|silly|joke|lol|sus|among us|amogus|anime|vine boom|fart|dance|emote|fnaf|sonic|shrek|spongebob|skibidi|minion|peter griffin|freddy|pokemon|hatsune|miku|vtuber|hololive|gamer|bruh|cute|waifu|femboy" },
@@ -154,6 +156,8 @@ export function parseRequest(query: string, game: GameDef | null, concepts: read
   const covered = new Set(groups.flatMap((x) => x.terms.map((t) => t.t)));
   const triggers = new Set(Object.values(C).flatMap((c) => list(c.on).map((o) => stemmed(o).trim())));
   const modifiers = groups.some((x) => x.name === "performance") ? performanceModifiers(rest) : new Set<string>();
+  // In "Fusion-compatible weapons" the second word says how Fusion matters, not what is wanted.
+  if (groups.some((x) => x.name === "Fusion multiplayer")) for (const w of ["compatible", "compatibility", "support", "supported", "synced"]) covered.add(stem(w));
   for (const w of new Set(words(rest).filter((x) => !isStop(x)).map((x) => x))) {
     const t = stem(w);
     if (modifiers.has(t) || vocab.has(t) || covered.has(t) || (expand && triggers.has(t)) || /^\d+$/.test(w)) continue;

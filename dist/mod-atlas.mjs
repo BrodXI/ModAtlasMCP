@@ -40571,7 +40571,7 @@ init_text();
 
 // src/discovery/names.ts
 init_text();
-var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i, ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i, LANGUAGE_TAG = /(?:[[(]|(?<=^|\s)-)(?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)(?:[\])]|-(?=\s|$))|\bRUS\b/i, translated = (title) => TRANSLATION.test(title) || LANGUAGE_TAG.test(title), BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
+var NAMED = 0.95, TRANSLATION = /\b(?:translations?|locali[sz]ation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i, ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i, LANGUAGE_TAG = /(?:[[(]|(?<=^|\s)-)(?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)(?:[\])]|-(?=\s|$))|\bRUS\b/i, translated = (title) => TRANSLATION.test(title) || LANGUAGE_TAG.test(title), BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
 function abbreviates(tag2, title, whole = !1) {
   let t = compact(tag2), w = words(title.replace(/['’]s\b/g, "")).filter((x2) => !["the", "of", "and", "a"].includes(x2));
   if (t.length < 3 || w.length < 2 || t === w[0]) return !1;
@@ -40654,6 +40654,10 @@ function sourceKey(raw) {
     return null;
   }
 }
+function projectRepo(m) {
+  let key = sourceKey(m.sourceUrl);
+  return key && titleId(key.slice(key.lastIndexOf("/") + 1)) === titleId(m.name) ? key : null;
+}
 function identityKey(m) {
   let author = authorId(m.author), title = titleId(m.name);
   return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
@@ -40662,7 +40666,9 @@ function identityEvidence(a, b) {
   if (a.game && b.game && a.game !== b.game) return null;
   let author = !!authorId(a.author) && authorId(a.author) === authorId(b.author);
   if (a.uid === b.uid) return { same: "identical provider project ID", strong: !0, author };
-  if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name) || !author) return null;
+  if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name)) return null;
+  if (!author && projectRepo(a) !== null && projectRepo(a) === projectRepo(b)) return { same: "same title and source repository; the credited names differ", strong: !0, author };
+  if (!author) return null;
   let x2 = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
   return x2 && y ? x2 === y ? { same: "same title, credited author and source repository", strong: !0, author } : null : { same: `same title and credited author (${b.author})`, strong: !0, author };
 }
@@ -40689,11 +40695,25 @@ function asksFusionSupport(query) {
   let w = words(nameAndAuthor(query)?.name ?? query);
   return w.includes("fusion") && w.some((x2) => x2 !== "fusion" && x2 !== "download" && x2 !== "latest" && !FUSION_FILLER.has(x2));
 }
+var WEAPON = /\b(?:weapons?|guns?|firearms?|rifles?|pistols?|shotguns?|smgs?|launchers?|swords?|blades?|melee|armou?ry|arsenal)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i, FIREARM = /\b(?:guns?|gunplay|firearms?|rifles?|pistols?|shotguns?|smgs?|revolvers?)\b(?![\s-]+(?:sfx|sounds?|audio|skins?|textures?|icons?|wheel|inspector|stats?)\b)/i, TOOL_GUN = /\b(?:portal|spawn|build(?:ing)?|grappl(?:e|ing)|glue|gravity|paint(?:ing)?|teleport(?:er|ation)?)[\s-]*guns?\b/gi;
+function isWeapon(m, noun = WEAPON) {
+  let real = (s) => s.replace(TOOL_GUN, " "), name = real(splitName(m.name)), summary = real(m.summary), said = `${summary}
+${real((m.body ?? "").slice(0, 2e3))}`, guns = noun === FIREARM;
+  return name !== splitName(m.name) && !noun.test(name) ? noun.test(summary.replace(/\bguns?\b/gi, " ")) ? 0.6 : 0.4 : m.tags.some((t) => !/\btools?\b/i.test(t) && (guns ? /\b(?:guns?|firearms?)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\b/i).test(t)) || guns && m.tags.some((t) => /\bweapons?\b/i.test(t)) && noun.test(`${name} ${summary}`) || /\b(?:adds?|adding|new|pack of|collection of)\b[^.!?\n]{0,60}/i.exec(said)?.[0].match(noun) || (guns ? /\b(?:guns?|firearms?)\s+(?:mod|pack)\b/i : /\b(?:weapons?|guns?|firearms?|melee)\s+(?:mod|pack)\b/i).test(said) ? 1 : noun.test(name) ? 0.6 : noun.test(summary) ? 0.4 : 0;
+}
 function searchFocus(query) {
   let q = query.toLowerCase(), result = [];
-  return /flash[- ]?lights?|handheld torch/.test(q) && result.push({ label: "flashlight", facet: [/\b(?:flash[- ]?lights?|handheld torches|handheld torch|tactical light|weapon light|headlamps?)\b/i] }), /\b(forest|woodland|woods)\b/.test(q) && /\b(dark|pitch[- ]black|blackout|unlit)\b/.test(q) && result.push({ label: "dark forest setting", anchor: /\b(forests?|woodlands?|woods)\b/i, facet: [/\b(forests?|woodlands?|woods)\b/i, /\b(dark(?:ness)?|pitch[- ]black|blackout|unlit|unilluminated)\b/i], strong: /\b(pitch[- ]black|unlit|no ambient light|complete darkness)\b/i }), /\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q) && result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] }), /\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q) && result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly: /\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] }), /\babandoned villages?\b/.test(q) && result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] }), result;
+  if (/flash[- ]?lights?|handheld torch/.test(q) && result.push({ label: "flashlight", facet: [/\b(?:flash[- ]?lights?|handheld torches|handheld torch|tactical light|weapon light|headlamps?)\b/i] }), /\b(forest|woodland|woods)\b/.test(q) && /\b(dark|pitch[- ]black|blackout|unlit)\b/.test(q) && result.push({ label: "dark forest setting", anchor: /\b(forests?|woodlands?|woods)\b/i, facet: [/\b(forests?|woodlands?|woods)\b/i, /\b(dark(?:ness)?|pitch[- ]black|blackout|unlit|unilluminated)\b/i], strong: /\b(pitch[- ]black|unlit|no ambient light|complete darkness)\b/i }), /\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q) && result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] }), /\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q) && result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly: /\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] }), /\babandoned villages?\b/.test(q) && result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] }), !result.some((f) => f.label === "weapon handling") && /\b(?:weapons?|guns?|firearms?)(?:\s+(?:mods?|packs?))?\s*$/.test(q) && !/\b(?:no|not|without)\s+(?:\w+\s+)?(?:weapons?|guns?|firearms?)/.test(q)) {
+    let guns = !/\bweapons?\b/.test(q);
+    result.push({ label: guns ? "guns" : "weapons", facet: [guns ? FIREARM : WEAPON], judge: (m) => {
+      let fit = isWeapon(m, guns ? FIREARM : WEAPON);
+      return !/\bnpcs?\b/.test(q) && (m.tags.some((t) => /\bnpcs?\b/i.test(t)) || /\barmed\b[^.!?]{0,30}\bnpcs?\b/i.test(m.summary)) ? Math.min(fit, 0.4) : !/\b(?:sling|holster|attachment)/.test(q) && /\b(?:slings?|holsters?|attachments?)\b/i.test(splitName(m.name)) ? Math.min(fit, 0.6) : fit;
+    } });
+  }
+  return result;
 }
 function matchFocus(m, f) {
+  if (f.judge) return f.judge(m);
   let text3 = [m.name, m.summary, m.tags.join(" "), (m.body ?? "").slice(0, 1e4)].join(" ");
   return f.anchor && !f.anchor.test(text3) ? 0 : f.facet.filter((re) => re.test(text3)).length / f.facet.length;
 }
@@ -40838,7 +40858,7 @@ var C = {
   animals: { on: "animal|animals|wildlife|hunting|pets", terms: "animals|wildlife|hunting|pets|wolf|bear|fur|leather|mobs" },
   "medical and injuries": { on: "medical|injury|injuries|wounds|sickness|disease|health", terms: "medical|injury|wound|disease|sickness|bandage|infection|first aid|medicine" },
   economy: { on: "economy|trading|shop|shops|money", terms: "economy|trading|shop|currency|market|money|merchant" }
-}, TONES = {
+}, themeWords = (name) => C[name]?.on.split("|").flatMap(words) ?? [], TONES = {
   goofy: { on: "goofy|silly|meme|memes|joke|funny|comedic|comedy|cartoonish|cartoony", terms: "meme|memes|funny|goofy|silly|joke|lol|sus|among us|amogus|anime|vine boom|fart|dance|emote|fnaf|sonic|shrek|spongebob|skibidi|minion|peter griffin|freddy|pokemon|hatsune|miku|vtuber|hololive|gamer|bruh|cute|waifu|femboy" }
 }, PERFORMANCE_MODIFIERS = new Set("boost booster improve improvement increase gain higher more enhance fix reduce less".split(" ").map(stem)), PERFORMANCE_WORDS = new Set("performance fps lag stutter framerate optimization optimisation".split(" ").map(stem));
 function performanceModifiers(text3) {
@@ -40891,6 +40911,7 @@ function parseRequest(query, game2, concepts = [], expand = !0) {
       groups.push({ name, source: "expanded", weight: direct ? 1 : 0.6, terms: list4(c.terms).map((t, i2) => term(t, s.includes(stemmed(t)) ? 1 : 0.85 - Math.min(i2, 8) * 0.04)) });
     }
   let covered = new Set(groups.flatMap((x2) => x2.terms.map((t) => t.t))), triggers = new Set(Object.values(C).flatMap((c) => list4(c.on).map((o) => stemmed(o).trim()))), modifiers = groups.some((x2) => x2.name === "performance") ? performanceModifiers(rest) : /* @__PURE__ */ new Set();
+  if (groups.some((x2) => x2.name === "Fusion multiplayer")) for (let w of ["compatible", "compatibility", "support", "supported", "synced"]) covered.add(stem(w));
   for (let w of new Set(words(rest).filter((x2) => !isStop(x2)).map((x2) => x2))) {
     let t = stem(w);
     modifiers.has(t) || vocab.has(t) || covered.has(t) || expand && triggers.has(t) || /^\d+$/.test(w) || groups.push({ name: w, source: "request", weight: groups.length ? 0.7 : 1, terms: [term(w, 1)] });
@@ -40959,10 +40980,38 @@ function dedupe(mods) {
       else unique3.push(group);
   }
   let info = (x2) => (x2.deprecated ? -5 : 0) + (x2.gameVersions.length ? 2 : 0) + (x2.body ? 1 : 0) + (x2.provider === "github" || x2.provider === "gitlab" ? -2 : 0);
-  return unique3.map((group) => {
-    let [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || a.uid.localeCompare(b.uid));
+  return joinByRepo(unique3).map((group) => {
+    let [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || (b.downloads ?? 0) - (a.downloads ?? 0) || a.uid.localeCompare(b.uid));
     return { mod, alsoOn: listings.map((x2) => x2.uid), listings };
   });
+}
+async function linkRepos(pool, signal) {
+  let linked = new Set(pool.filter((m) => m.provider !== "modrinth" && projectRepo(m) !== null).map((m) => titleId(m.name))), want = pool.filter((m) => m.provider === "modrinth" && m.sourceUrl === null && linked.has(titleId(m.name))).slice(0, 20);
+  if (!want.length) return;
+  let stop = AbortSignal.timeout(4e3), full = await modrinthProjects(want.map((m) => m.id), { signal: signal ? AbortSignal.any([signal, stop]) : stop }).catch(() => []);
+  signal?.throwIfAborted();
+  let source = new Map(full.map((m) => [m.uid, m.sourceUrl]));
+  pool.forEach((m, i2) => {
+    let url3 = source.get(m.uid);
+    url3 && (pool[i2] = { ...m, sourceUrl: url3 });
+  });
+}
+function joinByRepo(groups) {
+  let shared2 = /* @__PURE__ */ new Map(), out = [];
+  for (let group of groups) {
+    let m = group.find((x2) => projectRepo(x2) !== null);
+    if (!m?.game) {
+      out.push(group);
+      continue;
+    }
+    let key = JSON.stringify([m.game, titleId(m.name), projectRepo(m)]), same3 = shared2.get(key);
+    same3 ? same3.push(group) : shared2.set(key, [group]);
+  }
+  for (let same3 of shared2.values()) {
+    let all = same3.flat();
+    new Set(all.map((m) => m.provider)).size === all.length ? out.push(all) : out.push(...same3);
+  }
+  return out;
 }
 function loaderInText(q) {
   let m = /\b(neoforge)\b|\b(fabric|quilt|forge)\s+(?:v?\d+\.\d|mods\b|modpacks?\b|(?:mod\s*)?loader\b)|\b\d+\.\d+(?:\.\d+)?\s+(fabric|quilt|forge)\b|\b(?:for|on)\s+(fabric|quilt|forge)\s*(?:$|[,.;)])/i.exec(q);
@@ -41113,7 +41162,16 @@ async function searchMods(o) {
       ...e ? { note: stop.aborted ? `stopped at the ${deadline / 1e3}s limit` : e.message } : warnings.size ? { note: [...warnings].join("; ").slice(0, 400) } : {}
     }), o.onProgress?.(`${p.label}: ${hits} candidates`);
   })), asked = uniq([o.query.trim(), o.query.replace(/\b(?:the|mod)\b/gi, " ").replace(/\s+/g, " ").trim()]).filter(Boolean), named = (m) => asked.map((q) => matchListing(m, q)).reduce((a, b) => b.score > a.score ? b : a), credited = nameAndAuthor(o.query);
-  await ask(run3, queries), o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
+  await ask(run3, queries);
+  let kindAsked = o.mode === "exact" || requestedFilters ? void 0 : searchFocus(o.query).find((f) => f.label === "guns" || f.label === "weapons");
+  if (kindAsked && run3.some((p) => p.id === "modrinth")) {
+    let signal = o.signal ? AbortSignal.any([AbortSignal.timeout(deadline), o.signal]) : AbortSignal.timeout(deadline);
+    await PROVIDERS.modrinth.search({ text: kindAsked.label.slice(0, -1), limit: 20, sort: "downloads", gameVersion, loader, kinds: o.kinds ?? null }, o.game, { signal }).then((r) => {
+      take(r), remember3(r);
+    }, () => {
+    });
+  }
+  o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
   let required2 = { gameVersion: o.gameVersion ?? null, loader: o.loader ?? null }, filtering = !!(required2.gameVersion || required2.loader);
   if (o.mode === "exact" && filtering && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => p.fits && !reports.some((r) => r.provider === p.id && r.status === "failed")), [parsed.text], !0), o.mode === "exact" && ![...found.values()].some((m) => named(m).score >= 0.8) && !db2.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run3.some((p) => p.id === m.provider) && named(m).score >= 0.8)) {
     let ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length), guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
@@ -41146,9 +41204,17 @@ async function searchMods(o) {
     let have = new Set(parsed.groups.map((g2) => g2.name));
     parsed.groups.push(...respelled()?.groups.filter((g2) => !have.has(g2.name)) ?? []);
   }
-  let ctx = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...cfg.weights, ...o.weights }, idf: poolIdf(pool, parsed) }, verified = /* @__PURE__ */ new Map();
+  let ctx = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...cfg.weights, ...o.weights }, idf: poolIdf(pool, parsed) };
+  await linkRepos(pool, o.signal);
+  let verified = /* @__PURE__ */ new Map();
   ctx.verified = verified;
-  let ruledOut = (m) => filtering && compatibility(m, required2, verified.get(m.uid)).state === "incompatible", entries = dedupe(pool.filter((m) => !ruledOut(m))), dropped = new Map(pool.filter(ruledOut).map((m) => [m.uid, m])), unverified = 0, confirm = async (list6, score) => {
+  let ruledOut = (m) => filtering && compatibility(m, required2, verified.get(m.uid)).state === "incompatible", dropped = new Map(pool.filter(ruledOut).map((m) => [m.uid, m])), eligible = (all) => {
+    let ok3 = all.filter((m) => !ruledOut(m));
+    return ok3.length < all.length && ok3.every((m) => (m.provider === "github" || m.provider === "gitlab") && compatibility(m, required2).state === "unknown") ? [] : ok3;
+  }, entries = dedupe(pool).flatMap((e) => {
+    let [mod, ...listings] = eligible([e.mod, ...e.listings]);
+    return mod ? [{ mod, alsoOn: listings.map((m) => m.uid), listings }] : [];
+  }), unverified = 0, confirm = async (list6, score) => {
     let top = o.verify ?? 20, want = { gameVersion, loader };
     for (let round = 0; round < 3 && top > 0; round++) {
       let lead = list6.slice(0, top).map((r) => r.mod), before = verified.size;
@@ -41158,7 +41224,7 @@ async function searchMods(o) {
         let e = r;
         if (ruledOut(r.mod)) {
           dropped.set(r.mod.uid, r.mod);
-          let [next2, ...rest] = (r.listings ?? []).filter((m) => !ruledOut(m));
+          let [next2, ...rest] = eligible([r.mod, ...r.listings ?? []]);
           if (!next2) return [];
           e = { mod: next2, alsoOn: rest.map((m) => m.uid), listings: rest };
         }
@@ -41168,8 +41234,8 @@ async function searchMods(o) {
     }
     return unverified && notes.push(`${unverified} release check(s) failed just now; those show compatibility as unconfirmed.`), list6;
   }, exclusions = (relevant) => {
-    let out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x2) => x2.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0));
-    return out.length && notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required2)}, including ${out.slice(0, 3).map((x2) => `${x2.m.name} (${x2.m.uid})`).join(", ")}.`), out.length;
+    let out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x2) => x2.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0)), place = new Map(out.map((x2, i2) => [x2.m.uid, i2])), first = (e) => Math.min(...[e.mod.uid, ...e.alsoOn].map((u) => place.get(u))), named3 = dedupe(out.map((x2) => x2.m)).sort((a, b) => first(a) - first(b)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
+    return out.length && notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required2)}, including ${named3.join(", ")}.`), out.length;
   };
   if (o.mode === "exact") {
     let used = (m) => m.downloads ?? m.likes ?? 0, titles = pool.map((m) => m.name), byName = ({ mod, alsoOn, listings }) => {
@@ -41212,7 +41278,13 @@ async function searchMods(o) {
       r.score.total = Math.round((r.score.total * 0.75 + sem[i2] * 25) * 10) / 10;
     }), ranked.sort((a, b) => b.score.total - a.score.total)) : notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  return ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...excluded ? { excluded } : {}, ...missed || unverified ? { incomplete: !0 } : {} };
+  ranked = diversify(ranked, o.mode === "niche" ? 28 : 16, 60), ctx.focus?.some((f) => f.label === "guns" || f.label === "weapons") || (ranked = cover(ranked, parsed));
+  let kind = o.mode !== "niche" && !asksFusionSupport(parsed.text) ? ctx.focus?.find((f) => f.label === "guns" || f.label === "weapons") : void 0;
+  if (kind) {
+    let lead = ranked.filter((r) => matchFocus(r.mod, kind) === 1 && !/add-?on/i.test(r.mod.name)).sort((a, b) => (b.mod.downloads ?? 0) - (a.mod.downloads ?? 0)).slice(0, 2);
+    ranked = [...lead, ...ranked.filter((r) => !lead.includes(r))];
+  }
+  return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...excluded ? { excluded } : {}, ...missed || unverified ? { incomplete: !0 } : {} };
 }
 var BROAD = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), ESTABLISHED = /* @__PURE__ */ new Set(["performance", "quality of life"]);
 function cover(ranked, parsed) {
@@ -41230,7 +41302,7 @@ function cover(ranked, parsed) {
 function successors(m) {
   let n = normName(m.name);
   return n.length < 4 ? [] : store().searchName(m.name, { game: m.game, limit: 60 }).filter((x2) => {
-    if (!genericIndex(x2) || x2.uid === m.uid || x2.deprecated || x2.kind === "modpack" || (x2.updatedAt ?? "") <= (m.updatedAt ?? "")) return !1;
+    if (!genericIndex(x2) || x2.uid === m.uid || x2.deprecated || x2.kind === "modpack" || (x2.updatedAt ?? "") <= (m.updatedAt ?? "") || translated(x2.name) && !translated(m.name) || ` ${words(x2.name).join(" ")} `.includes(` for ${words(m.name).join(" ")} `)) return !1;
     let claims = /\b(fork|continu|reupload|re-upload|updated|fixed|fix|patched|revived|maintained|unofficial|redux|remake|successor)/i.test(`${x2.name} ${x2.summary}`), k = normName(x2.name);
     return claims && (k === n || k.includes(n) || similarity(x2.name, m.name) > 0.8);
   }).slice(0, 5);
@@ -41277,7 +41349,7 @@ async function compareSources(m, o) {
     for (let u of q.alsoOn) /^(curseforge|modio):/.test(u) || add(store().getMod(u));
   }
   for (let x2 of store().sameName(m.name, m.game)) x2.provider !== "curseforge" && x2.provider !== "modio" && add(x2);
-  let full = await enrich([...pool.values()].slice(0, 16), o.signal, 1e4), me = full.find((x2) => x2.uid === m.uid), kin = [{ mod: me, same: "the listing you asked about", strong: !0 }], left = full.filter((x2) => x2.uid !== m.uid);
+  let full = await enrich([...pool.values()].slice(0, 16), o.signal, 1e4), read4 = full.find((x2) => x2.uid === m.uid), me = read4.author ? read4 : { ...read4, author: r.results.flatMap((q) => [q.mod, ...q.listings ?? []]).find((x2) => x2.uid === m.uid)?.author ?? null }, kin = [{ mod: me, same: "the listing you asked about", strong: !0 }], left = full.filter((x2) => x2.uid !== m.uid);
   for (let grew = !0; grew; ) {
     grew = !1;
     for (let x2 of left) {
@@ -41295,7 +41367,7 @@ async function compareSources(m, o) {
     } catch (e) {
       o.signal?.throwIfAborted(), problem = e.message;
     }
-    let ld = o.game.key === "minecraft" ? o.loader ?? null : null, states = (v) => releaseState(v, { gameVersion: o.gameVersion ?? null, loader: ld }), stable = (v) => v.channel === "release" || v.channel === "unknown", version2 = vs.find((v) => states(v) === !0 && stable(v)) ?? vs.find((v) => states(v) === !0) ?? vs.find((v) => states(v) === null) ?? vs[0] ?? null, file3 = version2?.files.find((f) => f.primary) ?? version2?.files[0], kindred = identityEvidence(first, mod), status = attributionSignal(mod) === "unofficial" ? "self-described unofficial" : mod.uid === first.uid ? repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin" : kindred?.author || REPO.has(mod.provider) && strong ? "same author" : "other uploader";
+    let ld = o.game.key === "minecraft" ? o.loader ?? null : null, states = (v) => releaseState(v, { gameVersion: o.gameVersion ?? null, loader: ld }), stable = (v) => v.channel === "release" || v.channel === "unknown", version2 = vs.find((v) => states(v) === !0 && stable(v)) ?? vs.find((v) => states(v) === !0) ?? vs.find((v) => states(v) === null) ?? vs[0] ?? null, file3 = version2?.files.find((f) => f.primary) ?? version2?.files[0], kindred = identityEvidence(first, mod), status = attributionSignal(mod) === "unofficial" ? "self-described unofficial" : mod.uid === first.uid ? repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin" : kindred?.author ? "same author" : strong && projectRepo(mod) !== null && projectRepo(mod) === projectRepo(first) ? "linked source" : REPO.has(mod.provider) && strong ? "same author" : "other uploader";
     return {
       mod,
       same: same3,
@@ -41312,13 +41384,13 @@ async function compareSources(m, o) {
   }), { order, reason } = rankListings(listings, o.game.packFrom);
   return { listings: order, best: order[0] ?? null, reason, namesakes: left, reports: r.providers };
 }
-var age = (m) => m.updatedAt ? (Date.now() - Date.parse(m.updatedAt)) / 864e5 : NaN;
+var GOALS = /* @__PURE__ */ new Set(["performance", "quality of life", "survival", "realism", "immersion", "exploration", "persistent world"]), FLUFF = new Set("replacement replace engine system greatly improve improves high better fast faster fastest micro rate frame reduce reduces client server side available compatible neoforge fabric forge quilt optimization make makes game player".split(" ").map(stem)), age = (m) => m.updatedAt ? (Date.now() - Date.parse(m.updatedAt)) / 864e5 : NaN;
 async function findBetter(mod, o) {
   let [got] = await enrich([mod], o.signal), m = got, want = { gameVersion: o.gameVersion ?? null, loader: o.game.key === "minecraft" ? o.loader ?? null : null }, declared = compatibility(m, want), blocked = REPO.has(m.provider) && !store().getVersions(m.uid)?.[0]?.files.length ? "only found as source code, with no installable file seen" : m.deprecated ? "discontinued" : declared.version === !1 ? `not declared for ${o.game.name} ${o.gameVersion}` : o.unfit || declared.state === "incompatible" ? `without a release for ${o.game.name} ${targetName(want)}` : null, text3 = `${splitName(m.name)}. ${m.summary.slice(0, 300)}`, known2 = parseRequest(o.purpose ?? text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1).map((g2) => g2.name), vocab = new Set([...words(o.game.name), ...o.game.vocabulary].map(stem)), own2 = new Set(words(m.name).map(stem)), telling = words(m.summary.slice(0, 300)).filter((w) => w.length > 3 && !isStop(w) && !own2.has(stem(w)) && !vocab.has(stem(w))).slice(0, 10).join(" "), restricted = m.provider === "curseforge" || m.provider === "modio", purpose = o.purpose ?? ((restricted ? known2.slice(0, 4) : [...known2.slice(0, 4), telling]).filter(Boolean).join(", ") || m.name), r = await searchMods({ query: purpose, game: o.game, mode: "search", allowEmbeddings: !restricted, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, enrich: 0, deadlineMs: 6e3, ...m.kind === "library" ? { kinds: ["library", "mod"] } : {}, ...o.signal ? { signal: o.signal } : {} }), bag = (x2) => new Set(words(`${splitName(x2.name)} ${x2.summary.slice(0, 400)} ${x2.tags.join(" ")}`).filter((w) => w.length > 2 && !isStop(w)).map(stem).filter((w) => !vocab.has(w))), bags = new Map(r.results.map((x2) => [x2.mod.uid, bag(x2.mod)])), df = /* @__PURE__ */ new Map();
   for (let b of bags.values()) for (let w of b) df.set(w, (df.get(w) ?? 0) + 1);
   let w8 = (w) => Math.log((bags.size + 1) / ((df.get(w) ?? 0) + 0.5)), mine = bag(m);
   if (o.purpose) for (let w of words(o.purpose)) isStop(w) || mine.add(stem(w));
-  let norm2 = (b) => Math.sqrt([...b].reduce((n, w) => n + w8(w) ** 2, 0)) || 1, cos = (b) => [...b].reduce((n, w) => n + (mine.has(w) ? w8(w) ** 2 : 0), 0) / (norm2(b) * norm2(mine)), mineSaid = parseRequest(text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1), shares = (x2) => mineSaid.length ? relevance2({ ...x2, body: null }, { ...r.parsed, groups: mineSaid }, /* @__PURE__ */ new Map()).matched.length / mineSaid.length : 0, name = normName(m.name), isMe = (x2) => x2.uid === m.uid || bare(x2.name) === bare(m.name) && !!identityEvidence(x2, m), about = (x2) => name.length >= 5 && normName(`${x2.name} ${x2.summary}`).includes(name), opposite = /^\W*(disable|no|remove|without|less)\b/i, seen = r.results.filter((x2) => !isMe(x2.mod) && !opposite.test(splitName(x2.mod.name)) && !x2.mod.extra.reuploadOf && x2.score.factors.compatibility !== 0), next2 = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && compatibility(s, want).state !== "incompatible").sort((a, b) => +(b.gameVersions.length > 0 && !!o.gameVersion) - +(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")), addons = blocked ? [] : seen.filter((x2) => about(x2.mod) && !next2.some((s) => s.uid === x2.mod.uid)).map((x2) => x2.mod), rivals = seen.filter((x2) => (blocked || !about(x2.mod)) && !(blocked && age(x2.mod) > 540) && !next2.some((s) => s.uid === x2.mod.uid) && !REPO.has(x2.mod.provider)).map((x2) => ({ x: x2, sim: cos(bags.get(x2.mod.uid)), part: shares(x2.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8), better = [], close = [];
+  let norm2 = (b) => Math.sqrt([...b].reduce((n, w) => n + w8(w) ** 2, 0)) || 1, cos = (b) => [...b].reduce((n, w) => n + (mine.has(w) ? w8(w) ** 2 : 0), 0) / (norm2(b) * norm2(mine)), mineSaid = parseRequest(text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1), shares = (x2) => mineSaid.length ? relevance2({ ...x2, body: null }, { ...r.parsed, groups: mineSaid }, /* @__PURE__ */ new Map()).matched.length / mineSaid.length : 0, goalOnly = !o.purpose && mineSaid.length > 0 && mineSaid.every((g2) => GOALS.has(g2.name)), goal = new Set(mineSaid.flatMap((g2) => themeWords(g2.name).map(stem))), how = goalOnly ? words(m.summary.slice(0, 300)).map(stem).filter((w) => w.length > 3 && !isStop(w) && !own2.has(w) && !vocab.has(w) && !goal.has(w) && !FLUFF.has(w)) : [], sameMeans = (x2) => !how.length || how.some((w) => bags.get(x2.uid).has(w)), name = normName(m.name), isMe = (x2) => x2.uid === m.uid || bare(x2.name) === bare(m.name) && !!identityEvidence(x2, m), about = (x2) => name.length >= 5 && normName(`${x2.name} ${x2.summary}`).includes(name), opposite = /^\W*(disable|no|remove|without|less)\b/i, seen = r.results.filter((x2) => !isMe(x2.mod) && !opposite.test(splitName(x2.mod.name)) && !x2.mod.extra.reuploadOf && x2.score.factors.compatibility !== 0), next2 = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && compatibility(s, want).state !== "incompatible").sort((a, b) => +(b.gameVersions.length > 0 && !!o.gameVersion) - +(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")), addons = blocked ? [] : seen.filter((x2) => about(x2.mod) && !next2.some((s) => s.uid === x2.mod.uid)).map((x2) => x2.mod), rivals = seen.filter((x2) => (blocked || !about(x2.mod)) && !(blocked && age(x2.mod) > 540) && !next2.some((s) => s.uid === x2.mod.uid) && !REPO.has(x2.mod.provider) && sameMeans(x2.mod)).map((x2) => ({ x: x2, sim: cos(bags.get(x2.mod.uid)), part: shares(x2.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8), better = [], close = [];
   for (let { x: x2, sim } of rivals) {
     let why = [];
     blocked ? why.push(`${m.name} is ${blocked}`) : sim >= 0.22 && age(m) > 540 && age(x2.mod) < 180 && why.push(`${m.name} was last updated ${m.updatedAt.slice(0, 10)}, this one ${x2.mod.updatedAt.slice(0, 10)}`), why.length ? better.push({ r: x2, why }) : close.push(x2);
@@ -41469,7 +41541,7 @@ Fetched ${d.fetchedAt.slice(0, 16)}Z. Platform numbers are first-hand; page text
 }
 function bestText(m, b, s, target) {
   let o = [], src = s.best, next2 = b.successors[0], top = b.better[0], where = src ? `${src.mod.provider}${src.version ? ` ${one(src.version.version)}` : ""}` : "no listing", name = one(src?.mod.name ?? m.name);
-  b.blocked && next2 ? o.push(`**Best result: ${one(next2.name)}** \`${next2.uid}\` by ${one(next2.author ?? "unknown")}`, next2.url, `${name} is ${b.blocked}; this looks like its continuation. Read its page before relying on it.`) : b.blocked && top ? o.push(`**${name} is ${b.blocked}. Closest working replacement: ${one(top.r.mod.name)}** \`${top.r.mod.uid}\``, top.r.mod.url, "Judged by description, so check that it does what you want.") : b.blocked ? o.push(`**${name} is ${b.blocked}, and no replacement was found.** Best listing: ${where} \`${src?.mod.uid ?? m.uid}\``) : (o.push(`**Best result: ${name} from ${where}** \`${src?.mod.uid ?? m.uid}\``, src?.mod.url ?? m.url, `Why this listing: ${s.reason}.`), o.push(top ? `Consider instead: ${one(top.r.mod.name)} \`${top.r.mod.uid}\` (${top.why.join("; ")}).` : b.close.length ? "Alternatives: the closest ones by description are below. Nothing shows that any of them is clearly better." : "Alternatives: no other mod found that does the same job.")), src?.fits === !1 && o.push(`No listing declares a version for ${target}.`), o.push(`
+  b.blocked && next2 ? o.push(`**Best result: ${one(next2.name)}** \`${next2.uid}\` by ${one(next2.author ?? "unknown")}`, next2.url, `${name} is ${b.blocked}; this looks like its continuation. Read its page before relying on it.`) : b.blocked && top ? o.push(`**${name} is ${b.blocked}. Closest working replacement: ${one(top.r.mod.name)}** \`${top.r.mod.uid}\``, top.r.mod.url, "Judged by description, so check that it does what you want.") : b.blocked ? o.push(`**${name} is ${b.blocked}, and no replacement was found.** ${src?.fits === !1 ? "Its listing, not for your version:" : "Best listing:"} ${where} \`${src?.mod.uid ?? m.uid}\``) : (o.push(`**Best result: ${name} from ${where}** \`${src?.mod.uid ?? m.uid}\``, src?.mod.url ?? m.url, `Why this listing: ${s.reason}.`), o.push(top ? `Consider instead: ${one(top.r.mod.name)} \`${top.r.mod.uid}\` (${top.why.join("; ")}).` : b.close.length ? "Alternatives: the closest ones by description are below. Nothing shows that any of them is clearly better." : "Alternatives: no other mod found that does the same job.")), src?.fits === !1 && o.push(`No listing declares a version for ${target}.`), o.push(`
 Same mod on ${s.listings.length} listing(s):`);
   for (let l of s.listings) {
     let tags2 = [l.status, l.mod.deprecated ? "DEPRECATED" : "", target ? l.fits === !0 ? `fits ${target}` : l.fits === !1 ? `not for ${target}` : `support for ${target} not stated` : "", l.newest ? `newest upload is ${one(l.newest)}` : "", l.direct ? "direct download" : "download on the site", l.verified ? "checksum" : "", l.deps ? "lists dependencies" : "", l.problem ? `versions not read: ${one(l.problem).slice(0, 90)}` : ""].filter(Boolean);
