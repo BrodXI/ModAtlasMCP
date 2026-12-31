@@ -30,4 +30,5 @@
 
 ## Open issues
 
-- "Session terminated" through a private MCP proxy has not been reproduced: on the affected machine direct HTTP and a local MCPProxy recovered as expected, and the private proxy route was unreachable. In `mod-atlas http`, a restart still ends every session; a client has to initialize again when it gets 404.
+- "Session terminated" through MCPProxy: MCPProxy (0.79.1 and 0.79.2) ends a client's HTTP session 30 minutes after its last request, and there is no setting for it. A client that does not initialize again on the 404 keeps failing until it reconnects or MCPProxy restarts. Reproduced with a shortened timeout and the MCP Python SDK; not yet confirmed on the private proxy route. Mod Atlas cannot change it, because the session is between the client and MCPProxy.
+- In `mod-atlas http`, a restart ends every session; a client has to initialize again when it gets 404.
