@@ -142,3 +142,15 @@ test("a portal gun, an armed character and a sling are not the weapons asked for
   assert.equal(matchFocus(b("WeaponSling", "Adds a sling to weapons.", ["Custom Weapons"]), weapons!), 0.6);
   assert.equal(matchFocus(b("Zero", "A remaster of the gun mod."), guns!), 1);
 });
+
+test("the left-out line names the project asked for first, with every listing of it", async () => {
+  const game = (await resolveGame("minecraft"))!, before = { ...PROVIDERS };
+  const at = { gameVersions: ["1.21.1"], loaders: ["fabric"], sourceUrl: "https://github.com/x/leftmod" };
+  const addon = (n: string): ModRecord => mc("modrinth", n, `Leftmod ${n}`, { author: n, gameVersions: ["1.21.1"], loaders: ["fabric"], downloads: 9e9 });
+  const rows: Partial<Record<ProviderId, ModRecord[]>> = { modrinth: [mc("modrinth", "lm", "Leftmod", { ...at, author: "a" }), addon("Extra"), addon("Plus"), addon("Lite")], curseforge: [mc("curseforge", "1", "Leftmod", { ...at, author: "b" })] };
+  try {
+    for (const p of Object.values(before)) PROVIDERS[p.id] = { ...p, search: async () => (rows[p.id] ?? []).map((r) => ({ ...r })), fits: async () => null };
+    const r = await searchMods({ query: "Leftmod", game, mode: "exact", providers: ["modrinth", "curseforge"], gameVersion: "1.12.2", loader: "fabric" });
+    assert.match(r.notes.join("\n"), /including Leftmod \((?:modrinth:lm, curseforge:1|curseforge:1, modrinth:lm)\)/);
+  } finally { Object.assign(PROVIDERS, before); }
+});

@@ -41234,7 +41234,7 @@ async function searchMods(o) {
     }
     return unverified && notes.push(`${unverified} release check(s) failed just now; those show compatibility as unconfirmed.`), list6;
   }, exclusions = (relevant) => {
-    let out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x2) => x2.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0)), named3 = dedupe(out.map((x2) => x2.m)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
+    let out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x2) => x2.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0)), place = new Map(out.map((x2, i2) => [x2.m.uid, i2])), first = (e) => Math.min(...[e.mod.uid, ...e.alsoOn].map((u) => place.get(u))), named3 = dedupe(out.map((x2) => x2.m)).sort((a, b) => first(a) - first(b)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
     return out.length && notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required2)}, including ${named3.join(", ")}.`), out.length;
   };
   if (o.mode === "exact") {

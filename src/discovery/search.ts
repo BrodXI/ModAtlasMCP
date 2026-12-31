@@ -466,7 +466,10 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const exclusions = (relevant: (m: ModRecord) => number): number => {
     const out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0));
     // Name each project once, with every listing of it, so none seems to have been overlooked.
-    const named3 = dedupe(out.map((x) => x.m)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
+    // Grouping reorders, so put the closest matches back first before naming three.
+    const place = new Map(out.map((x, i) => [x.m.uid, i]));
+    const first = (e: { mod: ModRecord; alsoOn: string[] }): number => Math.min(...[e.mod.uid, ...e.alsoOn].map((u) => place.get(u)!));
+    const named3 = dedupe(out.map((x) => x.m)).sort((a, b) => first(a) - first(b)).slice(0, 3).map((e) => `${e.mod.name} (${[e.mod.uid, ...e.alsoOn].join(", ")})`);
     if (out.length) notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required)}, including ${named3.join(", ")}.`);
     return out.length;
   };
