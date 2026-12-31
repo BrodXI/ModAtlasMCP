@@ -29,5 +29,4 @@
 
 ## Open issues
 
-- mod.io full-text searches in Blade & Sorcery were rejected live with "inconsistent pagination envelope". The failing number is not yet known; the error now lists what was asked and returned. The rejected response stays in the HTTP cache for 60 seconds.
-- "Session terminated" through a private MCP proxy has not been traced on the affected machine. In `mod-atlas http`, a restart still ends every session; a client has to initialize again when it gets 404.
+- "Session terminated" through a private MCP proxy has not been reproduced: on the affected machine direct HTTP and a local MCPProxy recovered as expected, and the private proxy route was unreachable. In `mod-atlas http`, a restart still ends every session; a client has to initialize again when it gets 404.

@@ -1708,7 +1708,7 @@ function page(x2, offset, limit) {
   let b = obj2(x2);
   Array.isArray(b.data) || bad2("missing result array");
   let rows = list2(b.data).map(obj2), total = natural(b.result_total), count2 = natural(b.result_count), off = natural(b.result_offset), actualLimit = natural(b.result_limit);
-  return total === null || off !== offset || count2 !== rows.length || rows.length > limit || actualLimit === null || actualLimit > limit || rows.length > actualLimit || rows.length > 0 && total < offset + rows.length ? bad2("inconsistent pagination envelope (asked offset " + offset + " limit " + limit + "; got rows " + rows.length + ", " + Object.entries({ count: count2, offset: off, limit: actualLimit, total }).map(([k, v]) => "result_" + k + " " + (v ?? "invalid")).join(", ") + ")") : (rows.length === 0 && offset < total && bad2("non-advancing result page"), { rows, offset, limit: actualLimit, total, next: rows.length && offset + rows.length < total ? offset + rows.length : null });
+  return total === null || off !== offset || count2 !== rows.length || rows.length > limit || actualLimit === null || rows.length > 0 && actualLimit > limit || rows.length > actualLimit || rows.length > 0 && total < offset + rows.length ? bad2("inconsistent pagination envelope (asked offset " + offset + " limit " + limit + "; got rows " + rows.length + ", " + Object.entries({ count: count2, offset: off, limit: actualLimit, total }).map(([k, v]) => "result_" + k + " " + (v ?? "invalid")).join(", ") + ")") : (rows.length === 0 && offset < total && bad2("non-advancing result page"), { rows, offset, limit: Math.min(actualLimit, limit), total, next: rows.length && offset + rows.length < total ? offset + rows.length : null });
 }
 function liveFile(p, platform) {
   if (!platform) return null;
@@ -38404,8 +38404,8 @@ function scoreMod(m, c) {
     let hit = matchFocus(m, f);
     subjectFit = Math.min(subjectFit, hit), f.sourceOnly?.test(m.summary) && (subjectFit *= 0.64, warnings.push("may be a framework rather than standalone gameplay")), hit === 1 && f.facet.every((t) => t.test(m.name)) && (r = Math.max(r, 0.99), subjectTitle = !0), hit === 1 ? (r = Math.max(r, 0.76), reasons.unshift(`listing describes ${f.label}`), f.strong && !f.strong.test([m.name, m.summary, m.body ?? "", ...m.tags].join(" ")) && (subjectFit = Math.min(subjectFit, 0.82), warnings.push("described as dark; pitch-black lighting is unconfirmed"))) : hit > 0 && warnings.push(`only partial evidence for ${f.label}`);
   }
-  let d = doc(m);
-  c.parsed.groups.length > 0 && c.parsed.groups.every((g2) => g2.name === "performance") && (m.kind === "map" || d.tags.includes(" map ")) && !/performance|fps|optimi[sz]|\blag|stutter/i.test(m.name) && (r *= 0.6, warnings.push("a map that mentions performance, not a performance mod"));
+  let d = doc(m), perfOnly = c.parsed.groups.length > 0 && c.parsed.groups.every((g2) => g2.name === "performance");
+  perfOnly && (m.kind === "map" || d.tags.includes(" map ")) && !/performance|fps|optimi[sz]|\blag|stutter/i.test(m.name) && (r *= 0.6, warnings.push("a map that mentions performance, not a performance mod")), perfOnly && !/performance|fps|optimi[sz]|\blag|stutter|frame ?rate/i.test([m.name, m.summary, ...m.tags].join(" ")) && (r *= 0.4);
   let bad3 = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
   bad3 && (r *= 0.25, warnings.push(`mentions "${bad3.t}", which you asked to avoid (${bad3.why})`));
   let comp = null;

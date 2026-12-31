@@ -44,3 +44,12 @@ test("a map that says it runs well does not outrank a performance mod", () => {
   const fixes = rank("lag", [mod("Minimap Lag Fix", "Less lag.", ["Map"]), mod("MoreFPS", "Less lag.", ["Maps"])]);
   for (const s of fixes.values()) assert.ok(!s.warnings.some((w) => w.startsWith("a map")));
 });
+
+test("a listing that only says faster or boost is not an answer to fps boost", () => {
+  const got = rank("fps boost", [
+    record({ provider: "modio", id: "1/1", game: "g", name: "BoostedZiplineWheel", summary: "A faster zipline wheel.", body: "Go faster.", url: "https://mod.io/g/g/m/z" }),
+    mod("Foveated Rendering", "Foveated rendering for any GPU.", ["Performance Optimization"]),
+  ]);
+  assert.ok(got.get("BoostedZiplineWheel")!.factors.relevance! < 0.18);
+  assert.ok(got.get("Foveated Rendering")!.factors.relevance! >= 0.18);
+});
