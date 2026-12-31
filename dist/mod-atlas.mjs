@@ -40658,6 +40658,14 @@ function projectRepo(m) {
   let key = sourceKey(m.sourceUrl);
   return key && titleId(key.slice(key.lastIndexOf("/") + 1)) === titleId(m.name) ? key : null;
 }
+function mirrorKey(m) {
+  let slug2 = typeof m.extra.slug == "string" ? m.extra.slug.toLowerCase() : "", said = words(m.summary);
+  return m.game && slug2 && said.length >= 12 && attributionSignal(m) !== "unofficial" ? JSON.stringify([m.game, slug2, said.join(" ")]) : null;
+}
+function mirrored(a, b) {
+  let x2 = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
+  return a.provider !== b.provider && mirrorKey(a) !== null && mirrorKey(a) === mirrorKey(b) && !(x2 && y && x2 !== y);
+}
 function identityKey(m) {
   let author = authorId(m.author), title = titleId(m.name);
   return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
@@ -40666,6 +40674,7 @@ function identityEvidence(a, b) {
   if (a.game && b.game && a.game !== b.game) return null;
   let author = !!authorId(a.author) && authorId(a.author) === authorId(b.author);
   if (a.uid === b.uid) return { same: "identical provider project ID", strong: !0, author };
+  if (!author && mirrored(a, b)) return { same: "same page address and word-for-word description; the credited names differ", strong: !0, author };
   if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name)) return null;
   if (!author && projectRepo(a) !== null && projectRepo(a) === projectRepo(b)) return { same: "same title and source repository; the credited names differ", strong: !0, author };
   if (!author) return null;
@@ -40980,7 +40989,7 @@ function dedupe(mods) {
       else unique3.push(group);
   }
   let info = (x2) => (x2.deprecated ? -5 : 0) + (x2.gameVersions.length ? 2 : 0) + (x2.body ? 1 : 0) + (x2.provider === "github" || x2.provider === "gitlab" ? -2 : 0);
-  return joinByRepo(unique3).map((group) => {
+  return joinMirrors(joinByRepo(unique3)).map((group) => {
     let [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || (b.downloads ?? 0) - (a.downloads ?? 0) || a.uid.localeCompare(b.uid));
     return { mod, alsoOn: listings.map((x2) => x2.uid), listings };
   });
@@ -41012,6 +41021,22 @@ function joinByRepo(groups) {
     new Set(all.map((m) => m.provider)).size === all.length ? out.push(all) : out.push(...same3);
   }
   return out;
+}
+function joinMirrors(groups) {
+  let out = [], at = /* @__PURE__ */ new Map();
+  for (let group of groups) {
+    let keys = uniq(group.map(mirrorKey).filter((k) => k !== null));
+    out.push(group);
+    for (let k of keys) at.set(k, [...at.get(k) ?? [], out.length - 1]);
+  }
+  for (let places of at.values()) {
+    let live = uniq(places).filter((i2) => out[i2].length), all = live.flatMap((i2) => out[i2]);
+    if (!(live.length < 2 || new Set(all.map((m) => m.provider)).size !== all.length || new Set(all.map((m) => sourceKey(m.sourceUrl)).filter((s) => s !== null)).size > 1)) {
+      out[live[0]] = all;
+      for (let i2 of live.slice(1)) out[i2] = [];
+    }
+  }
+  return out.filter((g2) => g2.length);
 }
 function loaderInText(q) {
   let m = /\b(neoforge)\b|\b(fabric|quilt|forge)\s+(?:v?\d+\.\d|mods\b|modpacks?\b|(?:mod\s*)?loader\b)|\b\d+\.\d+(?:\.\d+)?\s+(fabric|quilt|forge)\b|\b(?:for|on)\s+(fabric|quilt|forge)\s*(?:$|[,.;)])/i.exec(q);
@@ -41341,7 +41366,7 @@ function rankListings(l, home) {
 }
 async function compareSources(m, o) {
   let r = await searchMods({ query: m.name.replace(/[[(【][^\])】]*[\])】]/g, " ").trim() || m.name, game: o.game, mode: "exact", deadlineMs: 1e4, ...o.signal ? { signal: o.signal } : {} }), key = bare(m.name), pool = /* @__PURE__ */ new Map([[m.uid, m]]), add = (x2) => {
-    x2 && x2.game === m.game && !pool.has(x2.uid) && (bare(x2.name) === key || normName(x2.name) === normName(m.name)) && pool.set(x2.uid, x2);
+    x2 && x2.game === m.game && !pool.has(x2.uid) && (bare(x2.name) === key || normName(x2.name) === normName(m.name) || mirrored(m, x2)) && pool.set(x2.uid, x2);
   };
   for (let q of r.results) {
     add(q.mod);
@@ -41367,7 +41392,7 @@ async function compareSources(m, o) {
     } catch (e) {
       o.signal?.throwIfAborted(), problem = e.message;
     }
-    let ld = o.game.key === "minecraft" ? o.loader ?? null : null, states = (v) => releaseState(v, { gameVersion: o.gameVersion ?? null, loader: ld }), stable = (v) => v.channel === "release" || v.channel === "unknown", version2 = vs.find((v) => states(v) === !0 && stable(v)) ?? vs.find((v) => states(v) === !0) ?? vs.find((v) => states(v) === null) ?? vs[0] ?? null, file3 = version2?.files.find((f) => f.primary) ?? version2?.files[0], kindred = identityEvidence(first, mod), status = attributionSignal(mod) === "unofficial" ? "self-described unofficial" : mod.uid === first.uid ? repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin" : kindred?.author ? "same author" : strong && projectRepo(mod) !== null && projectRepo(mod) === projectRepo(first) ? "linked source" : REPO.has(mod.provider) && strong ? "same author" : "other uploader";
+    let ld = o.game.key === "minecraft" ? o.loader ?? null : null, states = (v) => releaseState(v, { gameVersion: o.gameVersion ?? null, loader: ld }), stable = (v) => v.channel === "release" || v.channel === "unknown", version2 = vs.find((v) => states(v) === !0 && stable(v)) ?? vs.find((v) => states(v) === !0) ?? vs.find((v) => states(v) === null) ?? vs[0] ?? null, file3 = version2?.files.find((f) => f.primary) ?? version2?.files[0], kindred = identityEvidence(first, mod), status = attributionSignal(mod) === "unofficial" ? "self-described unofficial" : mod.uid === first.uid ? repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin" : kindred?.author ? "same author" : mirrored(first, mod) ? "unverified origin" : strong && projectRepo(mod) !== null && projectRepo(mod) === projectRepo(first) ? "linked source" : REPO.has(mod.provider) && strong ? "same author" : "other uploader";
     return {
       mod,
       same: same3,

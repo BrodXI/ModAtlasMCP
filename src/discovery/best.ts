@@ -4,7 +4,7 @@ import { parseUid } from "../providers/index.ts";
 import { store } from "../db.ts";
 import { mapPool } from "../util/pool.ts";
 import { isStop, normName, splitName, stem, words } from "../util/text.ts";
-import { identityEvidence as evidence, projectRepo, authorId as authorKey, attributionSignal } from "./evidence.ts";
+import { identityEvidence as evidence, mirrored, projectRepo, authorId as authorKey, attributionSignal } from "./evidence.ts";
 import { compareVersions } from "../util/version.ts";
 import { compatibility, releaseState, targetName, type Want } from "./compat-state.ts";
 import { relevance } from "./rank.ts";
@@ -77,7 +77,7 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
   const r = await searchMods({ query: m.name.replace(/[[(【][^\])】]*[\])】]/g, " ").trim() || m.name, game: o.game, mode: "exact", deadlineMs: 10_000, ...(o.signal ? { signal: o.signal } : {}) });
   const key = bare(m.name);
   const pool = new Map<string, ModRecord>([[m.uid, m]]);
-  const add = (x: ModRecord | null): void => { if (x && x.game === m.game && !pool.has(x.uid) && (bare(x.name) === key || normName(x.name) === normName(m.name))) pool.set(x.uid, x); };
+  const add = (x: ModRecord | null): void => { if (x && x.game === m.game && !pool.has(x.uid) && (bare(x.name) === key || normName(x.name) === normName(m.name) || mirrored(m, x))) pool.set(x.uid, x); };
   for (const q of r.results) { add(q.mod); for (const other of q.listings ?? []) add(other); for (const u of q.alsoOn) if (!/^(curseforge|modio):/.test(u)) add(store().getMod(u)); }
   for (const x of store().sameName(m.name, m.game)) if (x.provider !== "curseforge" && x.provider !== "modio") add(x);
   const full = await enrich([...pool.values()].slice(0, 16), o.signal, 10_000);
@@ -111,7 +111,7 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
     const kindred = evidence(first, mod);
     const status: Listing["status"] = attributionSignal(mod) === "unofficial" ? "self-described unofficial"
       : mod.uid === first.uid ? (repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin")
-      : kindred?.author ? "same author" : strong && projectRepo(mod) !== null && projectRepo(mod) === projectRepo(first) ? "linked source" : REPO.has(mod.provider) && strong ? "same author" : "other uploader";
+      : kindred?.author ? "same author" : mirrored(first, mod) ? "unverified origin" : strong && projectRepo(mod) !== null && projectRepo(mod) === projectRepo(first) ? "linked source" : REPO.has(mod.provider) && strong ? "same author" : "other uploader";
     return { mod, same, status, version, newest: vs[0] && version && vs[0].id !== version.id ? vs[0].version : null, // A history that was only partly read cannot show that no release fits.
       fits: o.gameVersion || ld ? (!version || (states(version) === false && vs.some((v) => "historyCoverage" in v)) ? null : states(version)) : null, direct: !!file?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider), verified: !!file && Object.keys(file.hashes).length > 0, deps: !!version && !version.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider), problem };
   });
