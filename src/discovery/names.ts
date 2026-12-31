@@ -12,11 +12,11 @@ export interface NameMatch {
 }
 export const NAMED = 0.95;
 /** Words that mark a title as a translation of another mod. */
-const TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i;
+const TRANSLATION = /\b(?:translations?|locali[sz]ation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i;
 const ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i;
 /** "(RUS)", "[PL]", "-CHS-": a language code set apart from the title. */
 const LANGUAGE_TAG = /(?:[[(]|(?<=^|\s)-)(?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)(?:[\])]|-(?=\s|$))|\bRUS\b/i;
-const translated = (title: string): boolean => TRANSLATION.test(title) || LANGUAGE_TAG.test(title);
+export const translated = (title: string): boolean => TRANSLATION.test(title) || LANGUAGE_TAG.test(title);
 /** "SuperBLT 64-bit Beta" is SuperBLT: the tail names a build, not a different mod. */
 const BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i;
 /** "Address Library for SKSE Plugins" and "Simple Trainer for GTA V" are the thing itself; the tail only says what runs it. */

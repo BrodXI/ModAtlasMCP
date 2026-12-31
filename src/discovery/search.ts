@@ -1,5 +1,5 @@
-import { identityKey, matchFocus, searchFocus, sourceKey } from "./evidence.ts";
-import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, type Named } from "./names.ts";
+import { identityKey, matchFocus, projectRepo, searchFocus, sourceKey, titleId } from "./evidence.ts";
+import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, translated, type Named } from "./names.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
 import { store, typoReach } from "../db.ts";
@@ -101,10 +101,28 @@ export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[]; l
     else unique.push(group);
   }
   const info = (x: ModRecord): number => (x.deprecated ? -5 : 0) + (x.gameVersions.length ? 2 : 0) + (x.body ? 1 : 0) + (x.provider === "github" || x.provider === "gitlab" ? -2 : 0);
-  return unique.map((group) => {
-    const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || a.uid.localeCompare(b.uid));
+  return joinByRepo(unique).map((group) => {
+    const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || (b.downloads ?? 0) - (a.downloads ?? 0) || a.uid.localeCompare(b.uid));
     return { mod: mod!, alsoOn: listings.map((x) => x.uid), listings };
   });
+}
+
+/** Groups that point at one project repository under one title are one project, unless a provider then appears twice. */
+function joinByRepo(groups: ModRecord[][]): ModRecord[][] {
+  const shared = new Map<string, ModRecord[][]>();
+  const out: ModRecord[][] = [];
+  for (const group of groups) {
+    const m = group.find((x) => projectRepo(x) !== null);
+    if (!m?.game) { out.push(group); continue; }
+    const key = JSON.stringify([m.game, titleId(m.name), projectRepo(m)]);
+    const same = shared.get(key);
+    if (same) same.push(group); else shared.set(key, [group]);
+  }
+  for (const same of shared.values()) {
+    const all = same.flat();
+    if (new Set(all.map((m) => m.provider)).size === all.length) out.push(all); else out.push(...same);
+  }
+  return out;
 }
 
 /** Forge, fabric and quilt are also things people build and craft, so they need wording that means the loader. */
@@ -507,6 +525,8 @@ export function successors(m: ModRecord): ModRecord[] {
   if (n.length < 4) return [];
   return store().searchName(m.name, { game: m.game, limit: 60 }).filter((x) => {
     if (!genericIndex(x) || x.uid === m.uid || x.deprecated || x.kind === "modpack" || (x.updatedAt ?? "") <= (m.updatedAt ?? "")) return false;
+    // "Translations for Sodium" and "Extras for Sodium" serve the mod; they do not carry it on.
+    if ((translated(x.name) && !translated(m.name)) || ` ${words(x.name).join(" ")} `.includes(` for ${words(m.name).join(" ")} `)) return false;
     const claims = /\b(fork|continu|reupload|re-upload|updated|fixed|fix|patched|revived|maintained|unofficial|redux|remake|successor)/i.test(`${x.name} ${x.summary}`);
     const k = normName(x.name);
     return claims && (k === n || k.includes(n) || similarity(x.name, m.name) > 0.8);

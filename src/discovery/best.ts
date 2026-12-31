@@ -4,11 +4,11 @@ import { parseUid } from "../providers/index.ts";
 import { store } from "../db.ts";
 import { mapPool } from "../util/pool.ts";
 import { isStop, normName, splitName, stem, words } from "../util/text.ts";
-import { identityEvidence as evidence, authorId as authorKey, attributionSignal } from "./evidence.ts";
+import { identityEvidence as evidence, projectRepo, authorId as authorKey, attributionSignal } from "./evidence.ts";
 import { compareVersions } from "../util/version.ts";
 import { compatibility, releaseState, targetName, type Want } from "./compat-state.ts";
 import { relevance } from "./rank.ts";
-import { parseRequest } from "./concepts.ts";
+import { parseRequest, themeWords } from "./concepts.ts";
 import { enrich, searchMods, successors, type ProviderReport, type Ranked } from "./search.ts";
 
 /** "Is there something better, and where should I get it?" for one mod. */
@@ -18,7 +18,7 @@ export interface Listing {
   mod: ModRecord;
   /** Why we believe this is the same mod. */
   same: string;
-  status: "likely original" | "same author" | "other uploader" | "probable copy" | "unverified origin" | "self-described unofficial";
+  status: "likely original" | "same author" | "linked source" | "other uploader" | "probable copy" | "unverified origin" | "self-described unofficial";
   version: VersionRecord | null;
   /** Newest upload of any kind, when it differs from the one that fits. */
   newest: string | null;
@@ -81,7 +81,9 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
   for (const q of r.results) { add(q.mod); for (const other of q.listings ?? []) add(other); for (const u of q.alsoOn) if (!/^(curseforge|modio):/.test(u)) add(store().getMod(u)); }
   for (const x of store().sameName(m.name, m.game)) if (x.provider !== "curseforge" && x.provider !== "modio") add(x);
   const full = await enrich([...pool.values()].slice(0, 16), o.signal, 10_000);
-  const me = full.find((x) => x.uid === m.uid)!;
+  const read = full.find((x) => x.uid === m.uid)!;
+  // Some project pages name no author although the search does.
+  const me = read.author ? read : { ...read, author: r.results.flatMap((q) => [q.mod, ...(q.listings ?? [])]).find((x) => x.uid === m.uid)?.author ?? null };
   const kin: { mod: ModRecord; same: string; strong: boolean }[] = [{ mod: me, same: "the listing you asked about", strong: true }];
   let left = full.filter((x) => x.uid !== m.uid);
   // Evidence can chain: A links to B, and B shares a repository with C.
@@ -109,7 +111,7 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
     const kindred = evidence(first, mod);
     const status: Listing["status"] = attributionSignal(mod) === "unofficial" ? "self-described unofficial"
       : mod.uid === first.uid ? (repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin")
-      : kindred?.author || (REPO.has(mod.provider) && strong) ? "same author" : "other uploader";
+      : kindred?.author ? "same author" : strong && projectRepo(mod) !== null && projectRepo(mod) === projectRepo(first) ? "linked source" : REPO.has(mod.provider) && strong ? "same author" : "other uploader";
     return { mod, same, status, version, newest: vs[0] && version && vs[0].id !== version.id ? vs[0].version : null, // A history that was only partly read cannot show that no release fits.
       fits: o.gameVersion || ld ? (!version || (states(version) === false && vs.some((v) => "historyCoverage" in v)) ? null : states(version)) : null, direct: !!file?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider), verified: !!file && Object.keys(file.hashes).length > 0, deps: !!version && !version.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider), problem };
   });
@@ -130,6 +132,9 @@ export interface Better {
   judged: boolean;
   reports: ProviderReport[];
 }
+const GOALS = new Set(["performance", "quality of life", "survival", "realism", "immersion", "exploration", "persistent world"]);
+/** Words any description of that kind uses, which say nothing about how a mod works. */
+const FLUFF = new Set("replacement replace engine system greatly improve improves high better fast faster fastest micro rate frame reduce reduces client server side available compatible neoforge fabric forge quilt optimization make makes game player".split(" ").map(stem));
 const age = (m: ModRecord): number => (m.updatedAt ? (Date.now() - Date.parse(m.updatedAt)) / 864e5 : NaN);
 /**
  * Looks for mods that do the same job. "Better" needs a hard reason (the mod is dead, does not fit, or has been left behind);
@@ -162,6 +167,12 @@ export async function findBetter(mod: ModRecord, o: Target & { purpose?: string;
   const cos = (b: Set<string>): number => [...b].reduce((n, w) => n + (mine.has(w) ? w8(w) ** 2 : 0), 0) / (norm(b) * norm(mine));
   const mineSaid = parseRequest(text, o.game).groups.filter((g) => g.source === "expanded" && g.weight === 1);
   const shares = (x: ModRecord): number => { if (!mineSaid.length) return 0; const l = relevance({ ...x, body: null }, { ...r.parsed, groups: mineSaid }, new Map()).matched.length; return l / mineSaid.length; };
+  // "Performance" or "immersion" names a goal that very different mods serve. Replacing a mod described that way
+  // takes a shared word about how it does it, or a background FPS limiter stands in for a rendering engine.
+  const goalOnly = !o.purpose && mineSaid.length > 0 && mineSaid.every((g) => GOALS.has(g.name));
+  const goal = new Set(mineSaid.flatMap((g) => themeWords(g.name).map(stem)));
+  const how = goalOnly ? words(m.summary.slice(0, 300)).map(stem).filter((w) => w.length > 3 && !isStop(w) && !own.has(w) && !vocab.has(w) && !goal.has(w) && !FLUFF.has(w)) : [];
+  const sameMeans = (x: ModRecord): boolean => !how.length || how.some((w) => bags.get(x.uid)!.has(w));
   const name = normName(m.name);
   const isMe = (x: ModRecord): boolean => x.uid === m.uid || (bare(x.name) === bare(m.name) && !!evidence(x, m));
   const about = (x: ModRecord): boolean => name.length >= 5 && normName(`${x.name} ${x.summary}`).includes(name);
@@ -171,7 +182,7 @@ export async function findBetter(mod: ModRecord, o: Target & { purpose?: string;
   const next = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && compatibility(s, want).state !== "incompatible").sort((a, b) => Number(b.gameVersions.length > 0 && !!o.gameVersion) - Number(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   // When the mod itself is out, whatever mentions it may well be what people moved to.
   const addons = blocked ? [] : seen.filter((x) => about(x.mod) && !next.some((s) => s.uid === x.mod.uid)).map((x) => x.mod);
-  const rivals = seen.filter((x) => (blocked || !about(x.mod)) && !(blocked && age(x.mod) > 540) && !next.some((s) => s.uid === x.mod.uid) && !REPO.has(x.mod.provider)).map((x) => ({ x, sim: cos(bags.get(x.mod.uid)!), part: shares(x.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8);
+  const rivals = seen.filter((x) => (blocked || !about(x.mod)) && !(blocked && age(x.mod) > 540) && !next.some((s) => s.uid === x.mod.uid) && !REPO.has(x.mod.provider) && sameMeans(x.mod)).map((x) => ({ x, sim: cos(bags.get(x.mod.uid)!), part: shares(x.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8);
   const better: Better["better"] = [], close: Ranked[] = [];
   for (const { x, sim } of rivals) {
     const why: string[] = [];

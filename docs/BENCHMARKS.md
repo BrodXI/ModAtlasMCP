@@ -59,3 +59,16 @@ Live Nexus, keyless, Blade & Sorcery, one Linux container. "fps boost": listings
 ## Version and loader filters (abbf4bb → this change)
 
 Live, keyless, one Linux container, median of 3 cold starts. "Sodium", Fabric: 1.12.2 (Modrinth) 923 → 919 ms; 1.21.1 (Modrinth) 424 → 813 ms, the cost of up to 20 release checks; 1.21.1 all providers 1210 → 1801 ms; no filter 250 → 366 ms (no extra requests, run-to-run variation). NeoForge performance search 940 → 1176 ms; BONELAB "Fusion" 383 → 436 ms. A repeat of the same search takes a few ms. Release checks are cached for 30 minutes.
+
+## Suggestions and duplicate listings (6ecd526 → this change)
+
+Live on 2026-12-31. Modrinth, Thunderstore and Nexus were asked from a Linux container without keys; the CurseForge and GitHub rows come from a keyed Windows install of the older build.
+
+| Case | Before | After |
+|---|---|---|
+| BONELAB "Fusion-compatible weapons", top 3 | BuildGun (prop builds), Huntsman (spider), BetterFlatPlayer (flat-screen controls) | Portal Gun mod, WeaponSling, Custom Holsters |
+| Sodium at 1.12.2 Fabric | "Closest working replacement: Dozer" (background FPS limiter) | no replacement found |
+| Sodium at 1.21.1 Fabric, closest by description | Lazy Chunks, Smart Particles, Tick Tweaks and others sharing only "performance" | only listings that also mention rendering |
+| Sodium on Modrinth, CurseForge and GitHub | three separate projects | one project (mocked test with the live field values; not yet run live) |
+
+The Fusion weapon results are still modest: the pool holds few weapon mods that claim Fusion support, and none was tested in the game.
