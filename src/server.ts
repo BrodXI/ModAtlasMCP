@@ -8,7 +8,8 @@ import { store } from "./db.ts";
 import { bestOption } from "./discovery/best.ts";
 import { parseRequest } from "./discovery/concepts.ts";
 import { WEIGHTS } from "./discovery/rank.ts";
-import { enrich, searchMods, type SearchOptions, type SearchResult } from "./discovery/search.ts";
+import { compatibility, targetName } from "./discovery/compat-state.ts";
+import { enrich, searchMods, verifyFits, type SearchOptions, type SearchResult } from "./discovery/search.ts";
 import { bestText, dossierText, findingsText, packText, searchText } from "./format.ts";
 import { gameInText, GAMES, resolveGame, type GameDef } from "./games.ts";
 import { allJobs, collectJob, getJob, startJob, waitJob, type Job, type Progress } from "./jobs.ts";
@@ -133,10 +134,10 @@ export function createServer(): McpServer {
       // Only a query that reads as a name can be "not found by that name"; a description was never one.
       const notes = a.style !== "exact" && describes(a.query, game) ? r.notes.filter((x) => !x.startsWith("No listing found is called")) : r.notes;
       if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText({ ...r, notes }, { ...a, game: game.name });
-      lookup = notes.filter((x) => x.startsWith("No listing found is called"));
+      lookup = notes.filter((x) => x.startsWith("No listing found is called") || x.startsWith("Left out "));
     }
     const found = await cachedSearch({ ...base, mode: a.style === "niche" || (a.style === "auto" && n > 4) ? "niche" : "search", ...(a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {}) });
-    return searchText({ ...found, notes: [...lookup, ...found.notes] }, { ...a, game: game.name });
+    return searchText({ ...found, notes: [...lookup.filter((x) => !x.startsWith("Left out ") || !found.notes.some((y) => y.startsWith("Left out "))), ...found.notes] }, { ...a, game: game.name });
   }));
 
   s.registerTool("research_mod", {
@@ -175,6 +176,12 @@ export function createServer(): McpServer {
     }
     const rows: [string, (m: ModRecord) => string][] = [["author", (m) => m.author ?? "?"], ["downloads", (m) => (m.downloads ?? "?").toLocaleString()], ["likes per 1000 downloads", (m) => (m.likes !== null && m.downloads ? ((m.likes / m.downloads) * 1000).toFixed(2) : "unknown")], ["updated", (m) => m.updatedAt?.slice(0, 10) ?? "unknown"], ["first released", (m) => m.createdAt?.slice(0, 10) ?? "unknown"], ["status", (m) => (m.deprecated ? "deprecated" : "active listing")], ["game versions", (m) => m.gameVersions.slice(-3).join(", ") || "not declared"], ["loaders", (m) => m.loaders.join(", ") || "not declared"], ["source", (m) => m.sourceUrl ?? "not published"], ["licence", (m) => m.license ?? "unknown"]];
     const cell = (v: string): string => v.replace(/[|\n]/g, " ");
+    const want = { gameVersion: a.game_version ?? null, loader: a.loader ?? null };
+    if (want.gameVersion || want.loader) {
+      const verified = new Map<string, boolean>();
+      await verifyFits(full, want, verified, x.signal);
+      rows.unshift([`runs on ${targetName(want)}`, (m) => ({ compatible: "yes", incompatible: "no", unknown: "unknown" })[compatibility(m, { ...want, loader: m.game === "minecraft" ? want.loader : null }, verified.get(m.uid)).state]]);
+    }
     return `| | ${full.map((m) => cell(m.name)).join(" | ")} |\n|---|${full.map(() => "---").join("|")}|\n${rows.map(([k, f]) => `| ${k} | ${full.map((m) => cell(f(m))).join(" | ")} |`).join("\n")}\n\n${full.map((m) => `- **${m.name}** \`${m.uid}\`: "${m.summary.slice(0, 260)}"`).join("\n")}\n\nDownload counts and like rates are only comparable within one platform.`;
   }));
 
@@ -199,6 +206,8 @@ export function createServer(): McpServer {
     const bodies = await enrich(c.items.slice(0, 40).map((i) => i.mod), signal);
     const items: Item[] = c.items.map((i, n) => ({ ...i, mod: bodies[n] ?? i.mod, body: bodies[n]?.body ?? null }));
     const f = analyse(items, o);
+    // A requested mod that had to be left out is a finding, or the verdict would describe only what is left.
+    for (const d of r.dropped.filter((d) => a.mods.includes(d.uid)).reverse()) f.unshift({ level: d.reason.startsWith("no releases are listed") ? "unknown" : "confirmed", type: "cannot-use", mods: [d.uid], detail: `${mods.get(d.uid)?.name ?? d.uid}: ${d.reason}`, evidence: "version metadata" });
     const v = verdict(items, f);
     const added = r.entries.filter((e) => !a.mods.includes(e.uid));
     return [`${v.level}: ${v.summary}`, r.dropped.length ? `Cannot be used together:\n${r.dropped.map((d) => `- ${mods.get(d.uid)?.name ?? d.uid}: ${d.reason}`).join("\n")}` : "", added.length ? `Dependencies pulled in: ${added.map((e) => `${e.name} ${e.version.version}`).join(", ")}` : "", findingsText(f)].filter(Boolean).join("\n\n");

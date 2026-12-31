@@ -1,6 +1,6 @@
 import type { ModRecord } from "../types.ts";
-import { words } from "../util/text.ts";
-import { abbreviates } from "./names.ts";
+import { splitName, words } from "../util/text.ts";
+import { abbreviates, nameAndAuthor } from "./names.ts";
 
 export const authorId = (s: string | null): string => (s ?? "").normalize("NFKC").trim().toLowerCase();
 /** "More Company" is "MoreCompany", and "(JEI)" adds nothing to "Just Enough Items". "Cool Mod (Fabric)" is not "Cool Mod". */
@@ -55,6 +55,18 @@ export function fusionEvidence(m: ModRecord): IntentEvidence {
     return { state: "declared", reason: "the listing explicitly claims Fusion support; no runtime verification" };
   if (tags.includes("fusion") || /\bfusion\b/.test(text)) return { state: "inferred", reason: "Fusion is mentioned, but compatibility is unconfirmed" };
   return { state: "unknown", reason: "no Fusion-specific compatibility evidence" };
+}
+
+const FUSION_FILLER = new Set(["bonelab", "bone", "lab", "mod", "the", "multiplayer", "framework"]);
+/** The listing is Fusion itself ("Fusion", "BONELAB Fusion", "LabFusion"), so it owes no evidence of working with Fusion. */
+export function isFusion(m: ModRecord): boolean {
+  const left = words(splitName(m.name)).filter((w) => !FUSION_FILLER.has(w));
+  return m.kind !== "cosmetic" && m.kind !== "map" && left.length === 1 && left[0] === "fusion";
+}
+/** "fusion maps" asks for things that work with Fusion; "Fusion" or "BONELAB Fusion by Lakatrazz" asks for Fusion. */
+export function asksFusionSupport(query: string): boolean {
+  const w = words(nameAndAuthor(query)?.name ?? query);
+  return w.includes("fusion") && w.some((x) => x !== "fusion" && x !== "download" && x !== "latest" && !FUSION_FILLER.has(x));
 }
 
 export interface Focus { label: string; facet: RegExp[]; strong?: RegExp; anchor?: RegExp; sourceOnly?: RegExp; }

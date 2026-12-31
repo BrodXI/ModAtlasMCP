@@ -55,3 +55,7 @@ Live, keyless, one Linux container, single runs. `scripts/live/compare.ts`: 27/2
 ## "fps boost" and sessions (29dd791 → this change)
 
 Live Nexus, keyless, Blade & Sorcery, one Linux container. "fps boost": listings in the top 20 with no performance word in name or summary went from 4 (including "Boosted Gear - High School DxD") to 1; `FPS` and `performance` from 2 to 1. Repeat median 12 → 9 ms; first answer about 1 s before and after. mod.io was not benchmarked (no key in this environment).
+
+## Version and loader filters (abbf4bb → this change)
+
+Live, keyless, one Linux container, median of 3 cold starts. "Sodium", Fabric: 1.12.2 (Modrinth) 923 → 919 ms; 1.21.1 (Modrinth) 424 → 813 ms, the cost of up to 20 release checks; 1.21.1 all providers 1210 → 1801 ms; no filter 250 → 366 ms (no extra requests, run-to-run variation). NeoForge performance search 940 → 1176 ms; BONELAB "Fusion" 383 → 436 ms. A repeat of the same search takes a few ms. Release checks are cached for 30 minutes.

@@ -1518,6 +1518,11 @@ var curseforge, init_curseforge = __esm({
           });
         }
       },
+      async fits(id3, want, ctx) {
+        if (!getCredential("curseforge")) return (await versionsCurseForgeKeyless(id3, ctx)).some((v) => v.gameVersions.includes(want.gameVersion) && v.loaders.includes(want.loader)) || null;
+        let pid = await projectId(id3, ctx);
+        return (await cfFiles({ projectId: pid, pageSize: 1, gameVersion: want.gameVersion, loader: want.loader }, ctx)).items.length ? !0 : want.loader === "quilt" || want.loader === "neoforge" && want.gameVersion === "1.20.1" ? null : !1;
+      },
       async changelog(id3, ctx) {
         if (!getCredential("curseforge")) throw new ProviderError("auth", "CurseForge changelogs require the official API key.");
         let m = await cfProject(await projectId(id3, ctx), ctx, !1);
@@ -38237,238 +38242,43 @@ ${c.text || "(no text)"}`).join(`
   }
 };
 
-// src/discovery/evidence.ts
-init_text();
-
-// src/discovery/names.ts
-init_text();
-var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i, ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i, LANGUAGE_TAG = /(?:[[(]|(?<=^|\s)-)(?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)(?:[\])]|-(?=\s|$))|\bRUS\b/i, translated = (title) => TRANSLATION.test(title) || LANGUAGE_TAG.test(title), BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
-function abbreviates(tag2, title, whole = !1) {
-  let t = compact(tag2), w = words(title.replace(/['’]s\b/g, "")).filter((x2) => !["the", "of", "and", "a"].includes(x2));
-  if (t.length < 3 || w.length < 2 || t === w[0]) return !1;
-  let go = (i2, n) => {
-    if (i2 === t.length) return n >= w.length || !whole && n >= 3;
-    let x2 = w[n];
-    if (!x2) return !1;
-    for (let k = 1; k <= Math.min(x2.length, t.length - i2) && t[i2 + k - 1] === x2[k - 1]; k++) if (go(i2 + k, n + 1)) return !0;
-    return !1;
-  };
-  return go(0, 0);
-}
-function matchName(m, query) {
-  let q = compact(query), name = m.name;
-  if (!q) return { score: 0, kind: "similar" };
-  let slug2 = typeof m.extra.slug == "string" ? m.extra.slug : null;
-  if (compact(name) === q || slug2 && compact(slug2) === q) return { score: 1, kind: "exact" };
-  if (translated(name) && !translated(query) && compact(name).includes(q)) return { score: 0.77, kind: "extension" };
-  let tags2 = [...name.matchAll(/[[(【]([^\])】]+)[\])】]|(?<=^|\s)-([A-Za-z0-9]{3,8})-(?=\s|$)/g)].map((x2) => x2[1] ?? x2[2]), bare2 = name.replace(/[[(【][^\])】]*[\])】]|(?<=^|\s)-[A-Za-z0-9]{3,8}-(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
-  if (bare2 && compact(bare2) === q) return { score: 0.99, kind: "title" };
-  let head = bare2.split(/\s+[-–—|+]\s+|:\s+/)[0], subtitled = head !== bare2 && compact(head) === q;
-  if (subtitled && ADDON.test(bare2.slice(head.length)) && !ADDON.test(query)) return { score: 0.77, kind: "extension" };
-  if (subtitled) return { score: 0.98, kind: "title" };
-  let last = bare2.split(/\s+[-–—|]\s+/);
-  if (last.length > 1 && compact(last.at(-1)) === q && abbreviates(query, last.slice(0, -1).join(" "))) return { score: 0.98, kind: "acronym" };
-  if (LOADER_TAIL.test(bare2) && compact(bare2.replace(LOADER_TAIL, "")) === q) return { score: 0.96, kind: "framework" };
-  if (BUILD_TAIL.test(bare2) && compact(bare2.replace(BUILD_TAIL, "")) === q) return { score: 0.97, kind: "title" };
-  let tagged = tags2.some((t) => compact(t) === q), qw = words(query);
-  if (compact(head.replace(/\s+(?:v\d+|v?\d+(?:\.\d+)+)\w*\s*$/i, "")) === q) return { score: 0.97, kind: "title" };
-  if ((tagged || tags2.some((t) => compact(t).replace(/(?:64|32)$/, "") === q)) && abbreviates(query, bare2)) return { score: 0.98, kind: "acronym" };
-  if (/[A-Z].*[A-Z]/.test(query) && qw.length === 1 && abbreviates(query, bare2, !0)) return { score: 0.9, kind: "acronym" };
-  let all = words(splitName(name).toLowerCase()), own2 = words(name), starts = qw.every((w, i2) => own2[i2] === w), rest = starts ? own2.slice(qw.length) : tagged ? words(name.replace(/[[\]()【】]/g, " ")).filter((w) => !qw.includes(w)) : null;
-  if (rest?.length && rest.every((w) => FILLER.has(w)) && rest.some((w) => ROOT.has(w))) return { score: 0.96, kind: "framework" };
-  if ((tagged || starts) && m.extra.role === "framework") return { score: 0.96, kind: "framework" };
-  let sim = Math.max(similarity(name, query), bare2 !== name ? similarity(bare2, query) * 0.99 : 0, head !== bare2 ? similarity(head, query) * 0.99 : 0, slug2 ? similarity(slug2, query) : 0);
-  return tagged || starts || qw.length === 1 && q.length > 3 && all.includes(q) ? { score: Math.min(0.77, Math.max(0.6, sim)), kind: "extension" } : { score: Math.min(normName(name) === normName(query) ? 0.96 : 0.94, sim), kind: "similar" };
-}
-var people = (s) => (s ?? "").split(/,|&|\/|\bet al\b\.?|\band\b/i).map(compact).filter((x2) => x2.length > 1);
-function filedUnder(name, query, others) {
-  if (!/^[A-Z0-9]{3,8}$/.test(query.trim())) return !1;
-  let head = (n) => n.split(/\s+[-–—|+]\s+|:\s+/)[0], tail = name.slice(head(name).length);
-  if (head(name) === name || compact(head(name)) !== compact(query) || words(tail).length >= 3 || abbreviates(query, tail)) return !1;
-  let q = query.trim().toLowerCase();
-  return new Set(others.filter((n) => words(n).includes(q) && compact(head(n)) !== q)).size >= 3;
-}
-var sameAuthor = (a, b) => {
-  let y = people(b);
-  return people(a).some((x2) => y.includes(x2));
-};
-function nameAndAuthor(query) {
-  let m = /^\s*(.{2,}?)\s+by\s+([^\s].{1,60}?)\s*$/i.exec(query);
-  return m && words(m[1]).some((w) => !isStop(w)) ? { name: m[1], author: m[2] } : null;
-}
-function matchListing(m, query) {
-  let whole = matchName(m, query), by = nameAndAuthor(query);
-  if (by && whole.score < NAMED) {
-    let part = matchName(m, by.name), ok3 = sameAuthor(m.author, by.author);
-    if (part.score > whole.score) return { ...part, score: ok3 ? part.score : Math.min(0.85, part.score * 0.88), author: { wanted: by.author, ok: ok3 } };
-  }
-  if (!by && whole.score < NAMED && m.author) {
-    let q = words(query), a = words(m.author), left = q.slice(0, a.length).join() === a.join() ? q.slice(a.length) : q.slice(-a.length).join() === a.join() ? q.slice(0, -a.length) : null;
-    if (left?.length && a.length) {
-      let part = matchName(m, left.join(" "));
-      if (part.score > whole.score) return { ...part, author: { wanted: m.author, ok: !0 } };
-    }
-  }
-  return whole;
-}
-
-// src/discovery/evidence.ts
-var authorId = (s) => (s ?? "").normalize("NFKC").trim().toLowerCase(), titleId = (name) => words(name.replace(/\s*[[(]([A-Za-z0-9]{3,8})[\])]/g, (all, tag2) => abbreviates(tag2, name.replace(all, ""), !0) ? "" : all)).join("");
-function sourceKey(raw) {
-  if (!raw) return null;
-  try {
-    let u = new URL(raw);
-    if (u.protocol !== "https:" || u.username || u.password || u.port || u.search || u.hash || !["github.com", "gitlab.com", "codeberg.org"].includes(u.hostname)) return null;
-    let path2 = u.pathname.replace(/\/+$/, "").replace(/\.git$/, "");
-    return /^\/[\w.-]+\/[\w.-]+$/.test(path2) ? u.hostname + path2.toLowerCase() : null;
-  } catch {
-    return null;
-  }
-}
-function identityKey(m) {
-  let author = authorId(m.author), title = titleId(m.name);
-  return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
-}
-function identityEvidence(a, b) {
-  if (a.game && b.game && a.game !== b.game) return null;
-  let author = !!authorId(a.author) && authorId(a.author) === authorId(b.author);
-  if (a.uid === b.uid) return { same: "identical provider project ID", strong: !0, author };
-  if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name) || !author) return null;
-  let x2 = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
-  return x2 && y ? x2 === y ? { same: "same title, credited author and source repository", strong: !0, author } : null : { same: `same title and credited author (${b.author})`, strong: !0, author };
-}
-function attributionSignal(m) {
-  let heading = (m.name + ". " + m.summary).slice(0, 900);
-  return /(?:\bunofficial[- ](?:port|version|reupload|fork|remake)\b|\b(?:this|an?) (?:is (?:an? )?)?re-?upload of\b|\[(?:unofficial|re-?upload)\])/i.test(heading) ? "unofficial" : "unverified";
-}
-function fusionEvidence(m) {
-  let tags2 = m.tags.map((t) => t.trim().toLowerCase()), text3 = (m.summary + `
-` + (m.body ?? "").slice(0, 1e4)).toLowerCase(), clauses = text3.split(/[.!?;\n]+/);
-  if (clauses.some((c) => /\bfusion\b/.test(c) && /\b(might|may|should|hope|todo|planned|untested|not tested|not sure|will soon)\b/.test(c)))
-    return { state: "unknown", reason: "the listing qualifies or has not tested Fusion support" };
-  for (let clause of clauses)
-    if (/\bfusion\b/.test(clause) && /\b(?:not (?:yet )?(?:fusion[- ])?(?:compatible|supported|synced|working|tested)|incompatible|unsupported|does(?:n.t| not) (?:work|sync|support)|no fusion support)\b/.test(clause))
-      return { state: /not (?:yet )?tested/.test(clause) ? "unknown" : "contradicted", reason: "the project text cautions against assuming Fusion support" };
-  return tags2.some((s) => /^(fusion (compatible|supported|synced)|supports fusion)$/.test(s)) || /\b(?:supports (?:bonelab )?fusion|(?:compatible|works|syncs) with (?:bonelab )?fusion|fusion[- ](?:compatible|support(?:ed)?|synced))\b/.test(text3) ? { state: "declared", reason: "the listing explicitly claims Fusion support; no runtime verification" } : tags2.includes("fusion") || /\bfusion\b/.test(text3) ? { state: "inferred", reason: "Fusion is mentioned, but compatibility is unconfirmed" } : { state: "unknown", reason: "no Fusion-specific compatibility evidence" };
-}
-function searchFocus(query) {
-  let q = query.toLowerCase(), result = [];
-  return /flash[- ]?lights?|handheld torch/.test(q) && result.push({ label: "flashlight", facet: [/\b(?:flash[- ]?lights?|handheld torches|handheld torch|tactical light|weapon light|headlamps?)\b/i] }), /\b(forest|woodland|woods)\b/.test(q) && /\b(dark|pitch[- ]black|blackout|unlit)\b/.test(q) && result.push({ label: "dark forest setting", anchor: /\b(forests?|woodlands?|woods)\b/i, facet: [/\b(forests?|woodlands?|woods)\b/i, /\b(dark(?:ness)?|pitch[- ]black|blackout|unlit|unilluminated)\b/i], strong: /\b(pitch[- ]black|unlit|no ambient light|complete darkness)\b/i }), /\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q) && result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] }), /\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q) && result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly: /\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] }), /\babandoned villages?\b/.test(q) && result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] }), result;
-}
-function matchFocus(m, f) {
-  let text3 = [m.name, m.summary, m.tags.join(" "), (m.body ?? "").slice(0, 1e4)].join(" ");
-  return f.anchor && !f.anchor.test(text3) ? 0 : f.facet.filter((re) => re.test(text3)).length / f.facet.length;
-}
-
-// src/discovery/rank.ts
-init_text();
-var WEIGHTS = { relevance: 30, compatibility: 20, implementation: 15, community: 10, maintenance: 10, originality: 10, performance: 5 }, clamp = (x2) => Math.max(0, Math.min(1, x2)), days = (iso2) => iso2 ? (Date.now() - Date.parse(iso2)) / 864e5 : null, docs = /* @__PURE__ */ new WeakMap();
-function doc(m) {
-  let d = docs.get(m);
-  return d || docs.set(m, d = { name: stemmed(splitName(m.name) + " " + m.name), tags: stemmed(m.tags.join(" ")), summary: stemmed(m.summary), body: stemmed((m.body ?? "").slice(0, 12e3)) }), d;
-}
-function poolIdf(pool, parsed) {
-  let out = /* @__PURE__ */ new Map(), n = Math.max(pool.length, 1);
-  for (let t of new Set(parsed.groups.flatMap((g2) => g2.terms.map((x2) => x2.t)))) {
-    let df = 0;
-    for (let m of pool) {
-      let d = doc(m);
-      (d.name + d.summary).includes(` ${t} `) && df++;
-    }
-    out.set(t, n < 20 ? 1 : 0.55 + 0.45 * clamp(Math.log((n + 1) / (df + 1)) / Math.log(n + 1) / 0.6));
-  }
-  return out;
-}
-function relevance2(m, p, idf) {
-  if (!p.groups.length) return { score: 0, matched: [] };
-  let d = doc(m), matched = [], miss = 1, sum = 0, tot = 0;
-  for (let g2 of p.groups) {
-    let best = 0, extra = 0, loose = 0, firm = !1;
-    for (let t of g2.terms) {
-      let key = ` ${t.t} `, f = d.name.includes(key) ? 1 : d.summary.includes(key) ? 0.85 : d.tags.includes(key) ? 0.7 : d.body.includes(key) ? 0.45 : 0;
-      if (!f) continue;
-      t.part ? loose++ : firm = !0;
-      let v = f * t.w * (idf.get(t.t) ?? 1);
-      v > best ? (extra += best * 0.15, best = v) : extra += v * 0.15;
-    }
-    let weak = !firm && loose === 1, s = clamp(best + Math.min(extra, 0.2)) * (weak ? 0.4 : 1);
-    s > 0.25 && !weak && matched.push(g2.name), miss *= 1 - s * 0.72 * g2.weight, sum += s * g2.weight, tot += g2.weight;
-  }
-  return { score: clamp(0.75 * (1 - miss) + 0.25 * (sum / tot) * 1.6), matched };
-}
-function scoreMod(m, c) {
-  let reasons = [], warnings = [], rel = relevance2(m, c.parsed, c.idf), r = rel.score;
-  rel.matched.length && reasons.push(`matches ${rel.matched.slice(0, 5).join(", ")}`);
-  let focus = c.focus ?? searchFocus(c.parsed.text), subjectFit = 1, subjectTitle = !1;
-  for (let f of focus) {
-    let hit = matchFocus(m, f);
-    subjectFit = Math.min(subjectFit, hit), f.sourceOnly?.test(m.summary) && (subjectFit *= 0.64, warnings.push("may be a framework rather than standalone gameplay")), hit === 1 && f.facet.every((t) => t.test(m.name)) && (r = Math.max(r, 0.99), subjectTitle = !0), hit === 1 ? (r = Math.max(r, 0.76), reasons.unshift(`listing describes ${f.label}`), f.strong && !f.strong.test([m.name, m.summary, m.body ?? "", ...m.tags].join(" ")) && (subjectFit = Math.min(subjectFit, 0.82), warnings.push("described as dark; pitch-black lighting is unconfirmed"))) : hit > 0 && warnings.push(`only partial evidence for ${f.label}`);
-  }
-  let d = doc(m), perfOnly = c.parsed.groups.length > 0 && c.parsed.groups.every((g2) => g2.name === "performance");
-  perfOnly && (m.kind === "map" || d.tags.includes(" map ")) && !/performance|fps|optimi[sz]|\blag|stutter/i.test(m.name) && (r *= 0.6, warnings.push("a map that mentions performance, not a performance mod")), perfOnly && !/performance|fps|optimi[sz]|\blag|stutter|frame ?rate/i.test([m.name, m.summary, ...m.tags].join(" ")) && (r *= 0.4);
-  let bad3 = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
-  bad3 && (r *= 0.25, warnings.push(`mentions "${bad3.t}", which you asked to avoid (${bad3.why})`));
-  let comp = null;
-  if (c.gameVersion && m.gameVersions.length) {
-    let ok3 = declares(m.gameVersions, c.gameVersion);
-    comp = ok3 ? 1 : 0, ok3 ? reasons.push(`declares support for ${c.gameVersion}`) : warnings.push(`does not list ${c.gameVersion}; declares ${m.gameVersions.slice(-3).join(", ")}`);
-  }
-  if (c.loader && m.loaders.length) {
-    let ok3 = m.loaders.includes(c.loader);
-    !ok3 && c.loader === "quilt" && m.loaders.includes("fabric") ? warnings.push("Fabric listed; Quilt compatibility unconfirmed") : ok3 ? comp ??= 0.8 : (comp = 0, warnings.push(`no ${c.loader} build listed`));
-  }
-  if (c.gameVersion && c.loader && comp !== 0) {
-    let list6 = m.extra.compatibilityPairs;
-    Array.isArray(list6) && list6.some((item) => !!item && typeof item == "object" && "gameVersion" in item && typeof item.gameVersion == "string" && declares([item.gameVersion], c.gameVersion) && "loader" in item && typeof item.loader == "string" && item.loader.toLowerCase() === c.loader.toLowerCase()) ? (comp = 1, reasons.push("a listed file declares both the requested game version and loader")) : (comp !== null && (comp = Math.min(comp, 0.65)), warnings.push("no single release confirmed for both the requested game version and loader"));
-  }
-  let fusionWeight = 1;
-  if (c.game?.key === "bonelab" && /\bfusion\b/i.test(c.parsed.text)) {
-    let evidence = fusionEvidence(m);
-    evidence.state === "declared" ? reasons.unshift(evidence.reason) : (warnings.unshift(evidence.reason), fusionWeight = evidence.state === "contradicted" ? 0.18 : evidence.state === "inferred" ? 0.87 : 0.8);
-  }
-  let good = [
-    [!!m.sourceUrl, 0.3, "public source"],
-    [m.extra.versionCount >= 4, 0.2, `${m.extra.versionCount} releases`],
-    [(m.body?.length ?? 0) > 800, 0.2, "substantial documentation"],
-    [/\bconfig(ur|s|\b)/i.test(`${m.summary} ${m.body ?? ""}`), 0.15, "configurable"],
-    [!!m.license && !/unknown|all-rights/i.test(m.license), 0.1, `${m.license} licence`]
-  ].filter((e) => e[0]), impl = m.body !== null || m.extra.versionCount !== void 0 ? clamp(0.3 + good.reduce((n, e) => n + e[1], 0) * 0.75) : good.length >= 2 ? 0.6 : null;
-  good.length && reasons.push(good.map((e) => e[2]).join(", "));
-  let comm = null;
-  if (m.rating !== null) comm = clamp(m.rating);
-  else if (m.likes !== null && m.downloads !== null && m.downloads >= 30) {
-    let prior = RATE[m.provider] ?? 0.01, rate = (m.likes + 3) / (m.downloads + 3 / prior);
-    comm = clamp(0.5 + Math.log10(rate / prior) * 0.35);
-  } else m.likes !== null && m.downloads === null && m.likes > 0 && (comm = clamp(0.45 + Math.log10(m.likes + 1) * 0.12));
-  comm !== null && comm > 0.65 && reasons.push(m.rating !== null ? `rated ${Math.round(m.rating * 100)}%` : `${m.likes} likes on ${m.downloads ?? "unknown"} downloads, above average for ${m.provider}`);
-  let maint = null, age2 = days(m.updatedAt);
-  m.deprecated ? (maint = 0, warnings.push("marked deprecated or discontinued")) : age2 !== null && Number.isFinite(age2) && age2 >= 0 && (maint = age2 < 60 ? 1 : age2 < 180 ? 0.85 : age2 < 365 ? 0.65 : age2 < 730 ? 0.4 : 0.2, reasons.push(`updated ${m.updatedAt.slice(0, 10)}`), age2 > 730 && warnings.push(`no update in ${Math.floor(age2 / 365)} years`));
-  let orig = null;
-  m.downloads !== null && (orig = clamp(1.05 - Math.log10(m.downloads + 10) / 7)), attributionSignal(m) === "unofficial" && warnings.push("self-described unofficial release or reupload; original authorship unverified"), m.extra.reuploadOf && (orig = 0, warnings.push(`looks like a reupload of ${String(m.extra.reuploadOf)}`));
-  let factors = { relevance: r, compatibility: comp, implementation: impl, community: comm, maintenance: maint, originality: orig, performance: null }, w = { ...WEIGHTS, ...c.weights };
-  w.originality *= 0.5 + c.novelty * 1.5;
-  let num6 = 0, den = 0, known2 = 0;
-  for (let k of Object.keys(w)) {
-    let v = factors[k];
-    den += w[k], v !== null && (known2 += w[k]), num6 += w[k] * (v ?? 0.45);
-  }
-  let total = num6 / den * 100;
-  if (c.adoption && m.downloads !== null) {
-    let used = clamp((Math.log10(m.downloads + 1) - 2) / 5);
-    total = total * (1 - c.adoption) + used * 100 * c.adoption, used > 0.7 && reasons.push(`proven in wide use (${m.downloads.toLocaleString("en-US")} downloads)`);
-  }
-  total *= 0.35 + 0.65 * Math.min(1, r / 0.55), total *= fusionWeight * (0.24 + 0.76 * subjectFit), subjectTitle && (total += Math.min(4, (100 - total) * 0.25)), comp === 0 ? total *= 0.4 : comp === null && c.gameVersion && c.loader && (total *= 0.93), m.deprecated && (total *= 0.5);
-  let share = known2 / den;
-  return { total: Math.round(total * 10) / 10, factors, confidence: share > 0.85 ? "high" : share > 0.6 ? "medium" : "low", reasons, warnings, matched: rel.matched };
-}
-var RATE = { thunderstore: 7e-5, modrinth: 17e-4, nexus: 0.025, steam: 0.029, gamebanana: 0.01, gta5mods: 5e-3, modworkshop: 0.02, modio: 0.01, curseforge: 1e-4 };
+// src/discovery/compat-state.ts
 function declares(list6, want) {
   let normal = (s) => s.trim().toLowerCase().replace(/^b(?:uild)?\s*(?=\d)/, ""), n = normal(want), major = n.split(".")[0];
   return list6.some((v) => {
     let d = normal(v);
-    return d === n || d === major && d !== "1";
+    return d === n || d === major && d !== "1" || n === major && n !== "1" && d.startsWith(`${n}.`);
   });
 }
+var DRAWN_BY = /* @__PURE__ */ new Set(["minecraft", "vanilla", "iris", "optifine", "canvas"]), drawn = (loaders) => loaders.length > 0 && loaders.every((l) => DRAWN_BY.has(l));
+function loaderFit(loaders, loader, gameVersion) {
+  if (!loaders.length) return null;
+  if (drawn(loaders)) return !0;
+  let have = loaders.map((l) => l.toLowerCase()), want = loader.toLowerCase();
+  return have.includes(want) ? !0 : want === "quilt" && have.includes("fabric") || want === "neoforge" && gameVersion === "1.20.1" && have.includes("forge") ? null : !1;
+}
+var complete = (m) => m.provider !== "gta5mods" && m.extra.discoveryCoverage !== "partial" && m.extra.discoveryCoverage !== "stale";
+function compatibility(m, want, verified) {
+  let { gameVersion, loader } = want, version2 = null, build2 = null;
+  if (gameVersion && m.gameVersions.length && (version2 = declares(m.gameVersions, gameVersion) ? !0 : complete(m) ? !1 : null), loader) {
+    let datapack = m.loaders.includes("datapack") || m.tags.includes("datapack");
+    build2 = m.kind === "resource" ? !0 : loaderFit(m.loaders, loader, gameVersion), build2 === !1 && (datapack || !complete(m)) && (build2 = null);
+  }
+  let out = (state2, pending = !1) => ({ state: state2, pending, version: version2, build: build2 });
+  if (!gameVersion && !loader) return out("unknown");
+  if (version2 === !1 || build2 === !1) return out("incompatible");
+  if (!gameVersion) return out(build2 ? "compatible" : "unknown");
+  if (!loader) return out(version2 ? "compatible" : "unknown");
+  if (verified === !0) return out("compatible");
+  if (verified === !1) return out("incompatible");
+  let pairs = m.extra.compatibilityPairs;
+  return Array.isArray(pairs) && pairs.some((p) => !!p && typeof p == "object" && "gameVersion" in p && typeof p.gameVersion == "string" && declares([p.gameVersion], gameVersion) && "loader" in p && typeof p.loader == "string" && p.loader.toLowerCase() === loader.toLowerCase()) || version2 && build2 && (m.kind === "resource" || m.gameVersions.length === 1 && m.loaders.length === 1) ? out("compatible") : out("unknown", version2 === !0 || build2 === !0);
+}
+function releaseState(v, want) {
+  let g2 = want.gameVersion ? v.gameVersions.length ? declares(v.gameVersions, want.gameVersion) : null : !0, l = !want.loader || v.loaders.includes("datapack") ? !0 : loaderFit(v.loaders, want.loader, want.gameVersion);
+  return g2 === !1 || l === !1 ? !1 : g2 === null || l === null ? null : !0;
+}
+var targetName = (want) => [want.gameVersion, want.loader].filter(Boolean).join(" ");
 
 // src/analysis/compat.ts
 init_text();
@@ -39135,7 +38945,7 @@ function meets(version2, rs) {
 }
 
 // src/analysis/compat.ts
-var PLATFORM = /* @__PURE__ */ new Set(["minecraft", "java", "fabricloader", "fabric-loader", "quilt_loader", "quilted_fabric_api_loader", "forge", "neoforge", "mixinextras", "javafml", "lowcodefml", "fml", "mixin"]), LOADER_IDS = { fabric: ["fabricloader", "fabric-loader"], quilt: ["quilt_loader", "fabricloader"], forge: ["forge"], neoforge: ["neoforge"] }, DRAWN_BY = /* @__PURE__ */ new Set(["minecraft", "vanilla", "iris", "optifine", "canvas"]), drawn = (loaders) => loaders.length > 0 && loaders.every((l) => DRAWN_BY.has(l));
+var PLATFORM = /* @__PURE__ */ new Set(["minecraft", "java", "fabricloader", "fabric-loader", "quilt_loader", "quilted_fabric_api_loader", "forge", "neoforge", "mixinextras", "javafml", "lowcodefml", "fml", "mixin"]), LOADER_IDS = { fabric: ["fabricloader", "fabric-loader"], quilt: ["quilt_loader", "fabricloader"], forge: ["forge"], neoforge: ["neoforge"] };
 function analyse(items2, o) {
   let out = [], name = (u) => items2.find((i2) => i2.uid === u)?.mod.name ?? o.names?.(u) ?? u, inPack = new Map(items2.map((i2) => [i2.uid, i2])), add = (level, type, mods, detail, evidence) => {
     out.push({ level, type, mods, detail, evidence });
@@ -40025,6 +39835,10 @@ var modrinth = {
   async versions(id3, ctx) {
     return (await getJson(`${API3}/project/${encodeURIComponent(id3)}/version?include_changelog=false`, { ttl: 36e5, ...ctx })).map(toVersion2);
   },
+  async fits(id3, { gameVersion, loader }, ctx) {
+    let also = loader === "quilt" ? ["fabric"] : loader === "neoforge" && gameVersion === "1.20.1" ? ["forge"] : [], r = await getJson(`${API3}/project/${encodeURIComponent(id3)}/version?${qs({ include_changelog: "false", game_versions: JSON.stringify([gameVersion]), loaders: JSON.stringify([loader, ...also, "datapack"]) })}`, { ttl: 18e5, ...ctx });
+    return r.some((v) => v.loaders.includes(loader) || v.loaders.includes("datapack")) ? !0 : r.length ? null : !1;
+  },
   async changelog(id3, ctx) {
     return (await getJson(`${API3}/project/${encodeURIComponent(id3)}/version`, { ttl: 216e5, ...ctx })).slice(0, 10).map((v) => `## ${v.version_number} (${v.date_published.slice(0, 10)}, ${v.game_versions.slice(-3).join("/")})
 ${plain(v.changelog ?? "", 2500) || "(no text)"}`).join(`
@@ -40752,6 +40566,230 @@ function providersFor(game2, only) {
 init_db();
 init_text();
 
+// src/discovery/evidence.ts
+init_text();
+
+// src/discovery/names.ts
+init_text();
+var NAMED = 0.95, TRANSLATION = /\b(?:translation|traduc\w*|traducci[oó]n|traduction|übersetzung|spolszczenie|polish|french|german|spanish|russian|chinese|japanese|korean|italian|portuguese|czech|turkish|deutsch|pt-?br)\b|перевод|汉化|翻译|한글/i, ADDON = /\b(?:add-?ons?|patch(?:es)?|fix(?:es)?|expansion|compendium|lite)\b/i, LANGUAGE_TAG = /(?:[[(]|(?<=^|\s)-)(?:rus?|ger|de|fre?|pl|es|esp|it|cn|chs|cht|jp|jpn|kr|tr|cz|ptbr|pt-br)(?:[\])]|-(?=\s|$))|\bRUS\b/i, translated = (title) => TRANSLATION.test(title) || LANGUAGE_TAG.test(title), BUILD_TAIL = /(?:\s+(?:(?:32|64)[- ]?bit|x64|x86|beta|alpha))+$/i, LOADER_TAIL = /\s+for\s+(?:(?:skse|f4se|nvse|sfse|obse)(?:64)?(?:\s+plugins)?|gta ?(?:v|5)|skyrim(?: se)?|fallout ?4)$/i, compact = (s) => words(s).join(""), ROOT = /* @__PURE__ */ new Set(["base", "framework", "core", "library", "lib"]), FILLER = /* @__PURE__ */ new Set([...ROOT, "weapon", "weapons", "swep", "sweps", "vehicle", "vehicles", "the", "a", "mod", "addon", "official", "main"]);
+function abbreviates(tag2, title, whole = !1) {
+  let t = compact(tag2), w = words(title.replace(/['’]s\b/g, "")).filter((x2) => !["the", "of", "and", "a"].includes(x2));
+  if (t.length < 3 || w.length < 2 || t === w[0]) return !1;
+  let go = (i2, n) => {
+    if (i2 === t.length) return n >= w.length || !whole && n >= 3;
+    let x2 = w[n];
+    if (!x2) return !1;
+    for (let k = 1; k <= Math.min(x2.length, t.length - i2) && t[i2 + k - 1] === x2[k - 1]; k++) if (go(i2 + k, n + 1)) return !0;
+    return !1;
+  };
+  return go(0, 0);
+}
+function matchName(m, query) {
+  let q = compact(query), name = m.name;
+  if (!q) return { score: 0, kind: "similar" };
+  let slug2 = typeof m.extra.slug == "string" ? m.extra.slug : null;
+  if (compact(name) === q || slug2 && compact(slug2) === q) return { score: 1, kind: "exact" };
+  if (translated(name) && !translated(query) && compact(name).includes(q)) return { score: 0.77, kind: "extension" };
+  let tags2 = [...name.matchAll(/[[(【]([^\])】]+)[\])】]|(?<=^|\s)-([A-Za-z0-9]{3,8})-(?=\s|$)/g)].map((x2) => x2[1] ?? x2[2]), bare2 = name.replace(/[[(【][^\])】]*[\])】]|(?<=^|\s)-[A-Za-z0-9]{3,8}-(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+  if (bare2 && compact(bare2) === q) return { score: 0.99, kind: "title" };
+  let head = bare2.split(/\s+[-–—|+]\s+|:\s+/)[0], subtitled = head !== bare2 && compact(head) === q;
+  if (subtitled && ADDON.test(bare2.slice(head.length)) && !ADDON.test(query)) return { score: 0.77, kind: "extension" };
+  if (subtitled) return { score: 0.98, kind: "title" };
+  let last = bare2.split(/\s+[-–—|]\s+/);
+  if (last.length > 1 && compact(last.at(-1)) === q && abbreviates(query, last.slice(0, -1).join(" "))) return { score: 0.98, kind: "acronym" };
+  if (LOADER_TAIL.test(bare2) && compact(bare2.replace(LOADER_TAIL, "")) === q) return { score: 0.96, kind: "framework" };
+  if (BUILD_TAIL.test(bare2) && compact(bare2.replace(BUILD_TAIL, "")) === q) return { score: 0.97, kind: "title" };
+  let tagged = tags2.some((t) => compact(t) === q), qw = words(query);
+  if (compact(head.replace(/\s+(?:v\d+|v?\d+(?:\.\d+)+)\w*\s*$/i, "")) === q) return { score: 0.97, kind: "title" };
+  if ((tagged || tags2.some((t) => compact(t).replace(/(?:64|32)$/, "") === q)) && abbreviates(query, bare2)) return { score: 0.98, kind: "acronym" };
+  if (/[A-Z].*[A-Z]/.test(query) && qw.length === 1 && abbreviates(query, bare2, !0)) return { score: 0.9, kind: "acronym" };
+  let all = words(splitName(name).toLowerCase()), own2 = words(name), starts = qw.every((w, i2) => own2[i2] === w), rest = starts ? own2.slice(qw.length) : tagged ? words(name.replace(/[[\]()【】]/g, " ")).filter((w) => !qw.includes(w)) : null;
+  if (rest?.length && rest.every((w) => FILLER.has(w)) && rest.some((w) => ROOT.has(w))) return { score: 0.96, kind: "framework" };
+  if ((tagged || starts) && m.extra.role === "framework") return { score: 0.96, kind: "framework" };
+  let sim = Math.max(similarity(name, query), bare2 !== name ? similarity(bare2, query) * 0.99 : 0, head !== bare2 ? similarity(head, query) * 0.99 : 0, slug2 ? similarity(slug2, query) : 0);
+  return tagged || starts || qw.length === 1 && q.length > 3 && all.includes(q) ? { score: Math.min(0.77, Math.max(0.6, sim)), kind: "extension" } : { score: Math.min(normName(name) === normName(query) ? 0.96 : 0.94, sim), kind: "similar" };
+}
+var people = (s) => (s ?? "").split(/,|&|\/|\bet al\b\.?|\band\b/i).map(compact).filter((x2) => x2.length > 1);
+function filedUnder(name, query, others) {
+  if (!/^[A-Z0-9]{3,8}$/.test(query.trim())) return !1;
+  let head = (n) => n.split(/\s+[-–—|+]\s+|:\s+/)[0], tail = name.slice(head(name).length);
+  if (head(name) === name || compact(head(name)) !== compact(query) || words(tail).length >= 3 || abbreviates(query, tail)) return !1;
+  let q = query.trim().toLowerCase();
+  return new Set(others.filter((n) => words(n).includes(q) && compact(head(n)) !== q)).size >= 3;
+}
+var sameAuthor = (a, b) => {
+  let y = people(b);
+  return people(a).some((x2) => y.includes(x2));
+};
+function nameAndAuthor(query) {
+  let m = /^\s*(.{2,}?)\s+by\s+([^\s].{1,60}?)\s*$/i.exec(query);
+  return m && words(m[1]).some((w) => !isStop(w)) ? { name: m[1], author: m[2] } : null;
+}
+function matchListing(m, query) {
+  let whole = matchName(m, query), by = nameAndAuthor(query);
+  if (by && whole.score < NAMED) {
+    let part = matchName(m, by.name), ok3 = sameAuthor(m.author, by.author);
+    if (part.score > whole.score) return { ...part, score: ok3 ? part.score : Math.min(0.85, part.score * 0.88), author: { wanted: by.author, ok: ok3 } };
+  }
+  if (!by && whole.score < NAMED && m.author) {
+    let q = words(query), a = words(m.author), left = q.slice(0, a.length).join() === a.join() ? q.slice(a.length) : q.slice(-a.length).join() === a.join() ? q.slice(0, -a.length) : null;
+    if (left?.length && a.length) {
+      let part = matchName(m, left.join(" "));
+      if (part.score > whole.score) return { ...part, author: { wanted: m.author, ok: !0 } };
+    }
+  }
+  return whole;
+}
+
+// src/discovery/evidence.ts
+var authorId = (s) => (s ?? "").normalize("NFKC").trim().toLowerCase(), titleId = (name) => words(name.replace(/\s*[[(]([A-Za-z0-9]{3,8})[\])]/g, (all, tag2) => abbreviates(tag2, name.replace(all, ""), !0) ? "" : all)).join("");
+function sourceKey(raw) {
+  if (!raw) return null;
+  try {
+    let u = new URL(raw);
+    if (u.protocol !== "https:" || u.username || u.password || u.port || u.search || u.hash || !["github.com", "gitlab.com", "codeberg.org"].includes(u.hostname)) return null;
+    let path2 = u.pathname.replace(/\/+$/, "").replace(/\.git$/, "");
+    return /^\/[\w.-]+\/[\w.-]+$/.test(path2) ? u.hostname + path2.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+function identityKey(m) {
+  let author = authorId(m.author), title = titleId(m.name);
+  return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
+}
+function identityEvidence(a, b) {
+  if (a.game && b.game && a.game !== b.game) return null;
+  let author = !!authorId(a.author) && authorId(a.author) === authorId(b.author);
+  if (a.uid === b.uid) return { same: "identical provider project ID", strong: !0, author };
+  if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name) || !author) return null;
+  let x2 = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
+  return x2 && y ? x2 === y ? { same: "same title, credited author and source repository", strong: !0, author } : null : { same: `same title and credited author (${b.author})`, strong: !0, author };
+}
+function attributionSignal(m) {
+  let heading = (m.name + ". " + m.summary).slice(0, 900);
+  return /(?:\bunofficial[- ](?:port|version|reupload|fork|remake)\b|\b(?:this|an?) (?:is (?:an? )?)?re-?upload of\b|\[(?:unofficial|re-?upload)\])/i.test(heading) ? "unofficial" : "unverified";
+}
+function fusionEvidence(m) {
+  let tags2 = m.tags.map((t) => t.trim().toLowerCase()), text3 = (m.summary + `
+` + (m.body ?? "").slice(0, 1e4)).toLowerCase(), clauses = text3.split(/[.!?;\n]+/);
+  if (clauses.some((c) => /\bfusion\b/.test(c) && /\b(might|may|should|hope|todo|planned|untested|not tested|not sure|will soon)\b/.test(c)))
+    return { state: "unknown", reason: "the listing qualifies or has not tested Fusion support" };
+  for (let clause of clauses)
+    if (/\bfusion\b/.test(clause) && /\b(?:not (?:yet )?(?:fusion[- ])?(?:compatible|supported|synced|working|tested)|incompatible|unsupported|does(?:n.t| not) (?:work|sync|support)|no fusion support)\b/.test(clause))
+      return { state: /not (?:yet )?tested/.test(clause) ? "unknown" : "contradicted", reason: "the project text cautions against assuming Fusion support" };
+  return tags2.some((s) => /^(fusion (compatible|supported|synced)|supports fusion)$/.test(s)) || /\b(?:supports (?:bonelab )?fusion|(?:compatible|works|syncs) with (?:bonelab )?fusion|fusion[- ](?:compatible|support(?:ed)?|synced))\b/.test(text3) ? { state: "declared", reason: "the listing explicitly claims Fusion support; no runtime verification" } : tags2.includes("fusion") || /\bfusion\b/.test(text3) ? { state: "inferred", reason: "Fusion is mentioned, but compatibility is unconfirmed" } : { state: "unknown", reason: "no Fusion-specific compatibility evidence" };
+}
+var FUSION_FILLER = /* @__PURE__ */ new Set(["bonelab", "bone", "lab", "mod", "the", "multiplayer", "framework"]);
+function isFusion(m) {
+  let left = words(splitName(m.name)).filter((w) => !FUSION_FILLER.has(w));
+  return m.kind !== "cosmetic" && m.kind !== "map" && left.length === 1 && left[0] === "fusion";
+}
+function asksFusionSupport(query) {
+  let w = words(nameAndAuthor(query)?.name ?? query);
+  return w.includes("fusion") && w.some((x2) => x2 !== "fusion" && x2 !== "download" && x2 !== "latest" && !FUSION_FILLER.has(x2));
+}
+function searchFocus(query) {
+  let q = query.toLowerCase(), result = [];
+  return /flash[- ]?lights?|handheld torch/.test(q) && result.push({ label: "flashlight", facet: [/\b(?:flash[- ]?lights?|handheld torches|handheld torch|tactical light|weapon light|headlamps?)\b/i] }), /\b(forest|woodland|woods)\b/.test(q) && /\b(dark|pitch[- ]black|blackout|unlit)\b/.test(q) && result.push({ label: "dark forest setting", anchor: /\b(forests?|woodlands?|woods)\b/i, facet: [/\b(forests?|woodlands?|woods)\b/i, /\b(dark(?:ness)?|pitch[- ]black|blackout|unlit|unilluminated)\b/i], strong: /\b(pitch[- ]black|unlit|no ambient light|complete darkness)\b/i }), /\b(handl(?:ing|e)|gunplay)\b/.test(q) && /\b(weapons?|guns?|gunplay|firearms?)\b/.test(q) && result.push({ label: "weapon handling", facet: [/\b(gunplay|recoil|reloading|reload|jamming|(?:firearm|weapon|gun) (?:mechanics|handling))\b/i] }), /\b(?:temperature|thermoregulation)\b/.test(q) && /\bsurvival\b/.test(q) && result.push({ label: "survival temperature", anchor: /\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, sourceOnly: /\b(?:library|technical core|API for)\b/i, facet: [/\b(temperature|hypothermia|overheat(?:ing)?|frostbite|thermoregulation|body heat|freez(?:ing|e))\b/i, /\b(players?|body|hypothermia|frostbite|hypothermic|temperature survival|temperature you (?:actually )?(?:feel|experience))\b/i] }), /\babandoned villages?\b/.test(q) && result.push({ label: "abandoned village", anchor: /\b(villages?|settlements?)\b/i, facet: [/\b(villages?|settlements?)\b/i, /\b(abandoned|derelict|ruined|ruins|deserted|zombie villages?)\b/i] }), result;
+}
+function matchFocus(m, f) {
+  let text3 = [m.name, m.summary, m.tags.join(" "), (m.body ?? "").slice(0, 1e4)].join(" ");
+  return f.anchor && !f.anchor.test(text3) ? 0 : f.facet.filter((re) => re.test(text3)).length / f.facet.length;
+}
+
+// src/discovery/rank.ts
+init_text();
+var WEIGHTS = { relevance: 30, compatibility: 20, implementation: 15, community: 10, maintenance: 10, originality: 10, performance: 5 }, clamp = (x2) => Math.max(0, Math.min(1, x2)), days = (iso2) => iso2 ? (Date.now() - Date.parse(iso2)) / 864e5 : null, docs = /* @__PURE__ */ new WeakMap();
+function doc(m) {
+  let d = docs.get(m);
+  return d || docs.set(m, d = { name: stemmed(splitName(m.name) + " " + m.name), tags: stemmed(m.tags.join(" ")), summary: stemmed(m.summary), body: stemmed((m.body ?? "").slice(0, 12e3)) }), d;
+}
+function poolIdf(pool, parsed) {
+  let out = /* @__PURE__ */ new Map(), n = Math.max(pool.length, 1);
+  for (let t of new Set(parsed.groups.flatMap((g2) => g2.terms.map((x2) => x2.t)))) {
+    let df = 0;
+    for (let m of pool) {
+      let d = doc(m);
+      (d.name + d.summary).includes(` ${t} `) && df++;
+    }
+    out.set(t, n < 20 ? 1 : 0.55 + 0.45 * clamp(Math.log((n + 1) / (df + 1)) / Math.log(n + 1) / 0.6));
+  }
+  return out;
+}
+function relevance2(m, p, idf) {
+  if (!p.groups.length) return { score: 0, matched: [] };
+  let d = doc(m), matched = [], miss = 1, sum = 0, tot = 0;
+  for (let g2 of p.groups) {
+    let best = 0, extra = 0, loose = 0, firm = !1;
+    for (let t of g2.terms) {
+      let key = ` ${t.t} `, f = d.name.includes(key) ? 1 : d.summary.includes(key) ? 0.85 : d.tags.includes(key) ? 0.7 : d.body.includes(key) ? 0.45 : 0;
+      if (!f) continue;
+      t.part ? loose++ : firm = !0;
+      let v = f * t.w * (idf.get(t.t) ?? 1);
+      v > best ? (extra += best * 0.15, best = v) : extra += v * 0.15;
+    }
+    let weak = !firm && loose === 1, s = clamp(best + Math.min(extra, 0.2)) * (weak ? 0.4 : 1);
+    s > 0.25 && !weak && matched.push(g2.name), miss *= 1 - s * 0.72 * g2.weight, sum += s * g2.weight, tot += g2.weight;
+  }
+  return { score: clamp(0.75 * (1 - miss) + 0.25 * (sum / tot) * 1.6), matched };
+}
+function scoreMod(m, c) {
+  let reasons = [], warnings = [], rel = relevance2(m, c.parsed, c.idf), r = rel.score;
+  rel.matched.length && reasons.push(`matches ${rel.matched.slice(0, 5).join(", ")}`);
+  let focus = c.focus ?? searchFocus(c.parsed.text), subjectFit = 1, subjectTitle = !1;
+  for (let f of focus) {
+    let hit = matchFocus(m, f);
+    subjectFit = Math.min(subjectFit, hit), f.sourceOnly?.test(m.summary) && (subjectFit *= 0.64, warnings.push("may be a framework rather than standalone gameplay")), hit === 1 && f.facet.every((t) => t.test(m.name)) && (r = Math.max(r, 0.99), subjectTitle = !0), hit === 1 ? (r = Math.max(r, 0.76), reasons.unshift(`listing describes ${f.label}`), f.strong && !f.strong.test([m.name, m.summary, m.body ?? "", ...m.tags].join(" ")) && (subjectFit = Math.min(subjectFit, 0.82), warnings.push("described as dark; pitch-black lighting is unconfirmed"))) : hit > 0 && warnings.push(`only partial evidence for ${f.label}`);
+  }
+  let d = doc(m), perfOnly = c.parsed.groups.length > 0 && c.parsed.groups.every((g2) => g2.name === "performance");
+  perfOnly && (m.kind === "map" || d.tags.includes(" map ")) && !/performance|fps|optimi[sz]|\blag|stutter/i.test(m.name) && (r *= 0.6, warnings.push("a map that mentions performance, not a performance mod")), perfOnly && !/performance|fps|optimi[sz]|\blag|stutter|frame ?rate/i.test([m.name, m.summary, ...m.tags].join(" ")) && (r *= 0.4);
+  let bad3 = c.parsed.avoid.find((a) => d.name.includes(` ${a.t} `) || d.summary.includes(` ${a.t} `) || d.tags.includes(` ${a.t} `));
+  bad3 && (r *= 0.25, warnings.push(`mentions "${bad3.t}", which you asked to avoid (${bad3.why})`));
+  let want = { gameVersion: c.gameVersion, loader: c.loader }, verified = c.verified?.get(m.uid), fit = compatibility(m, want, verified), comp = null;
+  c.gameVersion && m.gameVersions.length && (declares(m.gameVersions, c.gameVersion) ? (comp = 1, reasons.push(`declares support for ${c.gameVersion}`)) : (comp = fit.version === !1 ? 0 : null, warnings.push(`does not list ${c.gameVersion}; declares ${m.gameVersions.slice(-3).join(", ")}`))), c.loader && m.loaders.length && (fit.build === !1 ? (comp = 0, warnings.push(`no ${c.loader} build listed`)) : fit.build === !0 ? comp ??= 0.8 : c.loader === "quilt" && m.loaders.includes("fabric") ? warnings.push("Fabric listed; Quilt compatibility unconfirmed") : warnings.push(`${c.loader} build not listed, but not ruled out`)), c.gameVersion && c.loader && fit.state === "compatible" ? (comp = 1, verified ? reasons.push("a release confirms both the requested game version and loader") : Array.isArray(m.extra.compatibilityPairs) && reasons.push("a listed file declares both the requested game version and loader")) : c.gameVersion && c.loader && fit.state === "incompatible" ? (verified === !1 && warnings.unshift("no release supports both the requested game version and loader"), comp = 0) : c.gameVersion && c.loader && comp !== 0 && (fit.version !== null || fit.build !== null) ? (comp !== null && (comp = Math.min(comp, 0.65)), warnings.push("no single release confirmed for both the requested game version and loader")) : (c.gameVersion || c.loader) && fit.state === "unknown" && comp === null && warnings.push(`compatibility with ${targetName(want)} unknown`);
+  let fusionWeight = 1;
+  if (c.game?.key === "bonelab" && asksFusionSupport(c.parsed.text) && !isFusion(m)) {
+    let evidence = fusionEvidence(m);
+    evidence.state === "declared" ? reasons.unshift(evidence.reason) : (warnings.unshift(evidence.reason), fusionWeight = evidence.state === "contradicted" ? 0.18 : evidence.state === "inferred" ? 0.87 : 0.8);
+  }
+  let good = [
+    [!!m.sourceUrl, 0.3, "public source"],
+    [m.extra.versionCount >= 4, 0.2, `${m.extra.versionCount} releases`],
+    [(m.body?.length ?? 0) > 800, 0.2, "substantial documentation"],
+    [/\bconfig(ur|s|\b)/i.test(`${m.summary} ${m.body ?? ""}`), 0.15, "configurable"],
+    [!!m.license && !/unknown|all-rights/i.test(m.license), 0.1, `${m.license} licence`]
+  ].filter((e) => e[0]), impl = m.body !== null || m.extra.versionCount !== void 0 ? clamp(0.3 + good.reduce((n, e) => n + e[1], 0) * 0.75) : good.length >= 2 ? 0.6 : null;
+  good.length && reasons.push(good.map((e) => e[2]).join(", "));
+  let comm = null;
+  if (m.rating !== null) comm = clamp(m.rating);
+  else if (m.likes !== null && m.downloads !== null && m.downloads >= 30) {
+    let prior = RATE[m.provider] ?? 0.01, rate = (m.likes + 3) / (m.downloads + 3 / prior);
+    comm = clamp(0.5 + Math.log10(rate / prior) * 0.35);
+  } else m.likes !== null && m.downloads === null && m.likes > 0 && (comm = clamp(0.45 + Math.log10(m.likes + 1) * 0.12));
+  comm !== null && comm > 0.65 && reasons.push(m.rating !== null ? `rated ${Math.round(m.rating * 100)}%` : `${m.likes} likes on ${m.downloads ?? "unknown"} downloads, above average for ${m.provider}`);
+  let maint = null, age2 = days(m.updatedAt);
+  m.deprecated ? (maint = 0, warnings.push("marked deprecated or discontinued")) : age2 !== null && Number.isFinite(age2) && age2 >= 0 && (maint = age2 < 60 ? 1 : age2 < 180 ? 0.85 : age2 < 365 ? 0.65 : age2 < 730 ? 0.4 : 0.2, reasons.push(`updated ${m.updatedAt.slice(0, 10)}`), age2 > 730 && warnings.push(`no update in ${Math.floor(age2 / 365)} years`));
+  let orig = null;
+  m.downloads !== null && (orig = clamp(1.05 - Math.log10(m.downloads + 10) / 7)), attributionSignal(m) === "unofficial" && warnings.push("self-described unofficial release or reupload; original authorship unverified"), m.extra.reuploadOf && (orig = 0, warnings.push(`looks like a reupload of ${String(m.extra.reuploadOf)}`));
+  let factors = { relevance: r, compatibility: comp, implementation: impl, community: comm, maintenance: maint, originality: orig, performance: null }, w = { ...WEIGHTS, ...c.weights };
+  w.originality *= 0.5 + c.novelty * 1.5;
+  let num6 = 0, den = 0, known2 = 0;
+  for (let k of Object.keys(w)) {
+    let v = factors[k];
+    den += w[k], v !== null && (known2 += w[k]), num6 += w[k] * (v ?? 0.45);
+  }
+  let total = num6 / den * 100;
+  if (c.adoption && m.downloads !== null) {
+    let used = clamp((Math.log10(m.downloads + 1) - 2) / 5);
+    total = total * (1 - c.adoption) + used * 100 * c.adoption, used > 0.7 && reasons.push(`proven in wide use (${m.downloads.toLocaleString("en-US")} downloads)`);
+  }
+  total *= 0.35 + 0.65 * Math.min(1, r / 0.55), total *= fusionWeight * (0.24 + 0.76 * subjectFit), subjectTitle && (total += Math.min(4, (100 - total) * 0.25)), comp === 0 ? total *= 0.4 : comp === null && c.gameVersion && c.loader && (total *= 0.93), m.deprecated && (total *= 0.5);
+  let share = known2 / den;
+  return { total: Math.round(total * 10) / 10, factors, ...c.gameVersion || c.loader ? { compatibility: fit.state } : {}, confidence: share > 0.85 ? "high" : share > 0.6 ? "medium" : "low", reasons, warnings, matched: rel.matched };
+}
+var RATE = { thunderstore: 7e-5, modrinth: 17e-4, nexus: 0.025, steam: 0.029, gamebanana: 0.01, gta5mods: 5e-3, modworkshop: 0.02, modio: 0.01, curseforge: 1e-4 };
+
 // src/discovery/concepts.ts
 init_text();
 var C = {
@@ -40960,6 +40998,19 @@ function diversify(list6, strength, take) {
   let chosen = new Set(out);
   return [...out, ...list6.filter((r) => !chosen.has(r))];
 }
+async function verifyFits(mods, want, verified, signal) {
+  let { gameVersion, loader } = want;
+  if (!gameVersion || !loader) return 0;
+  let stop = AbortSignal.timeout(8e3), s = signal ? AbortSignal.any([signal, stop]) : stop, missed = 0;
+  return await mapPool(mods.filter((m) => !verified.has(m.uid) && PROVIDERS[m.provider].fits && compatibility(m, want).pending), 12, async (m) => {
+    try {
+      let fits = await PROVIDERS[m.provider].fits(m.id, { gameVersion, loader }, { signal: s });
+      fits !== null && verified.set(m.uid, fits);
+    } catch {
+      missed++;
+    }
+  }), signal?.throwIfAborted(), missed;
+}
 async function enrich(mods, signal, timeoutMs = 8e3, missed) {
   let stop = AbortSignal.timeout(timeoutMs), s = signal ? AbortSignal.any([signal, stop]) : stop, out = await mapPool(mods, 10, async (m) => {
     if (m.body !== null) return m;
@@ -41029,7 +41080,7 @@ async function searchMods(o) {
       old || n2++, (!old || m.body && !old.body) && found.set(m.uid, m);
     }
     return n2;
-  }, alt = respelled(), queries = uniq([...liveQueries(parsed, o.mode), ...alt ? liveQueries(alt, o.mode) : []]), deadline = o.deadlineMs ?? 5e3, ask = (list6, queries2) => Promise.all(list6.map(async (p) => {
+  }, alt = respelled(), queries = uniq([...liveQueries(parsed, o.mode), ...alt ? liveQueries(alt, o.mode) : []]), deadline = o.deadlineMs ?? 5e3, ask = (list6, queries2, unfiltered = !1) => Promise.all(list6.map(async (p) => {
     let t = performance.now(), stop = AbortSignal.timeout(deadline), signal = o.signal ? AbortSignal.any([stop, o.signal]) : stop, qs2 = p.indexed ? queries2.slice(0, p.id === "thunderstore" && !syncState(o.game.ids.thunderstore) ? 5 : 1) : queries2.slice(0, BUDGET[p.id] ?? 4), warnings = /* @__PURE__ */ new Set(), hits = 0, failed = 0, err2 = null, regulated = p.id === "curseforge" || p.id === "modio", throttled = !1, unsaved = null;
     await mapPool(qs2, regulated ? 2 : Math.max(qs2.length, 1), async (text3) => {
       if (throttled) {
@@ -41037,7 +41088,7 @@ async function searchMods(o) {
         return;
       }
       try {
-        let r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text: text3, limit: o.mode === "exact" ? 20 : 30, gameVersion, loader, kinds: o.kinds ?? (o.mode === "exact" ? [...ALL_KINDS] : null) }, o.game, { signal });
+        let r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text: text3, limit: o.mode === "exact" ? 20 : 30, gameVersion: unfiltered ? null : gameVersion, loader: unfiltered ? null : loader, kinds: o.kinds ?? (o.mode === "exact" ? [...ALL_KINDS] : null) }, o.game, { signal });
         for (let m of r) if (m.extra.discoveryCoverage === "partial" || m.extra.discoveryCoverage === "stale") {
           let note = m.extra.discoveryNote;
           warnings.add(typeof note == "string" ? note.slice(0, 200) : "partial coverage from provider fallback");
@@ -41062,7 +41113,9 @@ async function searchMods(o) {
       ...e ? { note: stop.aborted ? `stopped at the ${deadline / 1e3}s limit` : e.message } : warnings.size ? { note: [...warnings].join("; ").slice(0, 400) } : {}
     }), o.onProgress?.(`${p.label}: ${hits} candidates`);
   })), asked = uniq([o.query.trim(), o.query.replace(/\b(?:the|mod)\b/gi, " ").replace(/\s+/g, " ").trim()]).filter(Boolean), named = (m) => asked.map((q) => matchListing(m, q)).reduce((a, b) => b.score > a.score ? b : a), credited = nameAndAuthor(o.query);
-  if (await ask(run3, queries), o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]), o.mode === "exact" && ![...found.values()].some((m) => named(m).score >= 0.8) && !db2.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run3.some((p) => p.id === m.provider) && named(m).score >= 0.8)) {
+  await ask(run3, queries), o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
+  let required2 = { gameVersion: o.gameVersion ?? null, loader: o.loader ?? null }, filtering = !!(required2.gameVersion || required2.loader);
+  if (o.mode === "exact" && filtering && ![...found.values()].some((m) => named(m).score >= NAMED) && await ask(run3.filter((p) => p.fits && !reports.some((r) => r.provider === p.id && r.status === "failed")), [parsed.text], !0), o.mode === "exact" && ![...found.values()].some((m) => named(m).score >= 0.8) && !db2.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run3.some((p) => p.id === m.provider) && named(m).score >= 0.8)) {
     let ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length), guess = ws.length > 1 ? ws.slice(0, 2) : ws.map((w) => w.slice(0, Math.max(3, Math.ceil(w.length * 0.6))));
     await ask(run3.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), uniq(guess).filter((g2) => g2 !== parsed.text));
   }
@@ -41093,15 +41146,45 @@ async function searchMods(o) {
     let have = new Set(parsed.groups.map((g2) => g2.name));
     parsed.groups.push(...respelled()?.groups.filter((g2) => !have.has(g2.name)) ?? []);
   }
-  let ctx = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...cfg.weights, ...o.weights }, idf: poolIdf(pool, parsed) }, entries = dedupe(pool);
+  let ctx = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...cfg.weights, ...o.weights }, idf: poolIdf(pool, parsed) }, verified = /* @__PURE__ */ new Map();
+  ctx.verified = verified;
+  let ruledOut = (m) => filtering && compatibility(m, required2, verified.get(m.uid)).state === "incompatible", entries = dedupe(pool.filter((m) => !ruledOut(m))), dropped = new Map(pool.filter(ruledOut).map((m) => [m.uid, m])), unverified = 0, confirm = async (list6, score) => {
+    let top = o.verify ?? 20, want = { gameVersion, loader };
+    for (let round = 0; round < 3 && top > 0; round++) {
+      let lead = list6.slice(0, top).map((r) => r.mod), before = verified.size;
+      if (unverified = await verifyFits(lead, want, verified, o.signal), verified.size === before) break;
+      list6 = list6.flatMap((r) => {
+        if (!verified.has(r.mod.uid)) return [r];
+        let e = r;
+        if (ruledOut(r.mod)) {
+          dropped.set(r.mod.uid, r.mod);
+          let [next2, ...rest] = (r.listings ?? []).filter((m) => !ruledOut(m));
+          if (!next2) return [];
+          e = { mod: next2, alsoOn: rest.map((m) => m.uid), listings: rest };
+        }
+        let again = score(e);
+        return again ? [again] : [];
+      }).sort((a, b) => b.score.total - a.score.total);
+    }
+    return unverified && notes.push(`${unverified} release check(s) failed just now; those show compatibility as unconfirmed.`), list6;
+  }, exclusions = (relevant) => {
+    let out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x2) => x2.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0));
+    return out.length && notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required2)}, including ${out.slice(0, 3).map((x2) => `${x2.m.name} (${x2.m.uid})`).join(", ")}.`), out.length;
+  };
   if (o.mode === "exact") {
-    let used = (m) => m.downloads ?? m.likes ?? 0, titles = pool.map((m) => m.name), results = entries.map(({ mod, alsoOn, listings }) => {
+    let used = (m) => m.downloads ?? m.likes ?? 0, titles = pool.map((m) => m.name), byName = ({ mod, alsoOn, listings }) => {
       let s = scoreMod(mod, ctx), n2 = named(mod);
       n2.score >= NAMED && filedUnder(mod.name, o.query, titles) && (n2 = { ...n2, score: 0.77, kind: "extension" });
-      let base = n2.score === 1 ? 100 : n2.score >= NAMED ? n2.score * 100 - 3 + Math.min(3, Math.log10(used(mod) + 1) / 2.5) : n2.score * 83 + Math.min(3, Math.log10(used(mod) + 1) / 3), reasons = [...n2.kind === "acronym" ? ["title spells out the letters asked for"] : n2.kind === "framework" ? ["the base or framework of that name"] : [], ...n2.author?.ok ? [`by ${n2.author.wanted}`] : [], ...s.reasons], warnings = [...n2.kind === "extension" ? ["carries the name but is something more, likely an add-on"] : [], ...n2.author && !n2.author.ok ? [`not credited to ${n2.author.wanted}`] : [], ...s.warnings];
-      return { mod, alsoOn, listings, score: { ...s, reasons, warnings, total: Math.round((base - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: n2.score } } };
-    }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total || used(b.mod) - used(a.mod));
-    return results.length && !results.some((r) => (r.score.factors.relevance ?? 0) >= NAMED && !r.score.warnings.some((w) => w.startsWith("not credited"))) && notes.push(`No listing found is called "${o.query.trim()}"; these are the closest names.`), { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+      let base = n2.score === 1 ? 100 : n2.score >= NAMED ? n2.score * 100 - 3 + Math.min(3, Math.log10(used(mod) + 1) / 2.5) : n2.score * 83 + Math.min(3, Math.log10(used(mod) + 1) / 3), reasons = [...n2.kind === "acronym" ? ["title spells out the letters asked for"] : n2.kind === "framework" ? ["the base or framework of that name"] : [], ...n2.author?.ok ? [`by ${n2.author.wanted}`] : [], ...s.reasons], warnings = [...n2.kind === "extension" ? ["carries the name but is something more, likely an add-on"] : [], ...n2.author && !n2.author.ok ? [`not credited to ${n2.author.wanted}`] : [], ...s.warnings], misfit = s.compatibility === "incompatible" ? 40 : s.compatibility === "unknown" ? 5 : 0;
+      return { mod, alsoOn, ...listings ? { listings } : {}, score: { ...s, reasons, warnings, total: Math.round((base - misfit - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: n2.score } } };
+    }, close = (r) => (r.score.factors.relevance ?? 0) > 0.45, results = await confirm(entries.map(byName).filter(close).sort((a, b) => b.score.total - a.score.total || used(b.mod) - used(a.mod)), (e) => {
+      let r = byName(e);
+      return close(r) ? r : null;
+    }), excluded2 = exclusions((m) => {
+      let s = named(m).score;
+      return s > 0.45 ? s : 0;
+    }), present = [...dropped.values()].some((m) => named(m).score >= NAMED);
+    return results.length && !present && !results.some((r) => (r.score.factors.relevance ?? 0) >= NAMED && !r.score.warnings.some((w) => w.startsWith("not credited"))) && notes.push(`No listing found is called "${o.query.trim()}"; these are the closest names.`), { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...excluded2 ? { excluded: excluded2 } : {}, ...unverified ? { incomplete: !0 } : {} };
   }
   let rank2 = (list6) => list6.map((e) => ({ ...e, score: scoreMod(e.mod, ctx) })).filter((r) => (r.score.factors.relevance ?? 0) >= 0.18).sort((a, b) => b.score.total - a.score.total), ranked = rank2(entries);
   if (ctx.focus?.length) {
@@ -41118,13 +41201,18 @@ async function searchMods(o) {
     let top = ranked.slice(0, n), full = await enrich(top.map((r) => r.mod), o.signal, 8e3, () => missed++);
     missed && notes.push(`${missed} mod page(s) could not be read just now; those are ranked on their listing alone.`), ranked = [...rank2(top.map((r, i2) => ({ ...r, mod: full[i2] }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
   }
+  ranked = await confirm(ranked, (e) => rank2([e])[0] ?? null);
+  let excluded = exclusions((m) => {
+    let s = scoreMod(m, { ...ctx, gameVersion: null, loader: null }).factors.relevance ?? 0;
+    return s >= 0.18 && (!ctx.focus?.length || ctx.focus.every((f) => matchFocus(m, f) > 0)) ? s : 0;
+  });
   if (cfg.embeddings && o.allowEmbeddings !== !1) {
     let semanticPool = ranked.slice(0, 60).filter((r) => genericIndex(r.mod)), sem = semanticPool.length ? await semanticScores(cfg.embeddings, o.query, semanticPool.map((r) => `${r.mod.name}. ${r.mod.summary}`), o.signal).catch(() => null) : [];
     sem ? (semanticPool.forEach((r, i2) => {
       r.score.total = Math.round((r.score.total * 0.75 + sem[i2] * 25) * 10) / 10;
     }), ranked.sort((a, b) => b.score.total - a.score.total)) : notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
-  return ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...missed ? { incomplete: !0 } : {} };
+  return ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed), { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...excluded ? { excluded } : {}, ...missed || unverified ? { incomplete: !0 } : {} };
 }
 var BROAD = /* @__PURE__ */ new Set(["survival", "realism", "immersion", "exploration", "persistent world"]), ESTABLISHED = /* @__PURE__ */ new Set(["performance", "quality of life"]);
 function cover(ranked, parsed) {
@@ -41207,21 +41295,30 @@ async function compareSources(m, o) {
     } catch (e) {
       o.signal?.throwIfAborted(), problem = e.message;
     }
-    let ld = o.game.key === "minecraft" ? o.loader ?? null : null, states = (v) => {
-      let g2 = o.gameVersion ? v.gameVersions.length ? declares(v.gameVersions, o.gameVersion) : null : !0, l = ld ? v.loaders.length ? v.loaders.includes(ld) : null : !0;
-      return g2 === !1 || l === !1 ? !1 : g2 === null || l === null ? null : !0;
-    }, stable = (v) => v.channel === "release" || v.channel === "unknown", version2 = vs.find((v) => states(v) === !0 && stable(v)) ?? vs.find((v) => states(v) === !0) ?? vs.find((v) => states(v) === null) ?? vs[0] ?? null, file3 = version2?.files.find((f) => f.primary) ?? version2?.files[0], kindred = identityEvidence(first, mod), status = attributionSignal(mod) === "unofficial" ? "self-described unofficial" : mod.uid === first.uid ? repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin" : kindred?.author || REPO.has(mod.provider) && strong ? "same author" : "other uploader";
-    return { mod, same: same3, status, version: version2, newest: vs[0] && version2 && vs[0].id !== version2.id ? vs[0].version : null, fits: (o.gameVersion || ld) && version2 ? states(version2) : null, direct: !!file3?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider), verified: !!file3 && Object.keys(file3.hashes).length > 0, deps: !!version2 && !version2.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider), problem };
+    let ld = o.game.key === "minecraft" ? o.loader ?? null : null, states = (v) => releaseState(v, { gameVersion: o.gameVersion ?? null, loader: ld }), stable = (v) => v.channel === "release" || v.channel === "unknown", version2 = vs.find((v) => states(v) === !0 && stable(v)) ?? vs.find((v) => states(v) === !0) ?? vs.find((v) => states(v) === null) ?? vs[0] ?? null, file3 = version2?.files.find((f) => f.primary) ?? version2?.files[0], kindred = identityEvidence(first, mod), status = attributionSignal(mod) === "unofficial" ? "self-described unofficial" : mod.uid === first.uid ? repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin" : kindred?.author || REPO.has(mod.provider) && strong ? "same author" : "other uploader";
+    return {
+      mod,
+      same: same3,
+      status,
+      version: version2,
+      newest: vs[0] && version2 && vs[0].id !== version2.id ? vs[0].version : null,
+      // A history that was only partly read cannot show that no release fits.
+      fits: o.gameVersion || ld ? !version2 || states(version2) === !1 && vs.some((v) => "historyCoverage" in v) ? null : states(version2) : null,
+      direct: !!file3?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider),
+      verified: !!file3 && Object.keys(file3.hashes).length > 0,
+      deps: !!version2 && !version2.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider),
+      problem
+    };
   }), { order, reason } = rankListings(listings, o.game.packFrom);
   return { listings: order, best: order[0] ?? null, reason, namesakes: left, reports: r.providers };
 }
 var age = (m) => m.updatedAt ? (Date.now() - Date.parse(m.updatedAt)) / 864e5 : NaN;
 async function findBetter(mod, o) {
-  let [got] = await enrich([mod], o.signal), m = got, fits = !o.gameVersion || !m.gameVersions.length ? null : declares(m.gameVersions, o.gameVersion), blocked = REPO.has(m.provider) && !store().getVersions(m.uid)?.[0]?.files.length ? "only found as source code, with no installable file seen" : m.deprecated ? "discontinued" : fits === !1 ? `not declared for ${o.game.name} ${o.gameVersion}` : null, text3 = `${splitName(m.name)}. ${m.summary.slice(0, 300)}`, known2 = parseRequest(o.purpose ?? text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1).map((g2) => g2.name), vocab = new Set([...words(o.game.name), ...o.game.vocabulary].map(stem)), own2 = new Set(words(m.name).map(stem)), telling = words(m.summary.slice(0, 300)).filter((w) => w.length > 3 && !isStop(w) && !own2.has(stem(w)) && !vocab.has(stem(w))).slice(0, 10).join(" "), restricted = m.provider === "curseforge" || m.provider === "modio", purpose = o.purpose ?? ((restricted ? known2.slice(0, 4) : [...known2.slice(0, 4), telling]).filter(Boolean).join(", ") || m.name), r = await searchMods({ query: purpose, game: o.game, mode: "search", allowEmbeddings: !restricted, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, enrich: 0, deadlineMs: 6e3, ...m.kind === "library" ? { kinds: ["library", "mod"] } : {}, ...o.signal ? { signal: o.signal } : {} }), bag = (x2) => new Set(words(`${splitName(x2.name)} ${x2.summary.slice(0, 400)} ${x2.tags.join(" ")}`).filter((w) => w.length > 2 && !isStop(w)).map(stem).filter((w) => !vocab.has(w))), bags = new Map(r.results.map((x2) => [x2.mod.uid, bag(x2.mod)])), df = /* @__PURE__ */ new Map();
+  let [got] = await enrich([mod], o.signal), m = got, want = { gameVersion: o.gameVersion ?? null, loader: o.game.key === "minecraft" ? o.loader ?? null : null }, declared = compatibility(m, want), blocked = REPO.has(m.provider) && !store().getVersions(m.uid)?.[0]?.files.length ? "only found as source code, with no installable file seen" : m.deprecated ? "discontinued" : declared.version === !1 ? `not declared for ${o.game.name} ${o.gameVersion}` : o.unfit || declared.state === "incompatible" ? `without a release for ${o.game.name} ${targetName(want)}` : null, text3 = `${splitName(m.name)}. ${m.summary.slice(0, 300)}`, known2 = parseRequest(o.purpose ?? text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1).map((g2) => g2.name), vocab = new Set([...words(o.game.name), ...o.game.vocabulary].map(stem)), own2 = new Set(words(m.name).map(stem)), telling = words(m.summary.slice(0, 300)).filter((w) => w.length > 3 && !isStop(w) && !own2.has(stem(w)) && !vocab.has(stem(w))).slice(0, 10).join(" "), restricted = m.provider === "curseforge" || m.provider === "modio", purpose = o.purpose ?? ((restricted ? known2.slice(0, 4) : [...known2.slice(0, 4), telling]).filter(Boolean).join(", ") || m.name), r = await searchMods({ query: purpose, game: o.game, mode: "search", allowEmbeddings: !restricted, gameVersion: o.gameVersion ?? null, loader: o.loader ?? null, enrich: 0, deadlineMs: 6e3, ...m.kind === "library" ? { kinds: ["library", "mod"] } : {}, ...o.signal ? { signal: o.signal } : {} }), bag = (x2) => new Set(words(`${splitName(x2.name)} ${x2.summary.slice(0, 400)} ${x2.tags.join(" ")}`).filter((w) => w.length > 2 && !isStop(w)).map(stem).filter((w) => !vocab.has(w))), bags = new Map(r.results.map((x2) => [x2.mod.uid, bag(x2.mod)])), df = /* @__PURE__ */ new Map();
   for (let b of bags.values()) for (let w of b) df.set(w, (df.get(w) ?? 0) + 1);
   let w8 = (w) => Math.log((bags.size + 1) / ((df.get(w) ?? 0) + 0.5)), mine = bag(m);
   if (o.purpose) for (let w of words(o.purpose)) isStop(w) || mine.add(stem(w));
-  let norm2 = (b) => Math.sqrt([...b].reduce((n, w) => n + w8(w) ** 2, 0)) || 1, cos = (b) => [...b].reduce((n, w) => n + (mine.has(w) ? w8(w) ** 2 : 0), 0) / (norm2(b) * norm2(mine)), mineSaid = parseRequest(text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1), shares = (x2) => mineSaid.length ? relevance2({ ...x2, body: null }, { ...r.parsed, groups: mineSaid }, /* @__PURE__ */ new Map()).matched.length / mineSaid.length : 0, name = normName(m.name), isMe = (x2) => x2.uid === m.uid || bare(x2.name) === bare(m.name) && !!identityEvidence(x2, m), about = (x2) => name.length >= 5 && normName(`${x2.name} ${x2.summary}`).includes(name), opposite = /^\W*(disable|no|remove|without|less)\b/i, seen = r.results.filter((x2) => !isMe(x2.mod) && !opposite.test(splitName(x2.mod.name)) && !x2.mod.extra.reuploadOf && x2.score.factors.compatibility !== 0), next2 = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && !(o.gameVersion && s.gameVersions.length && !declares(s.gameVersions, o.gameVersion))).sort((a, b) => +(b.gameVersions.length > 0 && !!o.gameVersion) - +(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")), addons = blocked ? [] : seen.filter((x2) => about(x2.mod) && !next2.some((s) => s.uid === x2.mod.uid)).map((x2) => x2.mod), rivals = seen.filter((x2) => (blocked || !about(x2.mod)) && !(blocked && age(x2.mod) > 540) && !next2.some((s) => s.uid === x2.mod.uid) && !REPO.has(x2.mod.provider)).map((x2) => ({ x: x2, sim: cos(bags.get(x2.mod.uid)), part: shares(x2.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8), better = [], close = [];
+  let norm2 = (b) => Math.sqrt([...b].reduce((n, w) => n + w8(w) ** 2, 0)) || 1, cos = (b) => [...b].reduce((n, w) => n + (mine.has(w) ? w8(w) ** 2 : 0), 0) / (norm2(b) * norm2(mine)), mineSaid = parseRequest(text3, o.game).groups.filter((g2) => g2.source === "expanded" && g2.weight === 1), shares = (x2) => mineSaid.length ? relevance2({ ...x2, body: null }, { ...r.parsed, groups: mineSaid }, /* @__PURE__ */ new Map()).matched.length / mineSaid.length : 0, name = normName(m.name), isMe = (x2) => x2.uid === m.uid || bare(x2.name) === bare(m.name) && !!identityEvidence(x2, m), about = (x2) => name.length >= 5 && normName(`${x2.name} ${x2.summary}`).includes(name), opposite = /^\W*(disable|no|remove|without|less)\b/i, seen = r.results.filter((x2) => !isMe(x2.mod) && !opposite.test(splitName(x2.mod.name)) && !x2.mod.extra.reuploadOf && x2.score.factors.compatibility !== 0), next2 = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && compatibility(s, want).state !== "incompatible").sort((a, b) => +(b.gameVersions.length > 0 && !!o.gameVersion) - +(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")), addons = blocked ? [] : seen.filter((x2) => about(x2.mod) && !next2.some((s) => s.uid === x2.mod.uid)).map((x2) => x2.mod), rivals = seen.filter((x2) => (blocked || !about(x2.mod)) && !(blocked && age(x2.mod) > 540) && !next2.some((s) => s.uid === x2.mod.uid) && !REPO.has(x2.mod.provider)).map((x2) => ({ x: x2, sim: cos(bags.get(x2.mod.uid)), part: shares(x2.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8), better = [], close = [];
   for (let { x: x2, sim } of rivals) {
     let why = [];
     blocked ? why.push(`${m.name} is ${blocked}`) : sim >= 0.22 && age(m) > 540 && age(x2.mod) < 180 && why.push(`${m.name} was last updated ${m.updatedAt.slice(0, 10)}, this one ${x2.mod.updatedAt.slice(0, 10)}`), why.length ? better.push({ r: x2, why }) : close.push(x2);
@@ -41230,7 +41327,7 @@ async function findBetter(mod, o) {
 }
 async function bestOption(m, o) {
   let sources = await compareSources(m, o), b = sources.best, subject = b && b.fits !== !1 && !REPO.has(b.mod.provider) ? b.mod : m;
-  return { sources, better: await findBetter(b?.fits ? { ...subject, gameVersions: [] } : subject, o) };
+  return { sources, better: await findBetter(b?.fits ? { ...subject, gameVersions: [], loaders: [] } : subject, { ...o, unfit: b?.fits === !1 }) };
 }
 
 // src/format.ts
@@ -41252,7 +41349,7 @@ function searchText(r, o) {
   let page4 = r.results.slice(o.offset, o.offset + o.limit), out = [`${o.game}: ${r.results.length} matches from ${r.candidates} candidates in ${r.ms} ms.${r.parsed.groups.length > 1 ? ` Concepts: ${r.parsed.groups.map((g2) => g2.name).slice(0, 12).join(", ")}.` : ""}`];
   Object.keys(r.corrections).length && out.push(`Also searched ${Object.entries(r.corrections).map(([a, b]) => `"${b}" in case "${a}" is a typo`).join(", ")}.`);
   let bad3 = r.providers.filter((p) => p.status !== "ok");
-  return bad3.length && out.push(`Not fully searched: ${bad3.map((p) => `${p.provider} (${p.problem && PROBLEM[p.problem] ? `${PROBLEM[p.problem]}: ` : p.status === "partial" ? "partial: " : ""}${p.note ?? p.status})`).join("; ")}.`), out.push(...r.notes), out.push("", ...page4.length ? page4.map((x2, i2) => rankedLines(x2, o.offset + i2 + 1, o.detail)) : [bad3.some((p) => p.problem) ? "Nothing matched, but some providers were not searched, so this does not show the mod is missing." : "Nothing matched. Try broader concepts, other wording, or include_deprecated."]), o.offset + o.limit < r.results.length && out.push("", `More: repeat with offset ${o.offset + o.limit}.`), out.join(`
+  return bad3.length && out.push(`Not fully searched: ${bad3.map((p) => `${p.provider} (${p.problem && PROBLEM[p.problem] ? `${PROBLEM[p.problem]}: ` : p.status === "partial" ? "partial: " : ""}${p.note ?? p.status})`).join("; ")}.`), out.push(...r.notes), out.push("", ...page4.length ? page4.map((x2, i2) => rankedLines(x2, o.offset + i2 + 1, o.detail)) : [bad3.some((p) => p.problem) ? "Nothing matched, but some providers were not searched, so this does not show the mod is missing." : r.excluded ? "No compatible match among what was found." : "Nothing matched. Try broader concepts, other wording, or include_deprecated."]), o.offset + o.limit < r.results.length && out.push("", `More: repeat with offset ${o.offset + o.limit}.`), out.join(`
 `);
 }
 function findingsText(f, max2 = 25) {
@@ -42501,15 +42598,17 @@ async function details(uids, signal) {
   }), out;
 }
 async function resolveEntries(roots2, o) {
-  let newest = /* @__PURE__ */ new Map(), asked = new Set(roots2.map((r) => r.uid)), read4 = 0, sol = await solve(roots2, {
+  let newest = /* @__PURE__ */ new Map(), unlisted = /* @__PURE__ */ new Set(), asked = new Set(roots2.map((r) => r.uid)), read4 = 0, sol = await solve(roots2, {
     // A large imported set is a deliberate selection, not a runaway catalogue.
     maxProjects: Math.max(512, roots2.length * 2),
     ...o.signal ? { signal: o.signal } : {},
     async candidates(uid) {
       let all = await versionsOf(uid, o.signal);
-      return all[0] && newest.set(uid, all[0].id), asked.add(uid), o.onProgress?.("reading requirements", ++read4, asked.size), usableVersions(all, o.gameVersion ?? null, o.loader ?? null);
+      return all[0] ? newest.set(uid, all[0].id) : unlisted.add(uid), asked.add(uid), o.onProgress?.("reading requirements", ++read4, asked.size), usableVersions(all, o.gameVersion ?? null, o.loader ?? null);
     }
-  }), mods = await details([...sol.chosen.keys()], o.signal), byRoot = new Map(roots2.map((r) => [r.uid, r])), deps = (u) => sol.chosen.get(u).dependencies.filter((d) => d.kind === "required" && d.uid && sol.chosen.has(d.uid)).map((d) => d.uid), tier = (u) => byRoot.get(u)?.role === "base" ? 0 : mods.get(u)?.kind === "library" ? 1 : mods.get(u)?.kind === "map" ? 3 : 2;
+  });
+  for (let d of sol.dropped) unlisted.has(d.uid) && (d.reason = "no releases are listed, so compatibility is unknown");
+  let mods = await details([...sol.chosen.keys()], o.signal), byRoot = new Map(roots2.map((r) => [r.uid, r])), deps = (u) => sol.chosen.get(u).dependencies.filter((d) => d.kind === "required" && d.uid && sol.chosen.has(d.uid)).map((d) => d.uid), tier = (u) => byRoot.get(u)?.role === "base" ? 0 : mods.get(u)?.kind === "library" ? 1 : mods.get(u)?.kind === "map" ? 3 : 2;
   return { entries: loadOrder([...sol.chosen.keys()].sort((a, b) => tier(a) - tier(b) || a.localeCompare(b)), deps).map((uid) => {
     let v = sol.chosen.get(uid), m = mods.get(uid), r = byRoot.get(uid), modIds = m?.extra.modIds, maps = m?.extra.maps;
     return {
@@ -42561,7 +42660,7 @@ async function buildPack(o) {
   let whole = parseRequest([o.experience, ...cats.flatMap((c) => [c.name, ...c.concepts ?? []])].join(". "), o.game), avoid = whole.avoid, wants = (re) => re.test(o.experience) || cats.some((c) => re.test(c.name)), fits = (m) => relevance2(m, whole, /* @__PURE__ */ new Map()), avoidPhrase = uniq(avoid.map((a) => a.why)).map((w) => ` without ${w}`).join(""), multiplayer = themes(o).some((g2) => g2.name === CONDITION), minDl = o.minDownloads ?? 200, searched = 0, from = (o.providers ?? (o.game.packFrom.length ? o.game.packFrom : Object.keys(PROVIDERS).filter((p) => p !== "github" && p !== "gitlab"))).filter((p) => p !== "curseforge");
   if (!from.length) throw new Error("No provider eligible for persistent pack discovery.");
   let lists = await mapPool(cats, 3, async (c) => {
-    let r2 = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, deadlineMs: 8e3, providers: from, ...o.signal ? { signal: o.signal } : {} });
+    let r2 = await searchMods({ query: c.name + avoidPhrase, concepts: c.concepts?.length ? c.concepts : [c.name], game: o.game, mode: "search", gameVersion, loader: filterLoader, novelty: 0.1, adoption: FOUNDATION.test(c.name) ? 0.5 : 0.2, exclude, verify: 0, deadlineMs: 8e3, providers: from, ...o.signal ? { signal: o.signal } : {} });
     say(`searched "${c.name}"`, ++searched, cats.length);
     let pool = r2.results.filter((x2) => (x2.score.factors.relevance ?? 0) >= 0.4 && x2.score.total >= (FOUNDATION.test(c.name) ? 50 : 58) && x2.score.factors.compatibility !== 0 && !x2.score.warnings.some((w) => w.startsWith("mentions")) && !x2.mod.extra.reuploadOf && /^(mod|undefined)$/.test(String(x2.mod.extra.projectType)) && !(multiplayer && NO_MULTIPLAYER.test(`${x2.mod.name}. ${x2.mod.summary}. ${x2.mod.body ?? ""}`)) && !offSetting(o.experience, x2.mod.name) && (wants(NOISE) || !NOISE.test(`${x2.mod.name}. ${x2.mod.summary}`)) && (x2.mod.downloads === null || x2.mod.downloads >= minDl));
     if (!FOUNDATION.test(c.name)) for (let x2 of pool) x2.score.total = Math.round((x2.score.total + Math.min(3, Math.max(0, fits(x2.mod).matched.filter((g2) => !GENERIC.has(g2) && g2 !== CONDITION).length - 1)) * 4) * 10) / 10;
@@ -43358,7 +43457,7 @@ var patience = { pauseMs: 65e3, rounds: 3, longestMs: 12e4 }, pause = (ms, signa
   }, ms);
   signal?.addEventListener("abort", stop, { once: !0 });
 });
-async function complete(read4, gaps, note, signal) {
+async function complete2(read4, gaps, note, signal) {
   let best = null;
   for (let round = 0, stalled = 0; ; round++) {
     round && !best && stalled++;
@@ -43393,7 +43492,7 @@ async function importCollection(source, o = {}) {
   let say = o.onProgress ?? (() => {
   }), ctx = o.signal ? { signal: o.signal } : {};
   say("reading the collection");
-  let c = await complete(() => expandCollection(source, ctx), (x2) => x2.missing.filter((m) => m.state === "unread").length, (why) => say(`waiting for Steam to answer again (items: ${why})`), o.signal);
+  let c = await complete2(() => expandCollection(source, ctx), (x2) => x2.missing.filter((m) => m.state === "unread").length, (why) => say(`waiting for Steam to answer again (items: ${why})`), o.signal);
   if (!c.items.length) throw new Error(`${c.name} has no publicly available items`);
   let game2 = workshopGame(c.game);
   if (!game2) throw new Error(`could not tell which game ${c.name} is for`);
@@ -43408,7 +43507,7 @@ async function importCollection(source, o = {}) {
   changes.push(...c.notes);
   let tagged = mine.filter((i2) => i2.mod.gameVersions.length).map((i2) => i2.mod.gameVersions), shared2 = uniq(tagged.flat()).filter((v) => tagged.every((t) => t.includes(v))), gameVersion = shared2.length === 1 ? shared2[0] : null;
   tagged.length && !gameVersion && changes.push(shared2.length ? `every tagged item supports builds ${shared2.join(" and ")}; no build was chosen` : "no single game build is declared by every tagged item");
-  let label2 = new Map(c.collections.map((x2) => [x2.id, x2.name])), opts = { game: game2, gameVersion, loader: null, ...ctx }, roots2 = mine.map((i2) => ({ uid: i2.mod.uid, role: "pick", category: label2.get(i2.via) ?? c.name })), r = await complete(() => resolveEntries(roots2, { ...opts, onProgress: say }), (x2) => [...x2.versions.values()].filter((v) => v.unread).length, (why) => say(`waiting for Steam to answer again (requirement lists: ${why})`), o.signal), unread = [...r.versions.values()].filter((v) => v.unread).length;
+  let label2 = new Map(c.collections.map((x2) => [x2.id, x2.name])), opts = { game: game2, gameVersion, loader: null, ...ctx }, roots2 = mine.map((i2) => ({ uid: i2.mod.uid, role: "pick", category: label2.get(i2.via) ?? c.name })), r = await complete2(() => resolveEntries(roots2, { ...opts, onProgress: say }), (x2) => [...x2.versions.values()].filter((v) => v.unread).length, (why) => say(`waiting for Steam to answer again (requirement lists: ${why})`), o.signal), unread = [...r.versions.values()].filter((v) => v.unread).length;
   unread && changes.push(`${unread} item(s) have requirements that could not be read because Steam limits page reads; import again in about ten minutes to continue`);
   for (let d of r.dropped) changes.push(`could not keep ${r.mods.get(d.uid)?.name ?? mine.find((i2) => i2.mod.uid === d.uid)?.mod.name ?? d.uid}: ${d.reason}`);
   let added = r.entries.filter((e) => e.role === "dependency");
@@ -43651,10 +43750,10 @@ Call jobs with job_id "${j.id}" to wait for the result.`;
     if (a.style === "exact" || a.style === "auto" && n <= 4 && !a.concepts?.length) {
       let { enrich: _e, ...rest } = base, r = await cachedSearch({ ...rest, mode: "exact" }), notes = a.style !== "exact" && describes(a.query, game2) ? r.notes.filter((x3) => !x3.startsWith("No listing found is called")) : r.notes;
       if (a.style === "exact" || (r.results[0]?.score.factors.relevance ?? 0) >= 0.8) return searchText({ ...r, notes }, { ...a, game: game2.name });
-      lookup = notes.filter((x3) => x3.startsWith("No listing found is called"));
+      lookup = notes.filter((x3) => x3.startsWith("No listing found is called") || x3.startsWith("Left out "));
     }
     let found = await cachedSearch({ ...base, mode: a.style === "niche" || a.style === "auto" && n > 4 ? "niche" : "search", ...a.style === "search" ? { enrich: a.depth === "deep" ? 45 : 0 } : {} });
-    return searchText({ ...found, notes: [...lookup, ...found.notes] }, { ...a, game: game2.name });
+    return searchText({ ...found, notes: [...lookup.filter((x3) => !x3.startsWith("Left out ") || !found.notes.some((y) => y.startsWith("Left out "))), ...found.notes] }, { ...a, game: game2.name });
   })), s.registerTool("research_mod", {
     title: "Research one mod",
     annotations: READ,
@@ -43683,7 +43782,11 @@ Call jobs with job_id "${j.id}" to wait for the result.`;
       let m = full[0], game2 = await needGame(m.game ?? a.game, m.name, x2.signal), t = { game: game2, gameVersion: a.game_version ?? null, loader: a.loader ?? null, signal: x2.signal }, { better, sources } = await bestOption(m, { ...t, ...a.purpose ? { purpose: a.purpose } : {} });
       return bestText(m, better, sources, a.game_version || a.loader ? [game2.name, a.game_version, a.loader].filter(Boolean).join(" ") : null);
     }
-    let rows = [["author", (m) => m.author ?? "?"], ["downloads", (m) => (m.downloads ?? "?").toLocaleString()], ["likes per 1000 downloads", (m) => m.likes !== null && m.downloads ? (m.likes / m.downloads * 1e3).toFixed(2) : "unknown"], ["updated", (m) => m.updatedAt?.slice(0, 10) ?? "unknown"], ["first released", (m) => m.createdAt?.slice(0, 10) ?? "unknown"], ["status", (m) => m.deprecated ? "deprecated" : "active listing"], ["game versions", (m) => m.gameVersions.slice(-3).join(", ") || "not declared"], ["loaders", (m) => m.loaders.join(", ") || "not declared"], ["source", (m) => m.sourceUrl ?? "not published"], ["licence", (m) => m.license ?? "unknown"]], cell = (v) => v.replace(/[|\n]/g, " ");
+    let rows = [["author", (m) => m.author ?? "?"], ["downloads", (m) => (m.downloads ?? "?").toLocaleString()], ["likes per 1000 downloads", (m) => m.likes !== null && m.downloads ? (m.likes / m.downloads * 1e3).toFixed(2) : "unknown"], ["updated", (m) => m.updatedAt?.slice(0, 10) ?? "unknown"], ["first released", (m) => m.createdAt?.slice(0, 10) ?? "unknown"], ["status", (m) => m.deprecated ? "deprecated" : "active listing"], ["game versions", (m) => m.gameVersions.slice(-3).join(", ") || "not declared"], ["loaders", (m) => m.loaders.join(", ") || "not declared"], ["source", (m) => m.sourceUrl ?? "not published"], ["licence", (m) => m.license ?? "unknown"]], cell = (v) => v.replace(/[|\n]/g, " "), want = { gameVersion: a.game_version ?? null, loader: a.loader ?? null };
+    if (want.gameVersion || want.loader) {
+      let verified = /* @__PURE__ */ new Map();
+      await verifyFits(full, want, verified, x2.signal), rows.unshift([`runs on ${targetName(want)}`, (m) => ({ compatible: "yes", incompatible: "no", unknown: "unknown" })[compatibility(m, { ...want, loader: m.game === "minecraft" ? want.loader : null }, verified.get(m.uid)).state]]);
+    }
     return `| | ${full.map((m) => cell(m.name)).join(" | ")} |
 |---|${full.map(() => "---").join("|")}|
 ${rows.map(([k, f]) => `| ${k} | ${full.map((m) => cell(f(m))).join(" | ")} |`).join(`
@@ -43708,7 +43811,9 @@ Download counts and like rates are only comparable within one platform.`;
     a.include_dependencies || (r.entries = r.entries.filter((e) => a.mods.includes(e.uid)));
     let c = await checkEntries(r, { ...o, loaderVersion: await latestLoader(loader, o.gameVersion, signal), onProgress: say });
     for (let i2 of c.items) i2.body = i2.mod.body;
-    let bodies = await enrich(c.items.slice(0, 40).map((i2) => i2.mod), signal), items2 = c.items.map((i2, n) => ({ ...i2, mod: bodies[n] ?? i2.mod, body: bodies[n]?.body ?? null })), f = analyse(items2, o), v = verdict(items2, f), added = r.entries.filter((e) => !a.mods.includes(e.uid));
+    let bodies = await enrich(c.items.slice(0, 40).map((i2) => i2.mod), signal), items2 = c.items.map((i2, n) => ({ ...i2, mod: bodies[n] ?? i2.mod, body: bodies[n]?.body ?? null })), f = analyse(items2, o);
+    for (let d of r.dropped.filter((d2) => a.mods.includes(d2.uid)).reverse()) f.unshift({ level: d.reason.startsWith("no releases are listed") ? "unknown" : "confirmed", type: "cannot-use", mods: [d.uid], detail: `${mods.get(d.uid)?.name ?? d.uid}: ${d.reason}`, evidence: "version metadata" });
+    let v = verdict(items2, f), added = r.entries.filter((e) => !a.mods.includes(e.uid));
     return [`${v.level}: ${v.summary}`, r.dropped.length ? `Cannot be used together:
 ${r.dropped.map((d) => `- ${mods.get(d.uid)?.name ?? d.uid}: ${d.reason}`).join(`
 `)}` : "", added.length ? `Dependencies pulled in: ${added.map((e) => `${e.name} ${e.version.version}`).join(", ")}` : "", findingsText(f)].filter(Boolean).join(`

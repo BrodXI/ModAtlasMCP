@@ -36,7 +36,7 @@ export function searchText(r: SearchResult, o: { limit: number; offset: number; 
   const bad = r.providers.filter((p) => p.status !== "ok");
   if (bad.length) out.push(`Not fully searched: ${bad.map((p) => `${p.provider} (${p.problem && PROBLEM[p.problem] ? `${PROBLEM[p.problem]}: ` : p.status === "partial" ? "partial: " : ""}${p.note ?? p.status})`).join("; ")}.`);
   out.push(...r.notes);
-  out.push("", ...(page.length ? page.map((x, i) => rankedLines(x, o.offset + i + 1, o.detail)) : [bad.some((p) => p.problem) ? "Nothing matched, but some providers were not searched, so this does not show the mod is missing." : "Nothing matched. Try broader concepts, other wording, or include_deprecated."]));
+  out.push("", ...(page.length ? page.map((x, i) => rankedLines(x, o.offset + i + 1, o.detail)) : [bad.some((p) => p.problem) ? "Nothing matched, but some providers were not searched, so this does not show the mod is missing." : r.excluded ? "No compatible match among what was found." : "Nothing matched. Try broader concepts, other wording, or include_deprecated."]));
   if (o.offset + o.limit < r.results.length) out.push("", `More: repeat with offset ${o.offset + o.limit}.`);
   return out.join("\n");
 }

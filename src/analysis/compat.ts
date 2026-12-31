@@ -1,7 +1,8 @@
 import type { ModRecord, VersionRecord } from "../types.ts";
 import { UNAVAILABLE } from "../providers/steam.ts";
 import type { GameDef } from "../games.ts";
-import { declares } from "../discovery/rank.ts";
+import { declares, drawn } from "../discovery/compat-state.ts";
+export { drawn };
 import { normName, stemmed, splitName } from "../util/text.ts";
 import { meets, type Artifact } from "./inspect.ts";
 
@@ -19,9 +20,6 @@ const LOADER_IDS: Record<string, string[]> = { fabric: ["fabricloader", "fabric-
 
 export interface CompatOptions { game: GameDef; gameVersion?: string | null; loader?: string | null; loaderVersion?: string | null; names?: (uid: string) => string }
 
-/** Resource packs and shaders name the program that draws them, not a mod loader, so a mod loader never rules them out. */
-const DRAWN_BY = new Set(["minecraft", "vanilla", "iris", "optifine", "canvas"]);
-export const drawn = (loaders: readonly string[]): boolean => loaders.length > 0 && loaders.every((l) => DRAWN_BY.has(l));
 export function analyse(items: readonly Item[], o: CompatOptions): Finding[] {
   const out: Finding[] = [];
   const name = (u: string): string => items.find((i) => i.uid === u)?.mod.name ?? o.names?.(u) ?? u;

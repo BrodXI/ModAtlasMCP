@@ -88,6 +88,14 @@ export const curseforge: Provider = {
     }
     catch(e){return fallback(e,ctx,async reason=>{const rows=await versionsCurseForgeKeyless(id,ctx);if(!rows.length)throw e;return rows.map(v=>fallbackVersion(v,reason));});}
   },
+  async fits(id,want,ctx){
+    // The public file list is partial: finding a file proves support, finding none proves nothing.
+    if(!getCredential("curseforge"))return(await versionsCurseForgeKeyless(id,ctx)).some(v=>v.gameVersions.includes(want.gameVersion)&&v.loaders.includes(want.loader))||null;
+    const pid=await projectId(id,ctx);
+    if((await cfFiles({projectId:pid,pageSize:1,gameVersion:want.gameVersion,loader:want.loader},ctx)).items.length)return true;
+    // Quilt and NeoForge 1.20.1 run another loader's files, so an empty answer for them settles nothing.
+    return want.loader==="quilt"||(want.loader==="neoforge"&&want.gameVersion==="1.20.1")?null:false;
+  },
   async changelog(id,ctx){
     if(!getCredential("curseforge"))throw new ProviderError("auth","CurseForge changelogs require the official API key.");
     const m=await cfProject(await projectId(id,ctx),ctx,false);

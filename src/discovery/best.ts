@@ -6,7 +6,8 @@ import { mapPool } from "../util/pool.ts";
 import { isStop, normName, splitName, stem, words } from "../util/text.ts";
 import { identityEvidence as evidence, authorId as authorKey, attributionSignal } from "./evidence.ts";
 import { compareVersions } from "../util/version.ts";
-import { declares, relevance } from "./rank.ts";
+import { compatibility, releaseState, targetName, type Want } from "./compat-state.ts";
+import { relevance } from "./rank.ts";
 import { parseRequest } from "./concepts.ts";
 import { enrich, searchMods, successors, type ProviderReport, type Ranked } from "./search.ts";
 
@@ -100,11 +101,7 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
     let vs: VersionRecord[] = [], problem: string | null = null;
     try { vs = await provider.versions(id, o.signal ? { signal: o.signal } : {}); } catch (e) { o.signal?.throwIfAborted(); problem = (e as Error).message; }
     const ld = o.game.key === "minecraft" ? (o.loader ?? null) : null;
-    const states = (v: VersionRecord): boolean | null => {
-      const g = !o.gameVersion ? true : v.gameVersions.length ? declares(v.gameVersions, o.gameVersion) : null;
-      const l = !ld ? true : v.loaders.length ? v.loaders.includes(ld) : null;
-      return g === false || l === false ? false : g === null || l === null ? null : true;
-    };
+    const states = (v: VersionRecord): boolean | null => releaseState(v, { gameVersion: o.gameVersion ?? null, loader: ld });
     const stable = (v: VersionRecord): boolean => v.channel === "release" || v.channel === "unknown";
     const fit = vs.find((v) => states(v) === true && stable(v)) ?? vs.find((v) => states(v) === true) ?? vs.find((v) => states(v) === null);
     const version = fit ?? vs[0] ?? null;
@@ -113,7 +110,8 @@ export async function compareSources(m: ModRecord, o: Target): Promise<Sources> 
     const status: Listing["status"] = attributionSignal(mod) === "unofficial" ? "self-described unofficial"
       : mod.uid === first.uid ? (repoOwner(mod) && repoOwner(mod) === authors(mod) ? "likely original" : "unverified origin")
       : kindred?.author || (REPO.has(mod.provider) && strong) ? "same author" : "other uploader";
-    return { mod, same, status, version, newest: vs[0] && version && vs[0].id !== version.id ? vs[0].version : null, fits: o.gameVersion || ld ? (version ? states(version) : null) : null, direct: !!file?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider), verified: !!file && Object.keys(file.hashes).length > 0, deps: !!version && !version.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider), problem };
+    return { mod, same, status, version, newest: vs[0] && version && vs[0].id !== version.id ? vs[0].version : null, // A history that was only partly read cannot show that no release fits.
+      fits: o.gameVersion || ld ? (!version || (states(version) === false && vs.some((v) => "historyCoverage" in v)) ? null : states(version)) : null, direct: !!file?.url && !["nexus", "moddb", "gta5mods"].includes(mod.provider), verified: !!file && Object.keys(file.hashes).length > 0, deps: !!version && !version.unread && ["thunderstore", "modrinth", "curseforge", "steam", "modio"].includes(mod.provider), problem };
   });
   const { order, reason } = rankListings(listings, o.game.packFrom);
   return { listings: order, best: order[0] ?? null, reason, namesakes: left, reports: r.providers };
@@ -137,11 +135,12 @@ const age = (m: ModRecord): number => (m.updatedAt ? (Date.now() - Date.parse(m.
  * Looks for mods that do the same job. "Better" needs a hard reason (the mod is dead, does not fit, or has been left behind);
  * a slightly higher score is reported as similar, because a score cannot show that one mod is more fun than another.
  */
-export async function findBetter(mod: ModRecord, o: Target & { purpose?: string }): Promise<Better> {
+export async function findBetter(mod: ModRecord, o: Target & { purpose?: string; unfit?: boolean }): Promise<Better> {
   const [got] = await enrich([mod], o.signal);
   const m = got!;
-  const fits = !o.gameVersion || !m.gameVersions.length ? null : declares(m.gameVersions, o.gameVersion);
-  const blocked = REPO.has(m.provider) && !(store().getVersions(m.uid)?.[0]?.files.length) ? "only found as source code, with no installable file seen" : m.deprecated ? "discontinued" : fits === false ? `not declared for ${o.game.name} ${o.gameVersion}` : null;
+  const want: Want = { gameVersion: o.gameVersion ?? null, loader: o.game.key === "minecraft" ? (o.loader ?? null) : null };
+  const declared = compatibility(m, want);
+  const blocked = REPO.has(m.provider) && !(store().getVersions(m.uid)?.[0]?.files.length) ? "only found as source code, with no installable file seen" : m.deprecated ? "discontinued" : declared.version === false ? `not declared for ${o.game.name} ${o.gameVersion}` : o.unfit || declared.state === "incompatible" ? `without a release for ${o.game.name} ${targetName(want)}` : null;
   const text = `${splitName(m.name)}. ${m.summary.slice(0, 300)}`;
   const known = parseRequest(o.purpose ?? text, o.game).groups.filter((g) => g.source === "expanded" && g.weight === 1).map((g) => g.name);
   const vocab = new Set([...words(o.game.name), ...o.game.vocabulary].map(stem));
@@ -169,7 +168,7 @@ export async function findBetter(mod: ModRecord, o: Target & { purpose?: string 
   // "Disable X" is the opposite of an alternative to X.
   const opposite = /^\W*(disable|no|remove|without|less)\b/i;
   const seen = r.results.filter((x) => !isMe(x.mod) && !opposite.test(splitName(x.mod.name)) && !x.mod.extra.reuploadOf && x.score.factors.compatibility !== 0);
-  const next = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && !(o.gameVersion && s.gameVersions.length && !declares(s.gameVersions, o.gameVersion))).sort((a, b) => Number(b.gameVersions.length > 0 && !!o.gameVersion) - Number(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+  const next = successors(m).filter((s) => !s.deprecated && !isMe(s) && !REPO.has(s.provider) && compatibility(s, want).state !== "incompatible").sort((a, b) => Number(b.gameVersions.length > 0 && !!o.gameVersion) - Number(a.gameVersions.length > 0 && !!o.gameVersion) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   // When the mod itself is out, whatever mentions it may well be what people moved to.
   const addons = blocked ? [] : seen.filter((x) => about(x.mod) && !next.some((s) => s.uid === x.mod.uid)).map((x) => x.mod);
   const rivals = seen.filter((x) => (blocked || !about(x.mod)) && !(blocked && age(x.mod) > 540) && !next.some((s) => s.uid === x.mod.uid) && !REPO.has(x.mod.provider)).map((x) => ({ x, sim: cos(bags.get(x.mod.uid)!), part: shares(x.mod) })).filter((q) => q.sim >= 0.1 && q.sim + q.part * 0.25 >= 0.27).sort((a, b) => b.sim + b.part * 0.25 - (a.sim + a.part * 0.25)).slice(0, 8);
@@ -187,5 +186,5 @@ export async function bestOption(m: ModRecord, o: Target & { purpose?: string })
   const sources = await compareSources(m, o);
   const b = sources.best;
   const subject = b && b.fits !== false && !REPO.has(b.mod.provider) ? b.mod : m;
-  return { sources, better: await findBetter(b?.fits ? { ...subject, gameVersions: [] } : subject, o) };
+  return { sources, better: await findBetter(b?.fits ? { ...subject, gameVersions: [], loaders: [] } : subject, { ...o, unfit: b?.fits === false }) };
 }

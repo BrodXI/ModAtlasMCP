@@ -11,6 +11,7 @@ import { ProviderError } from "../types.ts";
 import { mapPool, uniq } from "../util/pool.ts";
 import { splitName, stemmed, editDistance, isStop, jaccard, normName, similarity, stem, words } from "../util/text.ts";
 import { parseRequest, buildIn, TONES, type Parsed } from "./concepts.ts";
+import { compatibility, targetName, type Want } from "./compat-state.ts";
 import { poolIdf, scoreMod, type Factor, type RankContext, type Score } from "./rank.ts";
 import { semanticScores } from "./semantic.ts";
 
@@ -39,6 +40,8 @@ export interface SearchOptions {
   includeDeprecated?: boolean;
   signal?: AbortSignal;
   onProgress?: (note: string) => void;
+  /** How many top results have version and loader confirmed against one release; 0 when the caller reads releases itself. */
+  verify?: number;
 }
 export interface Ranked { mod: ModRecord; score: Score; alsoOn: string[]; /** Live alternate listings, never persisted by this layer. */ listings?: ModRecord[] }
 export interface ProviderReport { provider: ProviderId; status: "ok" | "partial" | "skipped" | "failed"; hits: number; ms: number; note?: string; /** Why a provider was not fully searched. */ problem?: ErrorKind }
@@ -51,6 +54,8 @@ export interface SearchResult {
   corrections: Record<string, string>;
   ms: number;
   notes: string[];
+  /** Matches left out because they cannot run on the requested version or loader. */
+  excluded?: number;
   /** A page read failed for a passing reason, so the ranking is worth redoing soon. */
   incomplete?: boolean;
 }
@@ -142,6 +147,26 @@ export function diversify(list: Ranked[], strength: number, take: number): Ranke
   }
   const chosen = new Set(out);
   return [...out, ...list.filter((r) => !chosen.has(r))];
+}
+
+/**
+ * A project can list the version and the loader without any one release having both. Asks the provider about the
+ * leading entries, and fills `verified`. Returns how many could not be asked just now.
+ */
+export async function verifyFits(mods: readonly ModRecord[], want: Want, verified: Map<string, boolean>, signal?: AbortSignal): Promise<number> {
+  const { gameVersion, loader } = want;
+  if (!gameVersion || !loader) return 0;
+  const stop = AbortSignal.timeout(8000);
+  const s = signal ? AbortSignal.any([signal, stop]) : stop;
+  let missed = 0;
+  await mapPool(mods.filter((m) => !verified.has(m.uid) && PROVIDERS[m.provider].fits && compatibility(m, want).pending), 12, async (m) => {
+    try {
+      const fits = await PROVIDERS[m.provider].fits!(m.id, { gameVersion, loader }, { signal: s });
+      if (fits !== null) verified.set(m.uid, fits);
+    } catch { missed++; }
+  });
+  signal?.throwIfAborted();
+  return missed;
 }
 
 /** Reads full pages for the given mods, at most `n` at a time, tolerating individual failures. */
@@ -244,7 +269,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   const queries = uniq([...liveQueries(parsed, o.mode), ...(alt ? liveQueries(alt, o.mode) : [])]);
   const deadline = o.deadlineMs ?? 5000;
 
-  const ask = (list: readonly Provider[], queries: string[]): Promise<unknown> => Promise.all(list.map(async (p) => {
+  const ask = (list: readonly Provider[], queries: string[], unfiltered = false): Promise<unknown> => Promise.all(list.map(async (p) => {
     const t = performance.now();
     const stop = AbortSignal.timeout(deadline);
     const signal = o.signal ? AbortSignal.any([stop, o.signal]) : stop;
@@ -256,7 +281,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     await mapPool(qs, regulated ? 2 : Math.max(qs.length,1), async (text) => {
       if (throttled) { failed++; return; }
       try {
-        const r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text, limit: o.mode === "exact" ? 20 : 30, gameVersion, loader, kinds: o.kinds ?? (o.mode === "exact" ? [...ALL_KINDS] : null) }, o.game, { signal });
+        const r = await p.search({ ...scopedFilters(p.id, o.providerFilters), text, limit: o.mode === "exact" ? 20 : 30, gameVersion: unfiltered ? null : gameVersion, loader: unfiltered ? null : loader, kinds: o.kinds ?? (o.mode === "exact" ? [...ALL_KINDS] : null) }, o.game, { signal });
         for (const m of r) if (m.extra.discoveryCoverage === "partial" || m.extra.discoveryCoverage === "stale") {
           const note = m.extra.discoveryNote;
           warnings.add(typeof note === "string" ? note.slice(0, 200) : "partial coverage from provider fallback");
@@ -291,6 +316,13 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
   await ask(run, queries);
   // "Sodium by jellysquid3": no site searches both at once, so ask for the name alone and check the credit here.
   if (o.mode === "exact" && credited && ![...found.values()].some((m) => named(m).score >= NAMED)) await ask(run.filter((p) => !p.indexed && !reports.some((r) => r.provider === p.id && r.status === "failed")), [words(credited.name).join(" ")]);
+  /** Only what the caller passed excludes anything; a version or loader read out of the wording only affects ranking. */
+  const required: Want = { gameVersion: o.gameVersion ?? null, loader: o.loader ?? null };
+  const filtering = !!(required.gameVersion || required.loader);
+  // A catalogue that filters on the server hides the mod asked for when it does not fit. Look once without the filter,
+  // so it can be reported as incompatible instead of as nonexistent.
+  if (o.mode === "exact" && filtering && ![...found.values()].some((m) => named(m).score >= NAMED))
+    await ask(run.filter((p) => p.fits && !reports.some((r) => r.provider === p.id && r.status === "failed")), [parsed.text], true);
   if (o.mode === "exact" && ![...found.values()].some((m) => named(m).score >= 0.8) && !db.searchName(parsed.text, { game: o.game.key, limit: 3 }).some((m) => genericIndex(m) && run.some((p) => p.id === m.provider) && named(m).score >= 0.8)) {
     // Probably a typo. Sites match prefixes and single words, so ask with the part most likely to be right.
     const ws = parsed.text.split(" ").filter((w) => w.length > 2).sort((a, b) => b.length - a.length);
@@ -344,21 +376,66 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     parsed.groups.push(...(respelled()?.groups.filter((g) => !have.has(g.name)) ?? []));
   }
   const ctx: RankContext = { parsed, game: o.game, gameVersion, loader, focus: searchFocus([o.query, ...Object.values(corrections)].join(" ")), novelty: o.novelty ?? (o.mode === "niche" ? Math.max(cfg.novelty, 0.8) : cfg.novelty), adoption: o.adoption ?? 0, weights: { ...(cfg.weights as RankContext["weights"]), ...o.weights }, idf: poolIdf(pool, parsed) };
-  const entries = dedupe(pool);
+  const verified = new Map<string, boolean>();
+  ctx.verified = verified;
+  const ruledOut = (m: ModRecord): boolean => filtering && compatibility(m, required, verified.get(m.uid)).state === "incompatible";
+  const entries = dedupe(pool.filter((m) => !ruledOut(m)));
+  const dropped = new Map<string, ModRecord>(pool.filter(ruledOut).map((m) => [m.uid, m]));
+  let unverified = 0;
+  /**
+   * Confirms the leading results against single releases. One that fails is removed, another listing of the same
+   * project takes its place if it has one, and whatever moves up is checked in turn.
+   */
+  const confirm = async (list: Ranked[], score: (e: { mod: ModRecord; alsoOn: string[]; listings?: ModRecord[] }) => Ranked | null): Promise<Ranked[]> => {
+    const top = o.verify ?? 20;
+    const want: Want = { gameVersion, loader };
+    for (let round = 0; round < 3 && top > 0; round++) {
+      const lead = list.slice(0, top).map((r) => r.mod);
+      const before = verified.size;
+      unverified = await verifyFits(lead, want, verified, o.signal);
+      if (verified.size === before) break;
+      list = list.flatMap((r) => {
+        if (!verified.has(r.mod.uid)) return [r];
+        let e: { mod: ModRecord; alsoOn: string[]; listings?: ModRecord[] } = r;
+        if (ruledOut(r.mod)) {
+          dropped.set(r.mod.uid, r.mod);
+          const [next, ...rest] = (r.listings ?? []).filter((m) => !ruledOut(m));
+          if (!next) return [];
+          e = { mod: next, alsoOn: rest.map((m) => m.uid), listings: rest };
+        }
+        const again = score(e);
+        return again ? [again] : [];
+      }).sort((a, b) => b.score.total - a.score.total);
+    }
+    if (unverified) notes.push(`${unverified} release check(s) failed just now; those show compatibility as unconfirmed.`);
+    return list;
+  };
+  /** Says what was left out, so that "not shown" is never read as "does not exist". */
+  const exclusions = (relevant: (m: ModRecord) => number): number => {
+    const out = [...dropped.values()].map((m) => ({ m, s: relevant(m) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (b.m.downloads ?? 0) - (a.m.downloads ?? 0));
+    if (out.length) notes.push(`Left out ${out.length} match(es) incompatible with ${targetName(required)}, including ${out.slice(0, 3).map((x) => `${x.m.name} (${x.m.uid})`).join(", ")}.`);
+    return out.length;
+  };
   if (o.mode === "exact") {
     const used = (m: ModRecord): number => m.downloads ?? m.likes ?? 0;
     const titles = pool.map((m) => m.name);
-    const results = entries.map(({ mod, alsoOn, listings }): Ranked => {
+    const byName = ({ mod, alsoOn, listings }: { mod: ModRecord; alsoOn: string[]; listings?: ModRecord[] }): Ranked => {
       const s = scoreMod(mod, ctx);
       let n = named(mod);
       if (n.score >= NAMED && filedUnder(mod.name, o.query, titles)) n = { ...n, score: 0.77, kind: "extension" };
       const base = n.score === 1 ? 100 : n.score >= NAMED ? n.score * 100 - 3 + Math.min(3, Math.log10(used(mod) + 1) / 2.5) : n.score * 83 + Math.min(3, Math.log10(used(mod) + 1) / 3);
       const reasons = [...(n.kind === "acronym" ? ["title spells out the letters asked for"] : n.kind === "framework" ? ["the base or framework of that name"] : []), ...(n.author?.ok ? [`by ${n.author.wanted}`] : []), ...s.reasons];
       const warnings = [...(n.kind === "extension" ? ["carries the name but is something more, likely an add-on"] : []), ...(n.author && !n.author.ok ? [`not credited to ${n.author.wanted}`] : []), ...s.warnings];
-      return { mod, alsoOn, listings, score: { ...s, reasons, warnings, total: Math.round((base - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: n.score } } };
-    }).filter((r) => (r.score.factors.relevance ?? 0) > 0.45).sort((a, b) => b.score.total - a.score.total || used(b.mod) - used(a.mod));
-    if (results.length && !results.some((r) => (r.score.factors.relevance ?? 0) >= NAMED && !r.score.warnings.some((w) => w.startsWith("not credited")))) notes.push(`No listing found is called "${o.query.trim()}"; these are the closest names.`);
-    return { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0) };
+      // A name match says nothing about whether it runs: unconfirmed ranks below confirmed, and incompatible far below both.
+      const misfit = s.compatibility === "incompatible" ? 40 : s.compatibility === "unknown" ? 5 : 0;
+      return { mod, alsoOn, ...(listings ? { listings } : {}), score: { ...s, reasons, warnings, total: Math.round((base - misfit - (mod.deprecated ? 6 : 0) - (mod.extra.reuploadOf ? 10 : 0) - (mod.provider === "github" || mod.provider === "gitlab" ? 5 : 0)) * 10) / 10, factors: { ...s.factors, relevance: n.score } } };
+    };
+    const close = (r: Ranked): boolean => (r.score.factors.relevance ?? 0) > 0.45;
+    const results = await confirm(entries.map(byName).filter(close).sort((a, b) => b.score.total - a.score.total || used(b.mod) - used(a.mod)), (e) => { const r = byName(e); return close(r) ? r : null; });
+    const excluded = exclusions((m) => { const s = named(m).score; return s > 0.45 ? s : 0; });
+    const present = [...dropped.values()].some((m) => named(m).score >= NAMED);
+    if (results.length && !present && !results.some((r) => (r.score.factors.relevance ?? 0) >= NAMED && !r.score.warnings.some((w) => w.startsWith("not credited")))) notes.push(`No listing found is called "${o.query.trim()}"; these are the closest names.`);
+    return { results, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...(excluded ? { excluded } : {}), ...(unverified ? { incomplete: true } : {}) };
   }
 
   const rank = (list: { mod: ModRecord; alsoOn: string[]; listings?: ModRecord[] }[]): Ranked[] => list.map((e) => ({ ...e, score: scoreMod(e.mod, ctx) })).filter((r) => (r.score.factors.relevance ?? 0) >= 0.18).sort((a, b) => b.score.total - a.score.total);
@@ -391,6 +468,8 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     if (missed) notes.push(`${missed} mod page(s) could not be read just now; those are ranked on their listing alone.`);
     ranked = [...rank(top.map((r, i) => ({ ...r, mod: full[i]! }))), ...ranked.slice(n)].sort((a, b) => b.score.total - a.score.total);
   }
+  ranked = await confirm(ranked, (e) => rank([e])[0] ?? null);
+  const excluded = exclusions((m) => { const s = scoreMod(m, { ...ctx, gameVersion: null, loader: null }).factors.relevance ?? 0; return s >= 0.18 && (!ctx.focus?.length || ctx.focus.every((f) => matchFocus(m, f) > 0)) ? s : 0; });
   if (cfg.embeddings && o.allowEmbeddings !== false) {
     const semanticPool = ranked.slice(0, 60).filter((r) => genericIndex(r.mod));
     const sem = !semanticPool.length ? [] : await semanticScores(cfg.embeddings, o.query, semanticPool.map((r) => `${r.mod.name}. ${r.mod.summary}`), o.signal).catch(() => null);
@@ -398,7 +477,7 @@ export async function searchMods(o: SearchOptions): Promise<SearchResult> {
     else notes.push("embedding endpoint unreachable; ranked without semantic scores");
   }
   ranked = cover(diversify(ranked, o.mode === "niche" ? 28 : 16, 60), parsed);
-  return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...(missed ? { incomplete: true } : {}) };
+  return { results: ranked, parsed, providers: reports, candidates: found.size, corrections, notes, ms: Math.round(performance.now() - t0), ...(excluded ? { excluded } : {}), ...(missed || unverified ? { incomplete: true } : {}) };
 }
 
 /** Themes too broad to stand for a part of a request. */
