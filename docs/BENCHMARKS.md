@@ -46,7 +46,7 @@ Method and more scenarios: [thunderstore.md](thunderstore.md). Raw: `results/upg
 See [steam-workshop.md](steam-workshop.md).
 
 ### Not measured
-Dependency correctness and top-5 relevance have no scored set; they are covered by regression tests and spot checks. Keyed and mod.io paths were not benchmarked.
+Dependency correctness had no scored set; it is covered by regression tests and spot checks. Keyed and mod.io paths were not benchmarked.
 
 ## Exact names and saved choices (main 4b6ae84 → this change)
 
@@ -74,3 +74,16 @@ Live on 2026-12-31. Modrinth, Thunderstore and Nexus were asked from a Linux con
 The Fusion weapon results are still modest: the pool holds few weapon mods that claim Fusion support, and none was tested in the game.
 
 After the first independent Windows run (a5e3ba2) failed two cases, the follow-up was checked from Linux without keys: Minecraft "gun mods" leads with TaCZ Zero (it was not in the results, then 17th once the most-used Modrinth matches were fetched). The first-search Sodium join and the 1.12.2 source-code leftover are covered by mocked tests until rechecked with a CurseForge key.
+
+## Description search, judged top five (main 4f84c46 → word-pair queries)
+
+`node scripts/bench/describe.ts [--cache <dir>] [--held-out]`: plain-words requests over MCP, keyless, without caller concepts. Each of the first five results is graded 2 (what was asked), 1 (partly) or 0, by one judge (the assistant that wrote the change) from title and summary; the score is the sum as a share of 10, averaged. Grades: `scripts/bench/describe-grades.json`. Before and after replayed the same recorded HTTP answers. The 10 held-back requests were scored but no change was designed from their results.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| 22 working requests, score out of 100 | 41.8 | 45.0 |
+| 22 working requests with no right result in five | 8 | 6 |
+| 10 held-back requests, score out of 100 | 41.0 | 41.0 |
+| 10 held-back requests with no right result in five | 2 | 2 |
+
+The gain did not show on the held-back requests. Tried and not kept (working-set score with word pairs in brackets where combined): dropping filler words (40.9 alone, 42.3), weighting coverage of the request higher (44.5), equal weight for every word (42.7), weighting popularity (29.1), ranking by the sites' own result order (39.1), ordinary ranking instead of niche for long requests (41.8 alone). Popularity and site-order runs were scored before every new result was graded, so those two understate. Raw: `results/describe-2027-01-01.json`.

@@ -40961,6 +40961,8 @@ function liveQueries(p, mode) {
   if (mode === "exact") return [p.text];
   let own2 = words(p.text).filter((w) => !isStop(w)), out = [];
   own2.length && own2.length <= 4 && out.push(own2.join(" "));
+  let said = new Set(words(p.text)), subjects = p.groups.filter((g2) => g2.source === "request" && said.has(g2.name)).map((g2) => g2.name);
+  for (let i2 = subjects.length - 1; i2 > 0 && out.length < 4; i2--) out.push(`${subjects[i2 - 1]} ${subjects[i2]}`);
   for (let round = 0; round < 3; round++)
     for (let g2 of [...p.groups].sort((a, b) => b.weight - a.weight)) {
       let t = [...g2.terms].sort((a, b) => b.w - a.w)[round];

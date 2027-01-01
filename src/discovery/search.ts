@@ -65,11 +65,16 @@ export interface SearchResult {
 const ALL_KINDS: readonly ModKind[] = ["mod", "modpack", "library", "cosmetic", "translation", "map", "tool", "resource"];
 const BUDGET: Partial<Record<ProviderId, number>> = { modrinth: 12, nexus: 8, steam: 5, gamebanana: 4, github: 2, gitlab: 1, curseforge: 8, modio: 5, modworkshop: 5 };
 
-function liveQueries(p: Parsed, mode: Mode): string[] {
+export function liveQueries(p: Parsed, mode: Mode): string[] {
   if (mode === "exact") return [p.text];
   const own = words(p.text).filter((w) => !isStop(w));
   const out: string[] = [];
   if (own.length && own.length <= 4) out.push(own.join(" "));
+  // Sites match a short phrase far better than one word out of a sentence: "fishing minigame", not "fishing".
+  // Only words from the request itself are paired; the caller's concepts are already phrases of their own.
+  const said = new Set(words(p.text));
+  const subjects = p.groups.filter((g) => g.source === "request" && said.has(g.name)).map((g) => g.name);
+  for (let i = subjects.length - 1; i > 0 && out.length < 4; i--) out.push(`${subjects[i - 1]} ${subjects[i]}`);
   // Round-robin over concepts so each one gets a query before any gets a second.
   for (let round = 0; round < 3; round++)
     for (const g of [...p.groups].sort((a, b) => b.weight - a.weight)) {
