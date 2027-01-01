@@ -154,3 +154,28 @@ test("the left-out line names the project asked for first, with every listing of
     assert.match(r.notes.join("\n"), /including Leftmod \((?:modrinth:lm, curseforge:1|curseforge:1, modrinth:lm)\)/);
   } finally { Object.assign(PROVIDERS, before); }
 });
+
+test("one team's two pages are one project although the titles and first-listed members differ", async () => {
+  const said = "The most Immersive and Customizable modern FPS experience in Minecraft - A complete Remaster of the TaC gun mod by the original team.";
+  const page = (provider: ProviderId, id: string, name: string, author: string, x: Partial<ModRecord> = {}): ModRecord =>
+    mc(provider, id, name, { author, summary: said, extra: { slug: "timeless-and-classics-zero" }, ...x });
+  const mr = page("modrinth", "SzzJttH8", "[TaCZ] Timeless and Classics Zero", "craneblock6666", { downloads: 34_000_000 });
+  const cf = page("curseforge", "1028108", "[TaCZ] Timeless and Classics Zero Guns", "nekocrane");
+  const [one, ...rest] = dedupe([mr, cf]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([one!.mod.uid, ...one!.alsoOn], ["modrinth:SzzJttH8", "curseforge:1028108"]);
+  assert.equal(dedupe([mr, { ...cf, extra: { slug: "tacz-copy" } }]).length, 2);
+  assert.equal(dedupe([mr, { ...cf, summary: said + " Reworked." }]).length, 2);
+  assert.equal(dedupe([{ ...mr, sourceUrl: "https://github.com/a/tacz" }, { ...cf, sourceUrl: "https://github.com/b/tacz" }]).length, 2);
+  assert.equal(dedupe([{ ...mr, summary: "Adds guns." }, { ...cf, summary: "Adds guns." }]).length, 2);
+  assert.equal(dedupe([mr, cf, { ...cf, uid: "curseforge:2", id: "2", author: "x" }]).length, 3);
+
+  const game = (await resolveGame("minecraft"))!, before = { ...PROVIDERS };
+  const rows: Partial<Record<ProviderId, ModRecord>> = { modrinth: mr, curseforge: cf };
+  try {
+    for (const p of Object.values(before)) PROVIDERS[p.id] = { ...p, search: async () => (rows[p.id] ? [{ ...rows[p.id]! }] : []), get: async () => ({ ...rows[p.id]! }), versions: async () => [], fits: async () => null };
+    const s = await compareSources(mr, { game });
+    assert.deepEqual(s.listings.map((l) => l.mod.provider).sort(), ["curseforge", "modrinth"]);
+    assert.ok(s.listings.every((l) => l.status === "unverified origin"));
+  } finally { Object.assign(PROVIDERS, before); }
+});

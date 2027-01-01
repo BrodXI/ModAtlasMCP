@@ -1,4 +1,4 @@
-import { asksFusionSupport, identityKey, matchFocus, projectRepo, searchFocus, sourceKey, titleId } from "./evidence.ts";
+import { asksFusionSupport, identityKey, matchFocus, mirrorKey, projectRepo, searchFocus, sourceKey, titleId } from "./evidence.ts";
 import { abbreviates, matchListing, NAMED, filedUnder, nameAndAuthor, translated, type Named } from "./names.ts";
 import type { Provider } from "../providers/base.ts";
 import { loadConfig } from "../config.ts";
@@ -102,7 +102,7 @@ export function dedupe(mods: ModRecord[]): { mod: ModRecord; alsoOn: string[]; l
     else unique.push(group);
   }
   const info = (x: ModRecord): number => (x.deprecated ? -5 : 0) + (x.gameVersions.length ? 2 : 0) + (x.body ? 1 : 0) + (x.provider === "github" || x.provider === "gitlab" ? -2 : 0);
-  return joinByRepo(unique).map((group) => {
+  return joinMirrors(joinByRepo(unique)).map((group) => {
     const [mod, ...listings] = group.sort((a, b) => info(b) - info(a) || (b.downloads ?? 0) - (a.downloads ?? 0) || a.uid.localeCompare(b.uid));
     return { mod: mod!, alsoOn: listings.map((x) => x.uid), listings };
   });
@@ -140,6 +140,25 @@ function joinByRepo(groups: ModRecord[][]): ModRecord[][] {
     if (new Set(all.map((m) => m.provider)).size === all.length) out.push(all); else out.push(...same);
   }
   return out;
+}
+
+/** Groups holding the same page address and description are one project, unless repositories differ or a provider would appear twice. */
+function joinMirrors(groups: ModRecord[][]): ModRecord[][] {
+  const out: ModRecord[][] = [];
+  const at = new Map<string, number[]>();
+  for (const group of groups) {
+    const keys = uniq(group.map(mirrorKey).filter((k) => k !== null));
+    out.push(group);
+    for (const k of keys) at.set(k, [...(at.get(k) ?? []), out.length - 1]);
+  }
+  for (const places of at.values()) {
+    const live = uniq(places).filter((i) => out[i]!.length);
+    const all = live.flatMap((i) => out[i]!);
+    if (live.length < 2 || new Set(all.map((m) => m.provider)).size !== all.length || new Set(all.map((m) => sourceKey(m.sourceUrl)).filter((s) => s !== null)).size > 1) continue;
+    out[live[0]!] = all;
+    for (const i of live.slice(1)) out[i] = [];
+  }
+  return out.filter((g) => g.length);
 }
 
 /** Forge, fabric and quilt are also things people build and craft, so they need wording that means the loader. */

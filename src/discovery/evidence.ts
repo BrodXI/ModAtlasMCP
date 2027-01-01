@@ -22,6 +22,20 @@ export function projectRepo(m: Pick<ModRecord, "name" | "sourceUrl">): string | 
   const key = sourceKey(m.sourceUrl);
   return key && titleId(key.slice(key.lastIndexOf("/") + 1)) === titleId(m.name) ? key : null;
 }
+/**
+ * One team publishing on two sites often lists different members first and words the title differently, while the
+ * page address and the one-line description are pasted across. Both together, word for word, identify the project.
+ */
+export function mirrorKey(m: Pick<ModRecord, "game" | "name" | "summary" | "extra">): string | null {
+  const slug = typeof m.extra.slug === "string" ? m.extra.slug.toLowerCase() : "";
+  const said = words(m.summary);
+  // A short description ("Adds new guns to the game.") is one anybody could have written.
+  return m.game && slug && said.length >= 12 && attributionSignal(m as ModRecord) !== "unofficial" ? JSON.stringify([m.game, slug, said.join(" ")]) : null;
+}
+export function mirrored(a: ModRecord, b: ModRecord): boolean {
+  const x = sourceKey(a.sourceUrl), y = sourceKey(b.sourceUrl);
+  return a.provider !== b.provider && mirrorKey(a) !== null && mirrorKey(a) === mirrorKey(b) && !(x && y && x !== y);
+}
 export function identityKey(m: ModRecord): string | null {
   const author = authorId(m.author), title = titleId(m.name);
   return m.game && author && title ? JSON.stringify([m.game, title, author]) : null;
@@ -31,6 +45,7 @@ export function identityEvidence(a: ModRecord, b: ModRecord): { same: string; st
   const author = !!authorId(a.author) && authorId(a.author) === authorId(b.author);
   if (a.uid === b.uid) return { same: "identical provider project ID", strong: true, author };
   // A distinct native project ID can be a fork, port, or reupload. Preserve it.
+  if (!author && mirrored(a, b)) return { same: "same page address and word-for-word description; the credited names differ", strong: true, author };
   if (a.provider === b.provider || !a.game || !b.game || titleId(a.name) !== titleId(b.name)) return null;
   // Sites spell one author differently and a repository is owned by an organisation, so the project's own
   // repository, declared by both and named like the mod, identifies it without the names agreeing.

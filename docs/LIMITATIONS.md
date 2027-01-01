@@ -19,6 +19,7 @@
 
 ## Discovery
 - Description search is keyword-bound and can return nothing or loosely related results. When no listing covers every named subject, partial matches are labelled.
+- Two sites' pages with the same address name and a word-for-word description of twelve words or more are joined even when titles and credited names differ, unless they declare different repositories. A copy that reused both would be joined too.
 - What counts as a weapon is read from categories and wording: add-ons, NPCs, accessories and gadget "guns" (portal, spawn, grappling) are recognised only when the listing uses those words.
 - A request ending in "weapons" or "guns" is judged by how a listing is filed and what it says it adds. A weapon mod that does neither and names no weapon is left out.
 - Listings are joined across sites by a shared repository only when the repository is named like the mod. A reupload that declares the original's repository and title is joined too, shown as "linked source".
