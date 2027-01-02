@@ -1,0 +1,954 @@
+{
+ "main": [
+  {
+   "id": "mc-dark-forest",
+   "heldOut": false,
+   "score": 0.5,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:2AkH8muW",
+    "modrinth:ojt6DMYI",
+    "modrinth:86vilBMd",
+    "modrinth:p1RuZXHR",
+    "modrinth:NBlfT62p"
+   ]
+  },
+  {
+   "id": "bl-dark-forest",
+   "heldOut": false,
+   "score": 0,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": []
+  },
+  {
+   "id": "mc-fps",
+   "heldOut": false,
+   "score": 0.8,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:o0kOtaIS",
+    "modrinth:jtpF35I8",
+    "modrinth:w97Mufmq",
+    "modrinth:KymAaNrd",
+    "modrinth:mm4rKzKJ"
+   ]
+  },
+  {
+   "id": "mc-backpack",
+   "heldOut": false,
+   "score": 0.8,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:HclYpKH6",
+    "modrinth:dhochP34",
+    "modrinth:4wmQC5UT",
+    "modrinth:fgNKEUno",
+    "modrinth:9UhCGcFj"
+   ]
+  },
+  {
+   "id": "mc-treecut",
+   "heldOut": false,
+   "score": 1,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:SzbgXZBB",
+    "modrinth:sS6j8wrN",
+    "modrinth:5yo4OYEy",
+    "modrinth:sYmMPSg3",
+    "modrinth:eDCZ4Da8"
+   ]
+  },
+  {
+   "id": "mc-minimap",
+   "heldOut": false,
+   "score": 0.5,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:NJZAFYrT",
+    "modrinth:ZU7SzyH7",
+    "modrinth:CbCN2Azx",
+    "modrinth:nV9N9u6C",
+    "modrinth:yGaxvMAK"
+   ]
+  },
+  {
+   "id": "mc-voice",
+   "heldOut": false,
+   "score": 0.3,
+   "first": 1,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "modrinth:xXuKqhA8",
+    "modrinth:xZiC2v3W",
+    "modrinth:BNABZrPW",
+    "modrinth:b4fNJHgW",
+    "modrinth:7AIsu36T"
+   ]
+  },
+  {
+   "id": "lc-scary",
+   "heldOut": false,
+   "score": 0.6,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 1,
+   "top": [
+    "thunderstore:lethal-company/The_Dreier_Team-MaskedMimic",
+    "thunderstore:lethal-company/ludograd51-SeaSotan",
+    "thunderstore:lethal-company/ALAN_TEAM-SkinwalkersCompat",
+    "thunderstore:lethal-company/MrLololoshenka-PhysicsItemsRewritten",
+    "thunderstore:lethal-company/MirageWalkieTalkie-MirageWalkieTalkie"
+   ]
+  },
+  {
+   "id": "lc-players",
+   "heldOut": false,
+   "score": 0,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:lethal-company/lukecripwalker-GolfCart",
+    "thunderstore:lethal-company/Veccamus-72_Saha",
+    "thunderstore:lethal-company/LethalStar-DieForTheMusic",
+    "thunderstore:lethal-company/Gurken-VanillaEnemyManager",
+    "thunderstore:lethal-company/Remilulz_91-AlliedDefenses"
+   ]
+  },
+  {
+   "id": "lc-stamina",
+   "heldOut": false,
+   "score": 0.5,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:lethal-company/ALAN_TEAM-PlanetLootScan",
+    "thunderstore:lethal-company/Crispy_Depression-Ultimate_Scanner",
+    "thunderstore:lethal-company/MadHacker_999-CrewComforts",
+    "thunderstore:lethal-company/bernvaughn-OrbitEnemyPurgeKeepList",
+    "thunderstore:lethal-company/ourcrew-CrewAssist"
+   ]
+  },
+  {
+   "id": "vh-portal",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:valheim/UltimateBanana-ServersideQoL_PortalProgression_WorldAdvancementProgression",
+    "thunderstore:valheim/Stayk-GateOfOrethority",
+    "thunderstore:valheim/McLovin-McPortalMetal",
+    "thunderstore:valheim/KernelPanik-UnstablePortalsMetalTransport",
+    "nexus:valheim/5150"
+   ]
+  },
+  {
+   "id": "vh-storage",
+   "heldOut": false,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:valheim/nfp007-SmartSave",
+    "thunderstore:valheim/Landoria-NearbyStorage",
+    "thunderstore:valheim/Cartur-Carturs_UI_HUD",
+    "thunderstore:valheim/trigger-VoidChest",
+    "thunderstore:valheim/Quads_Lab-Quads_Build_From_Chests"
+   ]
+  },
+  {
+   "id": "repo-enemies",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:repo/ThomasPlays-TheLocust",
+    "thunderstore:repo/Yatimaru-REPO_Polytria",
+    "thunderstore:repo/BarbaJuca-DidYouSeeThat",
+    "thunderstore:repo/ombolics-ExoticEnemies",
+    "thunderstore:repo/BleepBloop-PoltergeistProtocol"
+   ]
+  },
+  {
+   "id": "sk-cold",
+   "heldOut": false,
+   "score": 0.6,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/196457",
+    "nexus:skyrimspecialedition/118194",
+    "nexus:skyrimspecialedition/194794",
+    "nexus:skyrimspecialedition/198749",
+    "nexus:skyrimspecialedition/64363"
+   ]
+  },
+  {
+   "id": "sk-follower",
+   "heldOut": false,
+   "score": 0.2,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/191440",
+    "nexus:skyrimspecialedition/180462",
+    "nexus:skyrimspecialedition/65368",
+    "nexus:skyrimspecialedition/197493",
+    "nexus:skyrimspecialedition/206722"
+   ]
+  },
+  {
+   "id": "sk-horses",
+   "heldOut": false,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/197068",
+    "nexus:skyrimspecialedition/197591",
+    "nexus:skyrimspecialedition/123414",
+    "nexus:skyrimspecialedition/182535",
+    "nexus:skyrimspecialedition/159440"
+   ]
+  },
+  {
+   "id": "sd-grow",
+   "heldOut": false,
+   "score": 0.9,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:stardewvalley/55146",
+    "nexus:stardewvalley/21022",
+    "nexus:stardewvalley/52289",
+    "nexus:stardewvalley/57242",
+    "nexus:stardewvalley/58251"
+   ]
+  },
+  {
+   "id": "sd-npc",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:stardewvalley/56589",
+    "nexus:stardewvalley/55813",
+    "nexus:stardewvalley/56939",
+    "nexus:stardewvalley/45950",
+    "nexus:stardewvalley/57549"
+   ]
+  },
+  {
+   "id": "cp-nothing",
+   "heldOut": false,
+   "score": 0.3,
+   "first": 1,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "nexus:fallout4/106139",
+    "nexus:fallout4/94014",
+    "nexus:fallout4/108866",
+    "nexus:fallout4/108055",
+    "nexus:fallout4/101017"
+   ]
+  },
+  {
+   "id": "pz-cars",
+   "heldOut": false,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "steam:3803795303",
+    "steam:3866406795",
+    "steam:3815182028",
+    "steam:3851441450",
+    "steam:3842791411"
+   ]
+  },
+  {
+   "id": "rw-medical",
+   "heldOut": false,
+   "score": 0.5,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "steam:3827588706",
+    "steam:3861620290",
+    "steam:3805742151",
+    "steam:3734648399",
+    "steam:3863397236"
+   ]
+  },
+  {
+   "id": "gm-horror",
+   "heldOut": false,
+   "score": 0.6,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:garrysmod/100",
+    "gamebanana:61570",
+    "gamebanana:630448",
+    "moddb:mods/stalker-clear-sky",
+    "steam:2594153036"
+   ]
+  },
+  {
+   "id": "h-mc-furniture",
+   "heldOut": true,
+   "score": 0.9,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:l4oHcman",
+    "modrinth:Sy1IDiHR",
+    "modrinth:9DsXFooq",
+    "modrinth:6sIyp8H4",
+    "modrinth:RoBSx69i"
+   ]
+  },
+  {
+   "id": "h-mc-death",
+   "heldOut": true,
+   "score": 1,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:arImTani",
+    "modrinth:AohfSEII",
+    "modrinth:urYhAB6H",
+    "modrinth:Z0zGkiUf",
+    "modrinth:lL35xmSR"
+   ]
+  },
+  {
+   "id": "h-lc-flash",
+   "heldOut": true,
+   "score": 0.4,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:lethal-company/lukecripwalker-Headlamp",
+    "thunderstore:lethal-company/Muowl-LighthouseFlashlight",
+    "thunderstore:lethal-company/Jiren-LongArm",
+    "nexus:lethalcompany/172",
+    "thunderstore:lethal-company/Solon-Exhausted_Batteries"
+   ]
+  },
+  {
+   "id": "h-vh-sail",
+   "heldOut": true,
+   "score": 0.6,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:valheim/cjayride-FasterBoats",
+    "thunderstore:valheim/ValHelp-FunRun",
+    "thunderstore:valheim/EnyMan-Calm_Seas",
+    "thunderstore:valheim/parallel53-SpeedBoat",
+    "thunderstore:valheim/Invau-CrewManualSailControl"
+   ]
+  },
+  {
+   "id": "h-sk-combat",
+   "heldOut": true,
+   "score": 0.9,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/51400",
+    "nexus:skyrimspecialedition/205236",
+    "nexus:skyrimspecialedition/198824",
+    "nexus:skyrimspecialedition/181239",
+    "nexus:skyrimspecialedition/166360"
+   ]
+  },
+  {
+   "id": "h-sd-fish",
+   "heldOut": true,
+   "score": 0.4,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:stardewvalley/4806",
+    "nexus:stardewvalley/44743",
+    "nexus:stardewvalley/20830",
+    "nexus:stardewvalley/57480",
+    "nexus:stardewvalley/54507"
+   ]
+  },
+  {
+   "id": "h-ror-items",
+   "heldOut": true,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:riskofrain2/sevenstack-SevenUI",
+    "thunderstore:riskofrain2/SolusHeartGPT-LookingGlassQualityCompat",
+    "thunderstore:riskofrain2/itsschwer-HUDdleUP",
+    "thunderstore:riskofrain2/Proudlock_Technology-GsStatsEmitter",
+    "thunderstore:riskofrain2/Blowntobytes-QoL_AllInOne"
+   ]
+  },
+  {
+   "id": "h-bl-guns",
+   "heldOut": true,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:bonelab/299",
+    "thunderstore:bonelab/for5team-WeaponSling",
+    "thunderstore:bonelab/Yuntheserver-VisceralWeight",
+    "thunderstore:bonelab/picklerick-Mechanical_Weapon_Jamming",
+    "thunderstore:bonelab/WigglesCodeMods-WigglesBW_Timeline_Add_On"
+   ]
+  },
+  {
+   "id": "h-fo4-snow",
+   "heldOut": true,
+   "score": 0.5,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:fallout4/18086",
+    "nexus:fallout4/113181",
+    "nexus:fallout4/106730",
+    "nexus:fallout4/99029",
+    "nexus:fallout4/110136"
+   ]
+  },
+  {
+   "id": "h-pz-map",
+   "heldOut": true,
+   "score": 0,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "steam:3846340137",
+    "steam:3825812871",
+    "nexus:projectzomboid/373",
+    "nexus:projectzomboid/549",
+    "steam:3803795303"
+   ]
+  }
+ ],
+ "wordPairs": [
+  {
+   "id": "mc-dark-forest",
+   "heldOut": false,
+   "score": 0.5,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:2AkH8muW",
+    "modrinth:ojt6DMYI",
+    "modrinth:86vilBMd",
+    "modrinth:p1RuZXHR",
+    "modrinth:NBlfT62p"
+   ]
+  },
+  {
+   "id": "bl-dark-forest",
+   "heldOut": false,
+   "score": 0,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": []
+  },
+  {
+   "id": "mc-fps",
+   "heldOut": false,
+   "score": 0.9,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:hkCenF4U",
+    "modrinth:o0kOtaIS",
+    "modrinth:jtpF35I8",
+    "modrinth:w97Mufmq",
+    "modrinth:KymAaNrd"
+   ]
+  },
+  {
+   "id": "mc-backpack",
+   "heldOut": false,
+   "score": 0.8,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:HclYpKH6",
+    "modrinth:dhochP34",
+    "modrinth:4wmQC5UT",
+    "modrinth:fgNKEUno",
+    "modrinth:9UhCGcFj"
+   ]
+  },
+  {
+   "id": "mc-treecut",
+   "heldOut": false,
+   "score": 0.9,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:SzbgXZBB",
+    "modrinth:5yo4OYEy",
+    "modrinth:sYmMPSg3",
+    "modrinth:JCVLEGn4",
+    "modrinth:eDCZ4Da8"
+   ]
+  },
+  {
+   "id": "mc-minimap",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:NJZAFYrT",
+    "modrinth:ZU7SzyH7",
+    "modrinth:nV9N9u6C",
+    "modrinth:I2BnQw1Q",
+    "modrinth:7oSD9ElK"
+   ]
+  },
+  {
+   "id": "mc-voice",
+   "heldOut": false,
+   "score": 0.3,
+   "first": 1,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "modrinth:xXuKqhA8",
+    "modrinth:xZiC2v3W",
+    "modrinth:BNABZrPW",
+    "modrinth:b4fNJHgW",
+    "modrinth:7AIsu36T"
+   ]
+  },
+  {
+   "id": "lc-scary",
+   "heldOut": false,
+   "score": 0.6,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:lethal-company/The_Dreier_Team-MaskedMimic",
+    "thunderstore:lethal-company/MrLololoshenka-PhysicsItemsRewritten",
+    "thunderstore:lethal-company/ALAN_TEAM-SkinwalkersCompat",
+    "thunderstore:lethal-company/didcamelproject-DeadAir",
+    "thunderstore:lethal-company/FimsonDev-BorrowedVoices"
+   ]
+  },
+  {
+   "id": "lc-players",
+   "heldOut": false,
+   "score": 0,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:lethal-company/lukecripwalker-GolfCart",
+    "thunderstore:lethal-company/Veccamus-72_Saha",
+    "thunderstore:lethal-company/LethalStar-DieForTheMusic",
+    "thunderstore:lethal-company/Gurken-VanillaEnemyManager",
+    "thunderstore:lethal-company/Remilulz_91-AlliedDefenses"
+   ]
+  },
+  {
+   "id": "lc-stamina",
+   "heldOut": false,
+   "score": 0.5,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:lethal-company/ALAN_TEAM-PlanetLootScan",
+    "thunderstore:lethal-company/Crispy_Depression-Ultimate_Scanner",
+    "thunderstore:lethal-company/MadHacker_999-CrewComforts",
+    "thunderstore:lethal-company/baggers-Equal_Interiors",
+    "thunderstore:lethal-company/ourcrew-CrewAssist"
+   ]
+  },
+  {
+   "id": "vh-portal",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:valheim/UltimateBanana-ServersideQoL_PortalProgression_WorldAdvancementProgression",
+    "thunderstore:valheim/Stayk-GateOfOrethority",
+    "thunderstore:valheim/McLovin-McPortalMetal",
+    "thunderstore:valheim/KernelPanik-UnstablePortalsMetalTransport",
+    "nexus:valheim/5150"
+   ]
+  },
+  {
+   "id": "vh-storage",
+   "heldOut": false,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:valheim/nfp007-SmartSave",
+    "thunderstore:valheim/Landoria-NearbyStorage",
+    "thunderstore:valheim/Cartur-Carturs_UI_HUD",
+    "thunderstore:valheim/trigger-VoidChest",
+    "thunderstore:valheim/Quads_Lab-Quads_Build_From_Chests"
+   ]
+  },
+  {
+   "id": "repo-enemies",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:repo/BarbaJuca-DidYouSeeThat",
+    "thunderstore:repo/Yatimaru-REPO_Polytria",
+    "thunderstore:repo/ThomasPlays-TheLocust",
+    "thunderstore:repo/ombolics-ExoticEnemies",
+    "thunderstore:repo/BleepBloop-PoltergeistProtocol"
+   ]
+  },
+  {
+   "id": "sk-cold",
+   "heldOut": false,
+   "score": 0.6,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/196457",
+    "nexus:skyrimspecialedition/118194",
+    "nexus:skyrimspecialedition/194794",
+    "nexus:skyrimspecialedition/198749",
+    "nexus:skyrimspecialedition/64363"
+   ]
+  },
+  {
+   "id": "sk-follower",
+   "heldOut": false,
+   "score": 0.2,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/191440",
+    "nexus:skyrimspecialedition/180462",
+    "nexus:skyrimspecialedition/65368",
+    "nexus:skyrimspecialedition/197493",
+    "nexus:skyrimspecialedition/206722"
+   ]
+  },
+  {
+   "id": "sk-horses",
+   "heldOut": false,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/197068",
+    "nexus:skyrimspecialedition/197591",
+    "nexus:skyrimspecialedition/123414",
+    "nexus:skyrimspecialedition/159440",
+    "nexus:skyrimspecialedition/182535"
+   ]
+  },
+  {
+   "id": "sd-grow",
+   "heldOut": false,
+   "score": 0.8,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:stardewvalley/55146",
+    "nexus:stardewvalley/21022",
+    "nexus:stardewvalley/57242",
+    "nexus:stardewvalley/52289",
+    "nexus:stardewvalley/57831"
+   ]
+  },
+  {
+   "id": "sd-npc",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:stardewvalley/56589",
+    "nexus:stardewvalley/55813",
+    "nexus:stardewvalley/56939",
+    "nexus:stardewvalley/45950",
+    "nexus:stardewvalley/57549"
+   ]
+  },
+  {
+   "id": "cp-nothing",
+   "heldOut": false,
+   "score": 0.3,
+   "first": 1,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "nexus:fallout4/106139",
+    "nexus:fallout4/94014",
+    "nexus:fallout4/108866",
+    "nexus:fallout4/108055",
+    "nexus:fallout4/101017"
+   ]
+  },
+  {
+   "id": "pz-cars",
+   "heldOut": false,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "steam:3803795303",
+    "steam:3866406795",
+    "steam:3815182028",
+    "steam:3851441450",
+    "steam:3842791411"
+   ]
+  },
+  {
+   "id": "rw-medical",
+   "heldOut": false,
+   "score": 0.5,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "steam:3827588706",
+    "steam:3861620290",
+    "steam:3805742151",
+    "steam:3734648399",
+    "steam:3863397236"
+   ]
+  },
+  {
+   "id": "gm-horror",
+   "heldOut": false,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:garrysmod/100",
+    "gamebanana:61570",
+    "steam:3828917600",
+    "moddb:mods/stalker-clear-sky",
+    "steam:3669622658"
+   ]
+  },
+  {
+   "id": "h-mc-furniture",
+   "heldOut": true,
+   "score": 0.9,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:l4oHcman",
+    "modrinth:Sy1IDiHR",
+    "modrinth:9DsXFooq",
+    "modrinth:6sIyp8H4",
+    "modrinth:RoBSx69i"
+   ]
+  },
+  {
+   "id": "h-mc-death",
+   "heldOut": true,
+   "score": 1,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "modrinth:arImTani",
+    "modrinth:vXgzx0n0",
+    "modrinth:AohfSEII",
+    "modrinth:urYhAB6H",
+    "modrinth:Z0zGkiUf"
+   ]
+  },
+  {
+   "id": "h-lc-flash",
+   "heldOut": true,
+   "score": 0.4,
+   "first": 1,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:lethal-company/lukecripwalker-Headlamp",
+    "thunderstore:lethal-company/Muowl-LighthouseFlashlight",
+    "thunderstore:lethal-company/Jiren-LongArm",
+    "nexus:lethalcompany/172",
+    "thunderstore:lethal-company/Solon-Exhausted_Batteries"
+   ]
+  },
+  {
+   "id": "h-vh-sail",
+   "heldOut": true,
+   "score": 0.6,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:valheim/cjayride-FasterBoats",
+    "thunderstore:valheim/ValHelp-FunRun",
+    "thunderstore:valheim/EnyMan-Calm_Seas",
+    "thunderstore:valheim/parallel53-SpeedBoat",
+    "thunderstore:valheim/Invau-CrewManualSailControl"
+   ]
+  },
+  {
+   "id": "h-sk-combat",
+   "heldOut": true,
+   "score": 0.9,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:skyrimspecialedition/51400",
+    "nexus:skyrimspecialedition/205236",
+    "nexus:skyrimspecialedition/198824",
+    "nexus:skyrimspecialedition/181239",
+    "nexus:skyrimspecialedition/166360"
+   ]
+  },
+  {
+   "id": "h-sd-fish",
+   "heldOut": true,
+   "score": 0.4,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:stardewvalley/4806",
+    "nexus:stardewvalley/44743",
+    "nexus:stardewvalley/20830",
+    "nexus:stardewvalley/57480",
+    "nexus:stardewvalley/54507"
+   ]
+  },
+  {
+   "id": "h-ror-items",
+   "heldOut": true,
+   "score": 0.7,
+   "first": 2,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "thunderstore:riskofrain2/sevenstack-SevenUI",
+    "thunderstore:riskofrain2/SolusHeartGPT-LookingGlassQualityCompat",
+    "thunderstore:riskofrain2/itsschwer-HUDdleUP",
+    "thunderstore:riskofrain2/Proudlock_Technology-GsStatsEmitter",
+    "thunderstore:riskofrain2/Blowntobytes-QoL_AllInOne"
+   ]
+  },
+  {
+   "id": "h-bl-guns",
+   "heldOut": true,
+   "score": 0.4,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:bonelab/299",
+    "thunderstore:bonelab/for5team-WeaponSling",
+    "thunderstore:bonelab/Yuntheserver-VisceralWeight",
+    "thunderstore:bonelab/picklerick-Mechanical_Weapon_Jamming",
+    "thunderstore:bonelab/WigglesCodeMods-WigglesBW_Timeline_Add_On"
+   ]
+  },
+  {
+   "id": "h-fo4-snow",
+   "heldOut": true,
+   "score": 0.5,
+   "first": 0,
+   "anyGood": true,
+   "unjudged": 0,
+   "top": [
+    "nexus:fallout4/18086",
+    "nexus:fallout4/113181",
+    "nexus:fallout4/106730",
+    "nexus:fallout4/99029",
+    "nexus:fallout4/110136"
+   ]
+  },
+  {
+   "id": "h-pz-map",
+   "heldOut": true,
+   "score": 0,
+   "first": 0,
+   "anyGood": false,
+   "unjudged": 0,
+   "top": [
+    "steam:3846340137",
+    "steam:3825812871",
+    "nexus:projectzomboid/373",
+    "nexus:projectzomboid/549",
+    "steam:3803795303"
+   ]
+  }
+ ]
+}

@@ -87,3 +87,16 @@ After the first independent Windows run (a5e3ba2) failed two cases, the follow-u
 | 10 held-back requests with no right result in five | 2 | 2 |
 
 The gain did not show on the held-back requests. Tried and not kept (working-set score with word pairs in brackets where combined): dropping filler words (40.9 alone, 42.3), weighting coverage of the request higher (44.5), equal weight for every word (42.7), weighting popularity (29.1), ranking by the sites' own result order (39.1), ordinary ranking instead of niche for long requests (41.8 alone). Popularity and site-order runs were scored before every new result was graded, so those two understate. Raw: `results/describe-2027-01-01.json`.
+
+### With the caller's search ideas (2027-01-02)
+
+`--concepts` sends the four or so phrases per request in `describe-cases.json`, as an AI calling `search_mods` would. Same recorded answers where the searches overlap. The phrases were written from the request wording without mod names, but by the same assistant that had already seen the results, and it also graded them, so treat the size of the gain as optimistic.
+
+| Score out of 100 | No ideas | With ideas |
+| --- | --- | --- |
+| 22 working requests, main | 41.8 | 51.8 |
+| 22 working requests, word pairs | 45.0 | 52.7 |
+| 10 held-back requests, main | 41.0 | 58.0 |
+| 10 held-back requests, word pairs | 41.0 | 58.0 |
+
+Raw: `results/describe-concepts-2027-01-02.json`.

@@ -1,7 +1,8 @@
 /**
  * Judged top-five relevance for description searches, over MCP against the live services.
- * Usage: node scripts/bench/describe.ts [--cache <dir>] [--out <file.json>] [--held-out | --all]
+ * Usage: node scripts/bench/describe.ts [--cache <dir>] [--out <file.json>] [--held-out | --all] [--concepts]
  * Grades live in describe-grades.json: 2 = what was asked for, 1 = partly or only related, 0 = no.
+ * `--concepts` also sends each case's search ideas, as a calling AI would.
  * `--cache` replays earlier HTTP answers, so two versions of the code are compared on the same data.
  */
 import { createHash } from "node:crypto";
@@ -32,7 +33,7 @@ if (cache) {
 const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
 const { createServer } = await import("../../src/server.ts");
-const cases = JSON.parse(readFileSync(new URL("describe-cases.json", import.meta.url), "utf8")) as { id: string; game: string; query: string; heldOut?: boolean }[];
+const cases = JSON.parse(readFileSync(new URL("describe-cases.json", import.meta.url), "utf8")) as { id: string; game: string; query: string; heldOut?: boolean; concepts: string[] }[];
 const gradesFile = new URL("describe-grades.json", import.meta.url);
 const grades = (existsSync(gradesFile) ? JSON.parse(readFileSync(gradesFile, "utf8")) : {}) as Record<string, Record<string, number>>;
 const PROVIDERS = ["modrinth", "thunderstore", "nexus", "steam", "gamebanana", "modworkshop", "moddb", "gta5mods", "curseforge", "modio"];
@@ -42,7 +43,7 @@ await Promise.all([server.connect(b), c.connect(a)]);
 const rows: { id: string; heldOut: boolean; score: number; first: number; anyGood: boolean; unjudged: number; ms: number; bytes: number; top: string[]; text: string }[] = [];
 for (const k of cases.filter((x) => process.argv.includes("--all") || !!x.heldOut === process.argv.includes("--held-out"))) {
   const t = performance.now();
-  const r = await c.callTool({ name: "search_mods", arguments: { query: k.query, game: k.game, providers: PROVIDERS, limit: 5 } }, undefined, { timeout: 180_000 });
+  const r = await c.callTool({ name: "search_mods", arguments: { query: k.query, game: k.game, providers: PROVIDERS, limit: 5, ...(process.argv.includes("--concepts") ? { concepts: k.concepts } : {}) } }, undefined, { timeout: 180_000 });
   const text = (r.content as { text: string }[])[0]!.text;
   const top = [...text.matchAll(/^\d+\. \*\*.*?\*\* `([^`]+)`/gm)].map((m) => m[1]!).slice(0, 5);
   const got = top.map((u) => grades[k.id]?.[u]);
